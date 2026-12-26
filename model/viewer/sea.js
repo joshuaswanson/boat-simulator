@@ -587,8 +587,9 @@ export function createSea(hull, deck, light) {
           vec4 landed = projectionMatrix * viewMatrix * vec4(vPos + refract(-toEye, n, 0.75) * min(path, 0.8), 1.0);
           vec2 bent = clamp(landed.xy / landed.w * 0.5 + 0.5, 0.002, 0.998);
           float beyond = (soundingAt(bent) - ahead) * slant;
-          vec3 seen = beyond > 0.0 ? texture2D(uBeneath, bent).rgb : still;
-          float run = beyond > 0.0 ? mix(path, min(beyond, 4.0), smoothstep(0.0, 0.3, path)) : path;
+          bool landsOnHull = beyond > 0.0 && beyond < 8.0;
+          vec3 seen = landsOnHull ? texture2D(uBeneath, bent).rgb : still;
+          float run = landsOnHull ? mix(path, min(beyond, 4.0), smoothstep(0.0, 0.3, path)) : path;
           vec3 through = seenThrough(run, min(uGale * 0.5, 1.0)) * (1.0 - fresnel) * (1.0 - clamp(foam, 0.0, 0.95));
           gl_FragColor.rgb = mix(still, mix(gl_FragColor.rgb, seen, through), smoothstep(0.0, 0.03, path));
         }

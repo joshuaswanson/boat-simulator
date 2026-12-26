@@ -57,7 +57,7 @@ export class Dinghy {
     this.motion = new THREE.Vector3()
     this.y = this.y === undefined ? 0.2 : waterHeight(0, 0) + 0.2
     this.volume = this.knock = this.damage = this.shipped = this.clock = this.buried = this.speed = this.over = 0
-    this.leaks = this.rise = 0
+    this.leaks = this.rise = this.taken = 0
     this.levels.fill(waterHeight(0, 0, 2))
     this.intact = 1
     this.phase = this.sinking = this.depth = 0
@@ -70,6 +70,11 @@ export class Dinghy {
   }
 
   get swamped() { return smoothstep(this.volume / CAPACITY, 0.72, 0.9) }
+
+  get splashing() {
+    const lively = (1 - smoothstep(this.depth, 0.2, 0.6)) * (1 - smoothstep(this.volume / CAPACITY, 0.12, 0.45))
+    return this.intact > 0.5 && !this.sinking ? lively * Math.max(this.knock, this.slap * 0.8) : 0
+  }
 
   get sunk() { return this.sinking > 0 && this.depth > 2 }
 

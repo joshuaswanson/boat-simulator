@@ -85,7 +85,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   }
 
   function lap(dt) {
-    if (ship.intact < 0.5 || ship.airborne) return
+    if (ship.intact < 0.5 || ship.airborne || ship.sinking) return
     const rough = smoothstep(weather.force, 2, 7), rush = Math.abs(ship.rise - ship.motion.y) + 0.5 * Math.hypot(ship.motion.x - ship.flow.x, ship.motion.z - ship.flow.z), churn = clamp((rush - 0.35) * 0.5, 0, 1) * rough + 0.6 * slam
     if (churn < 0.02) return
     for (let k = 0; k < 3; k++) {
@@ -96,11 +96,21 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     }
   }
 
+  function bubbleUp() {
+    const rising = smoothstep(ship.sinking, 0, 0.3) * (1 - smoothstep(ship.depth, 1.5, 6))
+    for (let k = 0; k < 4; k++) {
+      const x = LENGTH * Math.random()
+      boat.localToWorld(point.set(x - MIDDLE, 0.3, (Math.random() * 2 - 1) * beamAt(x)))
+      pond.touch(point.x, point.z, point.x, point.z, 0.07 + 0.14 * Math.random(), 0.008 * rising * (Math.random() - 0.4), 0.35 * rising)
+    }
+  }
+
   function splash(dt) {
     sinceSplash += dt
-    const whole = ship.intact > 0.5, hit = whole ? Math.max(ship.knock, ship.slap * 0.8, 6 * ship.taken) : 0
+    const whole = ship.intact > 0.5, hit = ship.splashing
     slam = Math.max(slam * Math.exp(-2.5 * dt), clamp(hit, 0, 1))
     lap(dt)
+    if (ship.sinking) bubbleUp()
     for (let i = 0; i < clamp(hit, 0, 1.2) * 1500 * dt; i++) {
       const x = LENGTH * Math.random(), side = Math.random() < 0.5 ? -1 : 1
       boat.localToWorld(point.set(x - MIDDLE, 0.25, side * (beamAt(x) + 0.12)))
@@ -129,7 +139,6 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       piece.adrift = true
       if (piece.kind === 'oar') ship.oars[clinker.oars.indexOf(piece.group)].lost = true
       wreckage.release(piece)
-      ship.knock = Math.max(ship.knock, 0.5)
       if (ship.damage < 1) break
     }
     ship.lose(planks.filter(p => p.adrift).length / planks.length)

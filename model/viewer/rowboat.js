@@ -9,7 +9,7 @@ import { seenHeight, weather } from './sea.js'
 import { rainfall } from './weather.js'
 import { createWreckage } from './wreckage.js'
 
-const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
+const { clamp, damp, lerp, smootherstep, smoothstep } = THREE.MathUtils
 const DRIVE = 0.42
 const SECONDS_BEFORE_ANOTHER = 3
 
@@ -43,7 +43,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       const surface = seenHeight(blade.x, blade.z), above = working ? lerp(0.12, -0.06, Math.min(Math.sin(Math.PI * u) * 3, 1)) : 0.12 + 0.1 * Math.sin(Math.PI * u)
       const dip = lerp(0.55, Math.asin(clamp((blade.y - surface - above) / (OAR.outboard - 0.25), -0.38, 0.6)), reach)
       oar.dip = damp(oar.dip ?? dip, dip, 14, dt)
-      oar.feather = damp(oar.feather ?? 0, working ? 0 : 1.3, 11, dt)
+      oar.feather = damp(oar.feather ?? 0, driving ? 0 : 1.3 * smootherstep(u, 0, 0.45) * (1 - smootherstep(u, 0.5, 0.98)), 16, dt)
       group.rotation.set(oar.dip, side > 0 ? swing : Math.PI - swing, side * oar.feather)
       const inWater = driving && Math.abs(oar.power) > 0.05
       boat.localToWorld(tip.set(ROWLOCK.x - MIDDLE + OAR.outboard * Math.sin(swing), ROWLOCK.y - OAR.outboard * Math.sin(oar.dip), side * (ROWLOCK.z + OAR.outboard * Math.cos(swing))))

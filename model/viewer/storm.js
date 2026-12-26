@@ -17,7 +17,11 @@ import { createSound } from './sound.js'
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 const LIGHT = new THREE.Vector3(0.62, 0.42, -0.66).normalize()
 const UP = new THREE.Vector3(0, 1, 0)
-const { createVessel, framing } = await (new URLSearchParams(location.search).get('boat') === 'rowboat' ? import('./rowboat.js') : import('./yacht.js'))
+
+const chosen = new URLSearchParams(location.search).get('boat') === 'rowboat' ? 1 : 0
+document.querySelectorAll('#boats a')[chosen].setAttribute('aria-current', 'true')
+if (chosen) document.getElementById('go').textContent = 'Row out'
+const { createVessel, framing } = await (chosen ? import('./rowboat.js') : import('./yacht.js'))
 
 const renderer = new THREE.WebGLRenderer({ antialias: true })
 renderer.toneMapping = THREE.NeutralToneMapping
@@ -116,7 +120,7 @@ function setAuto(on) {
 steering.forEach(b => b.addEventListener('click', () => { setAuto(b.value === 'auto'); b.blur() }))
 setAuto(true)
 
-const helm = createHelmView(renderer.domElement, ship)
+const helm = createHelmView(renderer.domElement, ship, framing.seat)
 const under = document.getElementById('under')
 let aboard = false
 function setAboard(on) {
@@ -145,7 +149,7 @@ controls.addEventListener('start', () => {
 })
 const pressed = (keys, push) => clamp([...held].reduce((sum, code) => sum + (keys[code] ?? 0), push), -1, 1)
 
-scene.add(boat)
+scene.add(vessel.root)
 const spindrift = createSpindrift(spray, ship.velocity)
 const rain = createRain(ship.velocity)
 const pauseButton = document.getElementById('pause')
@@ -162,6 +166,8 @@ addEventListener('keydown', e => {
   e.preventDefault()
   setPaused(!paused)
 })
+const again = document.getElementById('again')
+again.addEventListener('click', () => { vessel.renew(); again.blur() })
 const lightning = createLightning(sound.thunder)
 const lens = createLens()
 const waterline = createWaterline()
@@ -247,7 +253,7 @@ function ride() {
   lift.multiplyScalar(lerp(1, 0.3, smoothstep(distance, ...framing.riding)))
   const rest = camera.position.clone()
   camera.position.add(lift)
-  camera.position.y = Math.max(camera.position.y, framing.lowest)
+  camera.position.y = Math.max(camera.position.y, framing.lowest ?? seenHeight(camera.position.x, camera.position.z) + framing.clearance)
   camera.updateMatrixWorld()
   return () => { camera.position.copy(rest) }
 }
@@ -301,9 +307,14 @@ async function start() {
     rain.update(dt)
     sea.update(t, vessel.model, vessel.slam, ship.trail)
     turnWithBoat(dt)
+    if (framing.sunFollows) {
+      sun.target.position.y = framing.sunTarget + boat.position.y
+      sun.position.copy(LIGHT).multiplyScalar(32).add(sun.target.position)
+    }
+    document.body.classList.toggle('wrecked', Boolean(vessel.wrecked))
   }
   if (['127.0.0.1', 'localhost'].includes(location.hostname)) window.storm = {
-    ship, weather, helm, camera, aboardWater, waterline, lens, dolphins, whale, setPaused, setAboard,
+    ship, vessel, weather, helm, camera, aboardWater, waterline, lens, dolphins, whale, setPaused, setAboard,
     get now() {
       const eye = aboard ? helm.camera : camera, degrees = THREE.MathUtils.radToDeg
       return {

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { lace, origin, seenHeight } from './sea.js'
 
-export function createFoam(scene, count, seconds) {
+export function createFoam(scene, count, seconds, clearOf = 0) {
   const square = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
   const patches = Array.from({ length: count }, () => {
     const uniforms = { uLace: lace, uGrain: { value: 1 }, uAge: { value: 0 }, uSeed: { value: Math.random() } }
@@ -29,9 +29,9 @@ export function createFoam(scene, count, seconds) {
   })
   let next = 0
   return {
-    leave(x, z, size) {
-      Object.assign(patches[next], { x, z, size, age: 0 })
-      patches[next].uniforms.uGrain.value = Math.max(1, size / 3)
+    leave(x, z, size, age = 0) {
+      Object.assign(patches[next], { x, z, size, age })
+      patches[next].uniforms.uGrain.value = size < 1 ? 2.2 : Math.max(1, size / 3)
       next = (next + 1) % count
     },
     update(dt) {
@@ -40,6 +40,7 @@ export function createFoam(scene, count, seconds) {
         p.mesh.visible = p.age < 1
         if (!p.mesh.visible) continue
         const x = p.x - origin.x, z = p.z - origin.y, spread = p.size * (0.45 + 0.55 * Math.sqrt(p.age))
+        if (Math.hypot(x, z) < clearOf + spread) p.mesh.visible = false
         const slopeX = (seenHeight(x + 1, z) - seenHeight(x - 1, z)) / 2, slopeZ = (seenHeight(x, z + 1) - seenHeight(x, z - 1)) / 2
         p.mesh.position.set(x, seenHeight(x, z) + 0.04, z)
         p.mesh.rotation.set(Math.atan(slopeZ), 0, -Math.atan(slopeX))

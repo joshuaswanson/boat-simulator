@@ -130,7 +130,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   }
 
   return {
-    ship,
+    ship, root: boat,
     get slam() { return slam },
     get model() { return model },
     get aboardWater() { return aboardWater },

@@ -87,6 +87,17 @@ export function seenHeight(x, z, secondsAhead = 0) {
   return y + breakerAt(x, z)
 }
 
+export function waterFlow(x, z, flow) {
+  flow.set(0, 0, 0)
+  for (const w of WAVES) {
+    const p = w.k * (w.x * x + w.z * z) + w.phase, pace = Math.sqrt(G * w.k) * w.amplitude, forward = Math.cos(p) * pace * weather.steepness
+    flow.x += w.x * forward
+    flow.z += w.z * forward
+    flow.y += Math.sin(p) * pace
+  }
+  return flow
+}
+
 export const submerged = { value: 0 }
 const MURK = [0.016, 0.056, 0.057], CLARITY = 0.05
 const murkiness = () => MURK.map(c => c * (1 + 0.5 * weather.fair))
@@ -265,7 +276,7 @@ export function createSea(hull, deck, light) {
   const uniforms = {
     ...washed, ...beneath, uImmersed: immersed, uSolid: { value: decks(deck) }, uSolidSpan: { value: new THREE.Vector4(deck.start - deck.cell / 2, -deck.cell * deck.rows / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows)) },
     uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uLight: { value: light }, uRipples: { value: rippleSlopes() }, uLace: lace, uHalf: { value: half },
-    uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 },
+    uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
     uWave: { value: WAVES.map(w => new THREE.Vector4(w.x, w.z, w.k, w.amplitude)) },
     uBreaker: { value: new THREE.Vector4() }, uBreakerSize: { value: new THREE.Vector2(0, 6) },
     uPhase: { value: WAVES.map(() => 0) }, uDrift: { value: origin }, uSheer: { value: sheer },
@@ -341,7 +352,7 @@ export function createSea(hull, deck, light) {
       uniform vec4 uTrail[${TRAIL}];
       uniform vec4 uWakeBounds;
       uniform vec2 uDrift;
-      uniform float uTime, uSlam;
+      uniform float uTime, uSlam, uGirth;
       varying vec3 vPos;
       varying vec3 vSlope;
       varying vec2 vRest;
@@ -356,12 +367,12 @@ export function createSea(hull, deck, light) {
       void main() {
         vec3 b = (uToBoat * vec4(vPos, 1.0)).xyz;
         bool upright = uToBoat[1].y > ${UPRIGHT};
-        float over = b.y - rail(b.x), hb = halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = abs(b.z) - hb;
+        float over = b.y - rail(b.x), hb = uGirth < 0.9 && (over > 0.3 || b.y < -0.15) ? -1.0 : halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = abs(b.z) - hb;
         vec2 deckAt = (b.xz - uSolidSpan.xy) * uSolidSpan.zw;
         float held = 1.0, solid = uToBoat[1].y > 0.8 ? texture2D(uSolid, deckAt).r : texture2D(uSolid, deckAt).g, clear = 1.0 - smoothstep(-0.08, 0.14, over);
         if (!upright) clear = 1.0;
         bool fromTheDeep = uImmersed && length(cameraPosition.xz) > ${CLEAR_OF_THE_HULL};
-        if (hb > 0.02 && gap < -0.02 && !fromTheDeep) {
+        if (hb > 0.02 && gap < -0.02 * uGirth && !fromTheDeep) {
           float drowned = upright ? texture2D(uDrowned, deckAt).a : 1.0;
           if (b.y < solid - 0.02 || over < 0.0 && drowned < 0.5) discard;
           held = smoothstep(0.2, 0.7, drowned);
@@ -394,7 +405,7 @@ export function createSea(hull, deck, light) {
           return;
         }
         vec2 screen = gl_FragCoord.xy / vec2(textureSize(uBeneath, 0));
-        float ahead = 1.0 / gl_FragCoord.w, slant = far / ahead, path = max(soundingAt(screen) - ahead, 0.0) * slant, lap = exp(-path * 7.0);
+        float ahead = 1.0 / gl_FragCoord.w, slant = far / ahead, path = max(soundingAt(screen) - ahead, 0.0) * slant, lap = exp(-path * 7.0 / uGirth);
         if (dot(n, toEye) < 0.04) n = normalize(n + toEye * (0.04 - dot(n, toEye)));
 
         float facing = max(dot(n, toEye), 0.0);
@@ -429,14 +440,14 @@ export function createSea(hull, deck, light) {
         foam = max(foam, streak * smoothstep(0.7, 2.0, uGale) * 0.85 + veil * (1.0 - streak));
 
         float side = abs(b.z);
-        bool aboard = hb > 0.02 && gap < -0.02;
-        if (!aboard && b.x > -0.5 && b.x < uHull.x + 1.5) {
-          float reachOut = max(hb < 0.0 ? length(vec2((b.x - clamp(b.x, 0.0, uHull.x)) * 2.6, side)) : gap, 0.0);
+        bool aboard = hb > 0.02 && gap < -0.02 * uGirth;
+        if (!aboard && b.x > -0.5 && b.x < uHull.x + 1.5 && (uGirth > 0.9 || abs(over + 0.3) < 0.6)) {
+          float reachOut = max(hb < 0.0 ? length(vec2((b.x - clamp(b.x, 0.0, uHull.x)) * 2.6, side)) : gap, 0.0) / uGirth;
           float bow = smoothstep(3.0, 12.0, b.x);
           float width = mix(0.30, 0.55, bow) + uSlam * bow * (0.5 + 1.1 * vnoise(vec2(b.x * 2.3 + b.z, b.z * 2.3 + uTime * 2.0))) + 0.45 * vnoise(vec2(b.x * 1.6 + uTime * 5.0, uTime * 1.7));
           float collar = (1.0 - smoothstep(width * 0.2, width, reachOut)) * smoothstep(0.12, 0.55, vnoise(b.xz * 3.7 + vec2(uTime * 4.0, 0.0)) * 0.6 + lace * 0.7);
           collar *= clear * smoothstep(0.0, 0.12, halfBreadth(vec3(clamp(b.x - 0.7, 0.1, uHull.x - 0.7), b.yz)));
-          foam = max(foam, collar * smoothstep(0.22, 0.62, lace * 1.1 + collar * 0.26) * 0.9);
+          foam = max(foam, collar * smoothstep(0.22, 0.62, lace * 1.1 + collar * 0.26) * 0.9 * mix(0.12 + 0.6 * smoothstep(0.3, 1.8, uGale), 1.0, step(0.9, uGirth)));
           c *= mix(1.0, mix(0.55, 1.0, smoothstep(0.0, 1.8, reachOut)), smoothstep(-0.5, 1.5, b.x) * clear);
         }
         if (!aboard && all(greaterThan(vPos.xz, uWakeBounds.xy)) && all(lessThan(vPos.xz, uWakeBounds.zw))) {

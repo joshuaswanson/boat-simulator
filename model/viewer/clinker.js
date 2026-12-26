@@ -178,7 +178,12 @@ function fitted(plank, half) {
   }
   return plank
 }
-const slat = (z, i) => board(0.42, 2.3 - Math.abs(z) * 1.1, 20, x => [x, floorAt(x, Math.abs(z) + 0.035) + 0.017, z], 0.041, 0.006, CEDAR, 120 + i)
+const FLOORBOARDS = 5, FLOOR_GAP = 0.012
+const floorHalf = x => atHeight(x, section(x, 0, p).y + 0.038)
+const floorboard = i => {
+  const middle = x => i * 2 * floorHalf(x) / FLOORBOARDS, half = x => floorHalf(x) / FLOORBOARDS - FLOOR_GAP / 2
+  return board(0.32, 2.5, 32, x => [x, floorAt(x, Math.abs(middle(x)) + half(x)) + 0.015, middle(x)], half, 0.006, CEDAR, 122 + i)
+}
 const riser = side => sweep(steps(0.16, 2.66, 24).map(x => ({ at: [x, SEAT - 0.032, side * (atHeight(x, SEAT - 0.032) - 0.014)], u: Z, v: Y, w: 0.007, h: 0.02 })), OAK, 130 + side)
 
 function transom() {
@@ -304,7 +309,7 @@ export function buildClinker() {
   }
   piece('trim', 0.7, Y, mesh(breasthook()))
   ;[[0.30, 0.15, 111], [1.58, 0.115, 112], [2.42, 0.11, 113]].forEach(([x, w, seed], i) => piece('trim', 0.4 + 0.13 * i, Y, mesh(seat(x, w, seed))))
-  piece('trim', 0.3, Y, mesh(mergeGeometries([-0.2, -0.1, 0, 0.1, 0.2].map(slat))))
+  piece('trim', 0.3, Y, mesh(mergeGeometries([-2, -1, 0, 1, 2].map(floorboard))))
   piece('trim', 0.45, Y, mesh(painter()))
   const oars = [-1, 1].map(side => {
     const g = piece('oar', 0.24 + 0.05 * side, X, mesh(oar(190 + side)))

@@ -247,13 +247,31 @@ function turnWithBoat(dt) {
   if (camera.position.distanceTo(astern) < framing.arrived) chasing = false
 }
 
+let raised = 0
+function seeOver(eye) {
+  let wanted = eye.y
+  const top = Math.max(boat.position.y, seenHeight(0, 0) - 0.3) + 0.9, margin = lerp(0.15, 0.7, Math.min(weather.gale, 1))
+  for (let k = 0; k < 7; k++) {
+    const f = k / 8, x = eye.x * (1 - f), z = eye.z * (1 - f)
+    wanted = Math.max(wanted, (seenHeight(x, z) + margin * (1 - 0.6 * f) - f * top) / (1 - f))
+  }
+  const need = Math.min(wanted - eye.y, 9)
+  raised = Math.max(need * 0.55, raised + (need - raised) * 0.12)
+  return Math.max(eye.y + raised, seenHeight(eye.x, eye.z) + 0.25)
+}
+
 function ride() {
   lift.copy(controls.target).applyAxisAngle(UP, -ship.heading).applyMatrix4(boat.matrix).sub(controls.target)
+  if (framing.overTheCrests) lift.y = Math.max(lift.y, seenHeight(0, 0) - 0.3)
   const distance = camera.position.distanceTo(controls.target)
   lift.multiplyScalar(lerp(1, 0.3, smoothstep(distance, ...framing.riding)))
   const rest = camera.position.clone()
   camera.position.add(lift)
   camera.position.y = Math.max(camera.position.y, framing.lowest ?? seenHeight(camera.position.x, camera.position.z) + framing.clearance)
+  if (framing.overTheCrests) {
+    camera.position.y = seeOver(camera.position)
+    camera.lookAt(point.copy(controls.target).add(lift))
+  }
   camera.updateMatrixWorld()
   return () => { camera.position.copy(rest) }
 }

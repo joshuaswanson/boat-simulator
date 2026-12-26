@@ -3,18 +3,20 @@ import { createSounder } from './beneath.js'
 import { createBilge } from './bilge.js'
 import { LENGTH, MIDDLE, OAR, ROWLOCK, beamAt, buildClinker, damp as soaked, railAt, tables } from './clinker.js'
 import { Dinghy } from './dinghy.js'
-import { createFoam } from './foam.js'
-import { origin, seenHeight, weather } from './sea.js'
+import { createMirror } from './mirror.js'
+import { createPond } from './pond.js'
+import { seenHeight, weather } from './sea.js'
 import { rainfall } from './weather.js'
 import { createWreckage } from './wreckage.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const DRIVE = 0.42
-const SECONDS_BEFORE_ANOTHER = 4
+const SECONDS_BEFORE_ANOTHER = 3
 
 export const framing = {
   title: new THREE.Spherical(9.6, 1.2, -0.62), uprightTitle: new THREE.Spherical(10.5, 1.16, 0.62),
   outside: new THREE.Vector3(4.7, 2.1, 5.2), target: new THREE.Vector3(0, 0.45, 0), nearest: 1.6, farthest: 60, clearance: 0.3,
+  overTheCrests: true,
   astern: new THREE.Vector3(-6.4, 2.3, 2.4), asternTarget: new THREE.Vector3(0, 0.45, 0), arrived: 0.08, riding: [1e3, 2e3],
   shadow: { left: -4, right: 4, top: 4, bottom: -4, near: 18, far: 46 }, sunTarget: 0, sunFollows: true,
   seat: { eye: new THREE.Vector3(0.72 - MIDDLE, 1.02, 0), roundTheSheet: 0, lookAhead: -0.3, steadying: 0.45 },
@@ -22,47 +24,92 @@ export const framing = {
 
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const ship = new Dinghy(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), nowhere = new THREE.Object3D()
-  const point = new THREE.Vector3(), velocity = new THREE.Vector3(), blade = new THREE.Vector3()
+  const point = new THREE.Vector3(), velocity = new THREE.Vector3(), blade = new THREE.Vector3(), tip = new THREE.Vector3(), neck = new THREE.Vector3()
+  let drips = []
   nowhere.position.set(1e5, 0, 0)
   nowhere.updateMatrixWorld()
   root.add(boat)
-  let clinker, bilge, sounder, wreckage, foam, slam = 0, sinceSplash = 9, wreckedFor = 0
+  let clinker, bilge, sounder, wreckage, pond, mirror, slam = 0, sinceSplash = 9, wreckedFor = 0
 
   function dress(dt) {
+    for (const drip of drips) if ((drip.wait -= dt) <= 0) pond.touch(drip.x, drip.z, drip.x, drip.z, 0.022, -0.011, 0.05)
+    drips = drips.filter(drip => drip.wait > 0)
     ship.oars.forEach((oar, i) => {
       if (oar.lost) return
-      const group = clinker.oars[i], { side, phase } = oar, driving = phase < DRIVE, u = driving ? phase / DRIVE : (phase - DRIVE) / (1 - DRIVE), eased = (1 - Math.cos(Math.PI * u)) / 2
+      const group = clinker.oars[i], { side, phase } = oar, driving = phase < DRIVE, working = driving && Math.abs(oar.effort) > 0.08, u = driving ? phase / DRIVE : (phase - DRIVE) / (1 - DRIVE), eased = (1 - Math.cos(Math.PI * u)) / 2
       const reach = smoothstep(ship.upright, 0.2, 0.6) * (1 - ship.swamped)
-      const swing = lerp(-0.5, driving ? lerp(0.62, -0.5, eased) : lerp(-0.5, 0.62, eased), reach)
+      const travelled = lerp(driving ? eased : 1 - eased, driving ? 1 - eased : eased, oar.backing), swing = lerp(-0.5, lerp(0.62, -0.5, travelled), reach)
       boat.localToWorld(blade.set(ROWLOCK.x - MIDDLE + 1.35 * Math.sin(swing), ROWLOCK.y, side * (ROWLOCK.z + 1.35 * Math.cos(swing))))
-      const surface = seenHeight(blade.x, blade.z), above = driving ? lerp(0.12, -0.06, Math.min(Math.sin(Math.PI * u) * 3, 1)) : 0.12 + 0.1 * Math.sin(Math.PI * u)
+      const surface = seenHeight(blade.x, blade.z), above = working ? lerp(0.12, -0.06, Math.min(Math.sin(Math.PI * u) * 3, 1)) : 0.12 + 0.1 * Math.sin(Math.PI * u)
       const dip = lerp(0.55, Math.asin(clamp((blade.y - surface - above) / (OAR.outboard - 0.25), -0.38, 0.6)), reach)
       oar.dip = damp(oar.dip ?? dip, dip, 14, dt)
-      oar.feather = damp(oar.feather ?? 0, driving ? 0 : 1.3, 11, dt)
+      oar.feather = damp(oar.feather ?? 0, working ? 0 : 1.3, 11, dt)
       group.rotation.set(oar.dip, side > 0 ? swing : Math.PI - swing, side * oar.feather)
       const inWater = driving && Math.abs(oar.power) > 0.05
-      if (inWater !== Boolean(oar.was)) {
-        point.set(blade.x, surface, blade.z)
-        for (let k = 0; k < (inWater ? 14 : 8); k++) spray.emit(point, velocity.set(-0.5 * drift.x, 0.4 + 0.9 * Math.random(), -0.5 * drift.y), 0.7, 'drop', 0.5)
-        if (!inWater) foam.leave(blade.x + origin.x, blade.z + origin.y, 0.5, 0.6)
+      boat.localToWorld(tip.set(ROWLOCK.x - MIDDLE + OAR.outboard * Math.sin(swing), ROWLOCK.y - OAR.outboard * Math.sin(oar.dip), side * (ROWLOCK.z + OAR.outboard * Math.cos(swing))))
+      boat.localToWorld(neck.set(ROWLOCK.x - MIDDLE + 1.2 * Math.sin(swing), ROWLOCK.y - 1.2 * Math.sin(oar.dip), side * (ROWLOCK.z + 1.2 * Math.cos(swing))))
+      const speed = Math.hypot(tip.x - (oar.tipX ?? tip.x) + drift.x * dt, tip.z - (oar.tipZ ?? tip.z) + drift.y * dt) / Math.max(dt, 1e-3), dx = (tip.x - (oar.tipX ?? tip.x)) / Math.max(speed * dt, 1e-4), dz = (tip.z - (oar.tipZ ?? tip.z)) / Math.max(speed * dt, 1e-4)
+      if (inWater) {
+        const shove = Math.min(speed, 2.5) * 0.0042
+        pond.touch(neck.x + dx * 0.05, neck.z + dz * 0.05, tip.x + dx * 0.05, tip.z + dz * 0.05, 0.06, shove, 0.012 * speed)
+        pond.touch(neck.x - dx * 0.06, neck.z - dz * 0.06, tip.x - dx * 0.06, tip.z - dz * 0.06, 0.055, -1.15 * shove, 0.03 * speed)
       }
+      if (inWater && !oar.was) {
+        pond.touch(neck.x, neck.z, tip.x, tip.z, 0.05, -0.022, 0.38)
+        for (let k = 0; k < 46; k++) {
+          const f = Math.random(), way = Math.random() < 0.5 ? -1 : 1
+          point.set(lerp(neck.x, tip.x, f), surface + 0.01, lerp(neck.z, tip.z, f))
+          velocity.set(way * dx * 0.9 * Math.random() + dz * (Math.random() - 0.5) - drift.x, 0.5 + 1.5 * Math.random() ** 2, way * dz * 0.9 * Math.random() - dx * (Math.random() - 0.5) - drift.y)
+          spray.emit(point, velocity, 0.35, k < 5 ? 'spatter' : 'drop', k < 5 ? 0.55 : 0.32 + 0.25 * Math.random())
+        }
+      }
+      if (!inWater && oar.was) {
+        pond.touch(neck.x, neck.z, tip.x, tip.z, 0.045, 0.012, 0.22)
+        pond.swirl(lerp(neck.x, tip.x, 0.95), lerp(neck.z, tip.z, 0.95), 0.15, side)
+        pond.swirl(lerp(neck.x, tip.x, 0.15) - dx * 0.1, lerp(neck.z, tip.z, 0.15) - dz * 0.1, 0.10, -side)
+        oar.wetness = 1
+      }
+      if (!inWater && oar.wetness > 0.02) {
+        oar.wetness *= Math.exp(-1.1 * dt)
+        if (Math.random() < 34 * oar.wetness * dt) {
+          const f = Math.random() ** 0.5
+          point.set(lerp(neck.x, tip.x, f), lerp(neck.y, tip.y, f) - 0.02, lerp(neck.z, tip.z, f))
+          spray.emit(point, velocity.set(0.2 * dx - drift.x, -0.1, 0.2 * dz - drift.y), 0.08, 'drop', 0.34)
+          drips.push({ x: point.x, z: point.z, wait: Math.sqrt(Math.max(point.y - surface, 0.01) * 2 / 9.81) })
+        }
+      }
+      oar.tipX = tip.x
+      oar.tipZ = tip.z
       oar.was = inWater
     })
+  }
+
+  function lap(dt) {
+    if (ship.intact < 0.5 || ship.airborne) return
+    const rough = smoothstep(weather.force, 2, 7), rush = Math.abs(ship.rise - ship.motion.y) + 0.5 * Math.hypot(ship.motion.x - ship.flow.x, ship.motion.z - ship.flow.z), churn = clamp((rush - 0.35) * 0.5, 0, 1) * rough + 0.6 * slam
+    if (churn < 0.02) return
+    for (let k = 0; k < 3; k++) {
+      const x = LENGTH * Math.random(), side = Math.random() < 0.5 ? -1 : 1, reach = Math.min(x + 0.5, LENGTH)
+      boat.localToWorld(point.set(x - MIDDLE, 0.16, side * (beamAt(x) * 0.93 + 0.02)))
+      boat.localToWorld(blade.set(reach - MIDDLE, 0.16, side * (beamAt(reach) * 0.93 + 0.02)))
+      pond.touch(point.x, point.z, blade.x, blade.z, 0.05 + 0.13 * churn, 0.006 * churn * (Math.random() - 0.4), 0.30 * churn)
+    }
   }
 
   function splash(dt) {
     sinceSplash += dt
     const whole = ship.intact > 0.5, hit = whole ? Math.max(ship.knock, ship.slap * 0.8, 6 * ship.taken) : 0
     slam = Math.max(slam * Math.exp(-2.5 * dt), clamp(hit, 0, 1))
-    for (let i = 0; i < clamp(hit, 0, 1.2) * 2600 * dt; i++) {
+    lap(dt)
+    for (let i = 0; i < clamp(hit, 0, 1.2) * 1500 * dt; i++) {
       const x = LENGTH * Math.random(), side = Math.random() < 0.5 ? -1 : 1
       boat.localToWorld(point.set(x - MIDDLE, 0.25, side * (beamAt(x) + 0.12)))
       point.y = Math.max(seenHeight(point.x, point.z), point.y - 0.6)
-      const power = 0.3 + Math.random() * hit
+      const power = 0.2 + 1.15 * Math.random() ** 1.8 * hit
       velocity.set(1.6 * (Math.random() - 0.5), 3.4 * power, side * 2.6 * power).applyQuaternion(boat.quaternion)
       velocity.y = Math.abs(velocity.y)
       const r = Math.random()
-      spray.emit(point, velocity, 1.3, r < 0.08 + 0.2 * weather.fair ? 'burst' : r < 0.36 ? 'sheet' : r < 0.48 ? 'mist' : 'drop', 0.4 + 0.4 * Math.random())
+      spray.emit(point, velocity, 1.5, r < 0.45 ? 'spatter' : r < 0.57 ? 'mist' : 'drop', r < 0.45 ? 0.8 + 1.3 * Math.random() : r < 0.57 ? 0.9 : 0.35 + 0.45 * Math.random())
     }
     if (hit > 0.45 && sinceSplash > 0.7) {
       sinceSplash = 0
@@ -78,7 +125,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   function breakUp() {
     const { pieces } = clinker, planks = pieces.filter(p => p.kind === 'plank')
     for (const piece of pieces) {
-      if (piece.adrift || ship.damage < piece.strength) continue
+      if (piece.adrift || ship.depth > 1.6 || ship.damage < piece.strength) continue
       piece.adrift = true
       if (piece.kind === 'oar') ship.oars[clinker.oars.indexOf(piece.group)].lost = true
       wreckage.release(piece)
@@ -102,12 +149,16 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       bilge = createBilge(ship, light)
       model.add(...bilge.meshes)
       wreckage = createWreckage(root, ship)
-      foam = createFoam(scene, 26, 5, 1.2)
+      pond = createPond(renderer)
+      mirror = createMirror(renderer, scene, root, bilge.meshes)
       sounder = createSounder(renderer, root, root)
       return tables()
     },
     settle() {},
-    sound: camera => sounder(camera),
+    sound(camera) {
+      sounder(camera)
+      mirror(camera, ship.surface)
+    },
     renew() {
       wreckage.gather()
       for (const piece of clinker.pieces) piece.adrift = false
@@ -120,11 +171,11 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       wreckage.update(dt)
       dress(dt)
       splash(dt)
-      foam.update(dt)
+      pond.update(dt, ship, clamp(ship.surface - boat.position.y, 0, 0.3) * (ship.upright > 0.4 ? 1 : 0))
       bilge.update(t, dt)
       const wash = Math.max(rainfall(), slam, ship.upright < 0 ? 1 : 0, ship.volume * 3)
       soaked.uDamp.value = wash > soaked.uDamp.value ? damp(soaked.uDamp.value, Math.min(wash, 1), 2.5, dt) : Math.max(soaked.uDamp.value - dt / 60, 0)
-      wreckedFor = ship.damage >= 1 ? wreckedFor + dt : 0
+      wreckedFor = ship.damage >= 1 || ship.sunk ? wreckedFor + dt : 0
     },
   }
 }

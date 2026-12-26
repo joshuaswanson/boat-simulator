@@ -8,7 +8,7 @@ const G = 9.81, WATER = 1025, AIR = 1.22
 const MASS = 105, INERTIA = new THREE.Vector3(17, 70, 66), HEART = 0.27
 const TIMBER_VOLUME = 0.155
 const STEP = 1 / 120
-const STROKE = 2.5, DRIVE = 0.42, PULL = 95, BLADE_LEVER = 1.15
+const STROKE = 2.5, DRIVE = 0.42, PULL = 62, BLADE_LEVER = 1.15
 const GRIP = new THREE.Vector3(250, 900, 620), SKIN = new THREE.Vector3(100, 420, 120)
 const WINDAGE = 0.95
 const BREAKER_PACE = 10.5
@@ -18,6 +18,7 @@ const BAILING = 0.016
 const HARD_KNOCK = 9
 const TOSSES_PER_SECOND = 0.62
 const ENDURANCE = 60
+const SECONDS_TO_FOUNDER = 6, SEA_FLOOR = 14
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 
 function volumeOf() {
@@ -59,7 +60,8 @@ export class Dinghy {
     this.leaks = this.rise = 0
     this.levels.fill(waterHeight(0, 0, 2))
     this.intact = 1
-    this.oars = [-1, 1].map(side => ({ side, phase: 0, effort: 0, wet: false, lost: false, power: 0 }))
+    this.phase = this.sinking = this.depth = 0
+    this.oars = [-1, 1].map(side => ({ side, phase: 0, backing: 0, effort: 0, wet: false, lost: false, power: 0 }))
     this.fresh = 1.5
     this.mass = MASS
     this.timber = TIMBER_VOLUME
@@ -69,7 +71,11 @@ export class Dinghy {
 
   get swamped() { return smoothstep(this.volume / CAPACITY, 0.72, 0.9) }
 
-  get cruise() { return lerp(0.42, 1, smoothstep(weather.force, 3, 5)) }
+  get sunk() { return this.sinking > 0 && this.depth > 2 }
+
+  get cruise() { return lerp(0.36, 1, smoothstep(weather.force, 3, 5)) }
+
+  get surface() { return this.levels[this.levels.length >> 1] }
 
   holdCourse() { this.course = this.heading }
 
@@ -85,10 +91,12 @@ export class Dinghy {
     waterFlow(0, 0, this.flow)
     this.rise = damp(this.rise, clamp((this.levels[middle] - last) / dt, -9, 9), 14, dt)
     this.flow.y = this.rise
+    this.depth = Math.max(this.levels[middle] - this.y, 0)
     const b = breaker, ahead = -b.x * b.dx - b.z * b.dz, tumbling = b.height > 0.05 ? breakerAt(0, 0) / Math.max(b.height, 0.05) * smoothstep(ahead / b.front, -0.6, 0.1) * smoothstep(b.height, 0.6, 2.5) : 0
     this.tumbling = tumbling
     this.flow.x += b.dx * BREAKER_PACE * 0.95 * tumbling
     this.flow.z += b.dz * BREAKER_PACE * 0.95 * tumbling
+    this.flow.multiplyScalar(Math.exp(-0.6 * Math.max(this.depth - 0.5, 0)))
   }
 
   levelAt(x, z) {
@@ -121,12 +129,16 @@ export class Dinghy {
 
   row(helm, throttle, dt, force, torque, up) {
     const able = up.y > 0.55 && this.swamped < 0.6 && this.intact > 0.5
+    let pace = 0
     for (const oar of this.oars) {
       const wanted = able && !oar.lost ? clamp(throttle + oar.side * helm * (throttle ? 0.75 : 0.9), -1, 1) : 0
       oar.effort = damp(oar.effort, wanted, 5, dt)
-      const pace = Math.abs(oar.effort)
-      const idle = pace < 0.06 && oar.phase % 1 > DRIVE
-      if (!idle) oar.phase = (oar.phase + Math.sign(oar.effort || 1) * Math.max(0.35 + 0.65 * pace, 0.4) * dt / STROKE + 1) % 1
+      oar.backing = damp(oar.backing, oar.effort < -0.05 ? 1 : 0, 9, dt)
+      pace = Math.max(pace, Math.abs(oar.effort))
+    }
+    if (pace > 0.06 || this.phase < DRIVE) this.phase = (this.phase + Math.max(0.35 + 0.65 * pace, 0.4) * dt / STROKE) % 1
+    for (const oar of this.oars) {
+      oar.phase = this.phase
       const pulling = oar.phase < DRIVE, stroke = Math.sin(Math.PI * Math.min(oar.phase / DRIVE, 1))
       const at = ARM.set(ROWLOCK.x - MIDDLE, 0.3, oar.side * (ROWLOCK.z + BLADE_LEVER)).applyQuaternion(this.turn), depth = this.levelAt(at.x, at.z) - (this.y + at.y)
       oar.wet = pulling && depth > -0.45
@@ -148,7 +160,7 @@ export class Dinghy {
     for (const c of CELLS) {
       const at = AT.set(c.x, c.y - HEART, c.z).applyQuaternion(turn), sunk = clamp((this.levelAt(at.x, at.z) - this.y - at.y) / c.tall + 0.5, 0, 1)
       const water = clamp((level - (c.x * filled.x + c.y * filled.y + c.z * filled.z)) / c.tall + 0.5, 0, 1)
-      const lift = WATER * G * (c.volume * tight * (sunk - water) + this.timber * c.volume / CAPACITY * sunk)
+      const lift = WATER * G * (c.volume * tight * (sunk - water) + this.timber * (1 - this.sinking) * c.volume / CAPACITY * sunk)
       force.y += lift
       torque.x -= at.z * lift
       torque.z += at.x * lift
@@ -183,7 +195,8 @@ export class Dinghy {
     motion.clampLength(0, 16)
     this.y += motion.y * dt
     const below = this.levels[this.levels.length >> 1] - this.y
-    if (below > 1) this.y += (below - 1) * (1 - Math.exp(-5 * dt))
+    if (below > SEA_FLOOR) this.y += below - SEA_FLOOR
+    if (below > 1 && !this.sinking) this.y += (below - 1) * (1 - Math.exp(-5 * dt))
     SPIN.set(spin.x * dt / 2, spin.y * dt / 2, spin.z * dt / 2, 0).multiply(turn)
     turn.set(turn.x + SPIN.x, turn.y + SPIN.y, turn.z + SPIN.z, turn.w + SPIN.w).normalize()
 
@@ -191,6 +204,8 @@ export class Dinghy {
     this.knock = Math.max(this.knock * Math.exp(-7 * dt), clamp((jolt - HARD_KNOCK) / 14, 0, 1.5))
     if (this.fresh > 0) this.fresh -= dt
     else this.damage += Math.min(Math.max(jolt - HARD_KNOCK, 0) ** 1.5 / ENDURANCE, 0.9) * dt * smoothstep(weather.force, 7.5, 11) + (0.10 * this.tumbling + 0.011 * this.swamped + 0.004 * Math.min(spin.length(), 6)) * smoothstep(weather.force, 8, 12) ** 2 * dt
+    if (this.leaks && this.volume > 0.55 * CAPACITY) this.sinking = Math.min(this.sinking + dt / SECONDS_TO_FOUNDER, 1)
+    if (this.sinking && this.depth < 1) this.damage += 0.05 * smoothstep(weather.force, 8, 12) * dt
     this.share = share
     this.toss(up, dt)
     this.slosh(up, dt)
@@ -203,7 +218,7 @@ export class Dinghy {
     this.slap *= Math.exp(-3 * dt)
     this.rest = Math.max(this.rest - dt, 0)
     const rough = smoothstep(weather.force, 8.6, 12)
-    if (this.rest || this.share < 0.02 || Math.random() > TOSSES_PER_SECOND * rough * (0.35 + smoothstep(this.rise, 0, 3)) * dt) return
+    if (this.rest || this.sinking > 0.1 || this.share < 0.02 || Math.random() > TOSSES_PER_SECOND * rough * (0.35 + smoothstep(this.rise, 0, 3)) * dt) return
     const power = rough * (0.45 + 0.55 * Math.random()), over = Math.random() < 0.5 ? -1 : 1, laden = 1 - 0.45 * this.volume / CAPACITY
     this.rest = 1.1
     this.slap = power
@@ -219,8 +234,6 @@ export class Dinghy {
     this.intact = Math.max(1 - planks * 1.5, 0)
     if (planks < 1) return
     this.intact = 0
-    this.mass = 42
-    this.timber = 0.062
   }
 
   flood(up, dt) {
@@ -231,12 +244,13 @@ export class Dinghy {
       if (over > 0 && over > inside) taken += Math.min(over - Math.max(inside, 0), 0.6) ** 1.5 * 1.15 * reach
       if (inside > 0 && inside > over) lost += Math.min(inside - Math.max(over, 0), 0.5) ** 1.5 * 1.7 * reach
     }
+    if (this.sinking) lost = 0
     if (up.y < 0) {
-      const wanted = this.share > 0.1 ? 0.42 * CAPACITY : 0
+      const wanted = this.share > 0.1 ? (this.leaks ? 1 : 0.42) * CAPACITY : 0
       taken = Math.max(wanted - this.volume, 0) * 0.5
       lost = Math.max(this.volume - wanted, 0) * 2.5
     }
-    const leaking = this.leaks * 0.05 * smoothstep(this.share, 0, 0.1) * Math.max(1 - this.volume / CAPACITY, 0), rain = 0.0004 * smoothstep(weather.force, 7, 11) + 0.012 * this.tumbling
+    const leaking = this.leaks * smoothstep(this.share, 0, 0.1) * Math.sqrt(Math.max(1 - this.volume / CAPACITY, 0)), rain = 0.0004 * smoothstep(weather.force, 7, 11) + 0.012 * this.tumbling
     const bailing = up.y > 0.7 && (taken < 0.002 || weather.force < 6.5) ? BAILING * (0.35 + this.volume / CAPACITY) * (1 - Math.min(this.leaks, 1)) : 0
     this.taken = taken
     this.shipped = damp(this.shipped, taken + rain, 8, dt)

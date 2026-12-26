@@ -52,11 +52,11 @@ export function createBilge(dinghy, light) {
         vec2 screen = gl_FragCoord.xy / vec2(textureSize(uBeneath, 0));
         float shallow = smoothstep(0.0, 0.10, vDepth), path = vDepth * (1.0 + 0.6 * (1.0 - max(dot(eye, n), 0.0)));
         vec3 under = texture2D(uBeneath, clamp(screen + slope * 0.03 * shallow, 0.002, 0.998)).rgb;
-        float froth = texture2D(uLace, p / 0.9 + slope * 0.3 + uTime * 0.03).r * 0.55 + texture2D(uLace, p.yx / 0.37 - uTime * 0.05).r * 0.45;
-        float foam = smoothstep(0.80 - 0.50 * uStir, 1.05 - 0.50 * uStir, froth) * smoothstep(0.0, 0.03, vDepth) * smoothstep(0.15, 0.6, uStir);
+        float froth = texture2D(uLace, p / 1.15 + slope * 0.9 + uTime * 0.03).r * 0.55 + texture2D(uLace, p.yx / 0.46 + slope.yx * 0.7 - uTime * 0.05).r * 0.45;
+        float foam = smoothstep(0.78 - 0.34 * uStir, 1.10 - 0.34 * uStir, froth) * smoothstep(0.0, 0.03, vDepth) * smoothstep(0.15, 0.6, uStir);
         vec3 passed = exp(-vec3(1.5, 0.75, 0.9) * path * (1.4 + 1.5 * uStir)), clear = passed * (1.0 - fresnel) * (1.0 - 0.9 * foam);
         vec3 c = mix(vec3(0.030, 0.062, 0.058) * (1.0 - passed), skyBase(normalize(r)), fresnel);
-        c = mix(c, vec3(0.62, 0.66, 0.675) * (0.75 + 0.25 * n.y), foam * 0.9);
+        c = mix(c, vec3(0.62, 0.66, 0.675) * (0.75 + 0.25 * n.y), foam * mix(0.5, 0.75, uFair));
         c += vec3(0.9, 0.86, 0.75) * pow(max(dot(normalize(uLight + eye), n), 0.0), 200.0) * mix(0.4, 1.4, uFair) * (1.0 - foam);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>

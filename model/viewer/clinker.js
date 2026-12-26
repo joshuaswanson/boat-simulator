@@ -163,8 +163,20 @@ function rib(x, i) {
 const atHeight = (x, y) => section(x, solve(x, y, 'y'), p).z
 const SEAT = 0.315
 const seat = (x, w, seed) => {
-  const half = Math.min(atHeight(x - w, SEAT - 0.012), atHeight(x + w, SEAT - 0.012)) - 0.002
-  return sweep(steps(-half, half, 8).map(z => ({ at: [x, SEAT, z], u: X, v: Y, w, h: 0.011 })), CEDAR, seed)
+  const half = atHeight(x, SEAT)
+  return fitted(sweep(steps(-half, half, 8).map(z => ({ at: [x, SEAT, z], u: X, v: Y, w, h: 0.011 })), CEDAR, seed), half)
+}
+function fitted(plank, half) {
+  const { position, normal } = plank.attributes, reach = (x, y) => (atHeight(x, y) + 0.001) / half, e = 0.004, n = new THREE.Vector3()
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i), k = reach(x, y)
+    n.fromBufferAttribute(normal, i)
+    const across = n.z / k
+    n.set(n.x - z * (reach(x + e, y) - reach(x - e, y)) / (2 * e) * across, n.y - z * (reach(x, y + e) - reach(x, y - e)) / (2 * e) * across, across).normalize()
+    position.setZ(i, z * k)
+    normal.setXYZ(i, n.x, n.y, n.z)
+  }
+  return plank
 }
 const slat = (z, i) => board(0.42, 2.3 - Math.abs(z) * 1.1, 20, x => [x, floorAt(x, Math.abs(z) + 0.035) + 0.017, z], 0.041, 0.006, CEDAR, 120 + i)
 const riser = side => sweep(steps(0.16, 2.66, 24).map(x => ({ at: [x, SEAT - 0.032, side * (atHeight(x, SEAT - 0.032) - 0.014)], u: Z, v: Y, w: 0.007, h: 0.02 })), OAK, 130 + side)

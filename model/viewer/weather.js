@@ -37,6 +37,7 @@ const KINDS = {
   drop: { id: 0, size: () => 0.008 + 0.020 * Math.random() ** 2, life: () => 0.6 + Math.random() * 1.1, drag: 0.35, gravity: 9.81, growth: 0 },
   sheet: { id: 1, size: () => 0.09 + 0.24 * Math.random() ** 1.5, life: () => 0.35 + Math.random() * 0.55, drag: 0.6, gravity: 9.81, growth: 1.5 },
   burst: { id: 1.25, size: () => 0.12 + 0.34 * Math.random() ** 1.5, life: () => 0.6 + Math.random() * 0.8, drag: 0.5, gravity: 9.81, growth: 1.3 },
+  spatter: { id: 3, size: () => 0.10 + 0.26 * Math.random() ** 1.3, life: () => 0.45 + Math.random() * 0.65, drag: 0.45, gravity: 9.81, growth: 1.9 },
   mist: { id: 2, size: () => 0.5 + 0.8 * Math.random(), life: () => 0.8 + Math.random() * 1.1, drag: 1.3, gravity: 3.5, growth: 2.2 },
 }
 
@@ -92,6 +93,18 @@ export function createSpray(drift, capacity = 22000) {
         if (kind < 0.5) {
           float taper = 1.0 - smoothstep(0.3, 1.0, abs(vUv.x) / max(0.15, 1.0 - 0.75 * abs(vUv.y - 0.25)));
           alpha = taper * (1.0 - smoothstep(0.65, 1.0, abs(vUv.y))) * 0.62 * (1.0 - age * age);
+        } else if (kind > 2.5) {
+          alpha = 0.0;
+          float cover = (1.0 - smoothstep(0.15, 1.0, r)) * (1.0 - 0.75 * age);
+          for (int i = 0; i < 3; i++) {
+            vec2 p = (vUv + seed * 3.0) * (9.0 + 11.0 * float(i)), id = floor(p);
+            float h = fract(sin(dot(id, vec2(127.1, 311.7)) + seed * 57.0) * 43758.5), g = fract(h * 91.7), size = 0.07 + 0.20 * g * g * g, blur = fwidth(p.x) * 0.9 + 0.09;
+            vec2 centre = 0.3 + 0.4 * vec2(fract(h * 37.1), fract(h * 71.3)), off = (fract(p) - centre) * vec2(1.0, 0.7);
+            alpha = max(alpha, (1.0 - smoothstep(size - blur, size + blur, length(off))) * step(h, cover * 0.62) * (0.30 + 0.35 * g));
+          }
+          float cloud = smoothstep(0.35, 0.9, texture2D(uTorn, vUv * 0.3 + seed).g + 0.45 * (1.0 - r)) * (1.0 - smoothstep(0.3, 1.0, r));
+          alpha = max(alpha, cloud * 0.20 * (1.0 - age));
+          water = mix(vec3(0.40, 0.47, 0.49), vec3(0.62, 0.67, 0.685), fract(seed * 17.3));
         } else {
           vec2 at = vUv * vec2(0.36, 0.27) + vec2(fract(seed * 7.13), fract(seed * 3.71));
           vec2 torn = texture2D(uTorn, at).rg, fine = texture2D(uTorn, at * 3.1 + 0.4).rg;

@@ -18,10 +18,10 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils
 const LIGHT = new THREE.Vector3(0.62, 0.42, -0.66).normalize()
 const UP = new THREE.Vector3(0, 1, 0)
 
-const chosen = new URLSearchParams(location.search).get('boat') === 'rowboat' ? 1 : 0
-document.querySelectorAll('#boats a')[chosen].setAttribute('aria-current', 'true')
-if (chosen) document.getElementById('go').textContent = 'Row out'
-const { createVessel, framing } = await (chosen ? import('./rowboat.js') : import('./yacht.js'))
+const CARRIED = 'voyage', carried = JSON.parse(sessionStorage.getItem(CARRIED))
+sessionStorage.removeItem(CARRIED)
+const boatName = carried?.boat ?? 'yacht'
+const { createVessel, framing } = await (boatName === 'rowboat' ? import('./rowboat.js') : import('./yacht.js'))
 
 const renderer = new THREE.WebGLRenderer({ antialias: true })
 renderer.toneMapping = THREE.NeutralToneMapping
@@ -68,6 +68,7 @@ function light() {
 
 const NAMES = ['Calm', 'Light air', 'Light breeze', 'Gentle breeze', 'Moderate breeze', 'Fresh breeze', 'Strong breeze', 'Near gale', 'Gale', 'Strong gale', 'Storm', 'Violent storm', 'Hurricane']
 const slider = document.querySelector('#storm input'), label = document.querySelector('#storm output')
+if (carried) slider.value = carried.force
 let wanted = Number(slider.value), lit = -1
 const showForce = () => {
   wanted = Number(slider.value)
@@ -165,6 +166,17 @@ addEventListener('keydown', e => {
   if (!sailing || e.code !== 'Space' || e.repeat || e.target.closest?.('button')) return
   e.preventDefault()
   setPaused(!paused)
+})
+const boats = document.querySelectorAll('#boats button')
+boats.forEach(b => {
+  b.setAttribute('aria-pressed', String(b.value === boatName))
+  b.addEventListener('click', () => {
+    if (b.value === boatName) return b.blur()
+    sessionStorage.setItem(CARRIED, JSON.stringify({ boat: b.value, force: slider.value, auto, aboard, muted: sound.muted }))
+    boats.forEach(other => other.setAttribute('aria-pressed', String(other === b)))
+    document.body.classList.add('leaving')
+    setTimeout(() => location.reload(), 350)
+  })
 })
 const again = document.getElementById('again')
 again.addEventListener('click', () => { vessel.renew(); again.blur() })
@@ -307,9 +319,14 @@ async function start() {
   renderer.domElement.classList.add('ready')
   onSetSail(() => {
     sailing = true
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) castOff = 1
+    if (carried || matchMedia('(prefers-reduced-motion: reduce)').matches) castOff = 1
     approach(0)
-  })
+    if (!carried) return
+    vessel.renew?.()
+    if (!carried.auto) setAuto(false)
+    setAboard(carried.aboard)
+    sound.wake(carried.muted)
+  }, Boolean(carried))
   const advance = dt => {
     t += dt
     changeWeather(t, dt)

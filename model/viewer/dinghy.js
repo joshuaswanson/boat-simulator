@@ -8,8 +8,8 @@ const G = 9.81, WATER = 1025, AIR = 1.22
 const MASS = 105, INERTIA = new THREE.Vector3(17, 70, 66), HEART = 0.27
 const TIMBER_VOLUME = 0.155
 const STEP = 1 / 120
-const STROKE = 2.5, DRIVE = 0.42, PULL = 130, BLADE_LEVER = 1.15
-const GRIP = new THREE.Vector3(38, 900, 620), SKIN = new THREE.Vector3(16, 420, 120)
+const STROKE = 2.5, DRIVE = 0.42, PULL = 95, BLADE_LEVER = 1.15
+const GRIP = new THREE.Vector3(250, 900, 620), SKIN = new THREE.Vector3(100, 420, 120)
 const WINDAGE = 0.95
 const BREAKER_PACE = 10.5
 const CELL = 0.36, SPAN = 4
@@ -68,6 +68,8 @@ export class Dinghy {
   }
 
   get swamped() { return smoothstep(this.volume / CAPACITY, 0.72, 0.9) }
+
+  get cruise() { return lerp(0.42, 1, smoothstep(weather.force, 3, 5)) }
 
   holdCourse() { this.course = this.heading }
 

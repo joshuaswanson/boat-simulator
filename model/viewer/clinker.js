@@ -15,7 +15,7 @@ const curve = rows => t => {
   const h = b - a, f = clamp((t - a) / h, 0, 1), g = f * f, c = g * f
   return u * (2 * c - 3 * g + 1) + slope(i - 1) * h * (c - 2 * g + f) + v * (3 * g - 2 * c) + slope(i) * h * (c - g)
 }
-const breadth = curve([[0, 0.45], [0.15, 0.555], [0.35, 0.645], [0.5, 0.65], [0.68, 0.57], [0.84, 0.385], [0.94, 0.19], [1, 0.022]])
+const breadth = curve([[0, 0.45], [0.15, 0.555], [0.35, 0.645], [0.5, 0.65], [0.68, 0.57], [0.84, 0.385], [0.94, 0.19], [1, 0.006]])
 const sheerAt = curve([[0, 0.535], [0.2, 0.485], [0.42, 0.465], [0.65, 0.50], [0.85, 0.58], [1, 0.67]])
 const keelAt = curve([[0, 0.085], [0.2, 0.035], [0.45, 0.02], [0.7, 0.045], [0.86, 0.11], [0.94, 0.20], [0.985, 0.36], [1, 0.47]])
 
@@ -150,7 +150,7 @@ function stem() {
   const line = [...steps(2.78, 3.196, 26).map(x => [x, keelAt(x / LENGTH), 0]), ...steps(0.5, 0.695, 4).map(y => [3.2 + 0.02 * (y - 0.47), y, 0])]
   return sweep(line.map((at, i) => {
     const a = line[Math.max(i - 1, 0)], b = line[Math.min(i + 1, line.length - 1)], dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy), v = [dy / n, -dx / n, 0]
-    return { at: at.map((c, k) => c + 0.008 * v[k]), u: Z, v, w: 0.013, h: 0.026 }
+    return { at: at.map((c, k) => c + 0.008 * v[k]), u: Z, v, w: 0.021, h: 0.03 }
   }), OAK, 91)
 }
 function rib(x, i) {
@@ -201,7 +201,7 @@ function transom() {
 function rail(side) {
   const along = (off, from, to, w, h, seed) => sweep(steps(from, to, 40).map(x => { const [a, b, c] = skin(x, 1, off, side); return { at: [a, b - 0.009, c], u: Z, v: Y, w, h } }), OAK, seed + side)
   const { x, y, z } = ROWLOCK
-  return mergeGeometries([along(THICK + 0.009, -0.021, 3.19, 0.011, 0.017, 150), along(-0.010, 0.004, 3.12, 0.011, 0.015, 155), sweep(steps(x - 0.13, x + 0.13, 6).map((a, i) => ({ at: [a, railAt(a) + 0.013, side * (beamAt(a) + 0.001)], u: Z, v: Y, w: 0.034, h: i % 6 ? 0.012 : 0.004 })), OAK, 160 + side)])
+  return mergeGeometries([along(0.0145, -0.021, 3.2, 0.0175, 0.017, 150), along(-0.010, 0.004, 3.12, 0.011, 0.015, 155), sweep(steps(x - 0.13, x + 0.13, 6).map((a, i) => ({ at: [a, railAt(a) + 0.013, side * (beamAt(a) + 0.001)], u: Z, v: Y, w: 0.034, h: i % 6 ? 0.012 : 0.004 })), OAK, 160 + side)])
 }
 const breasthook = () => board(2.84, 3.17, 8, x => [x, railAt(x) - 0.002, 0], x => Math.max(beamAt(x) - 0.004, 0.012), 0.010, OAK, 170)
 

@@ -5,7 +5,7 @@ import { createSounder } from './beneath.js'
 import { createDeckWater } from './deck.js'
 import { createMainsail } from './mainsail.js'
 import { rig, animateRig } from './rigging.js'
-import { squall, waterHeight, weather } from './sea.js'
+import { createWash, squall, waterHeight, weather } from './sea.js'
 import { Ship } from './ship.js'
 import { rainfall } from './weather.js'
 import { soak } from './wetness.js'
@@ -25,7 +25,7 @@ export const framing = {
 }
 
 export function createVessel({ renderer, light, drift, spray, sound }) {
-  const ship = new Ship(), boat = ship.group
+  const ship = new Ship(), boat = ship.group, washed = createWash()
   ship.velocity = drift
   const point = new THREE.Vector3(), velocity = new THREE.Vector3()
   let model, main, aboardWater, sounder
@@ -130,7 +130,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   }
 
   return {
-    ship, root: boat,
+    ship, washed, root: boat,
     get slam() { return slam },
     get model() { return model },
     get aboardWater() { return aboardWater },
@@ -156,9 +156,13 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       boat.add(model)
       main = createMainsail(model)
       sounder = createSounder(renderer, boat, model)
-      aboardWater = createDeckWater(deck, hull, light, MIDSHIPS)
+      aboardWater = createDeckWater(deck, hull, light, MIDSHIPS, washed)
       model.add(...aboardWater.meshes)
       return { hull, deck }
+    },
+    embark(heading) {
+      ship.embark(heading)
+      for (let i = 0; i < 2; i++) main.update(60)
     },
     settle() { soak(60, { rain: rainfall(), wash: 0, warmth: 0 }) },
     sound: camera => sounder(camera),

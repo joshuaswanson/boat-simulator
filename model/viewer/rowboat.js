@@ -5,7 +5,7 @@ import { LENGTH, MIDDLE, OAR, ROWLOCK, beamAt, buildClinker, damp as soaked, rai
 import { Dinghy } from './dinghy.js'
 import { createMirror } from './mirror.js'
 import { createPond } from './pond.js'
-import { seenHeight, weather } from './sea.js'
+import { createWash, seenHeight, weather } from './sea.js'
 import { rainfall } from './weather.js'
 import { createWreckage } from './wreckage.js'
 
@@ -14,7 +14,6 @@ const DRIVE = 0.42
 const SECONDS_BEFORE_ANOTHER = 3
 
 export const framing = {
-  title: new THREE.Spherical(9.6, 1.2, -0.62), uprightTitle: new THREE.Spherical(10.5, 1.16, 0.62),
   outside: new THREE.Vector3(4.7, 2.1, 5.2), target: new THREE.Vector3(0, 0.45, 0), nearest: 1.6, farthest: 60, clearance: 0.3,
   overTheCrests: true,
   astern: new THREE.Vector3(-6.4, 2.3, 2.4), asternTarget: new THREE.Vector3(0, 0.45, 0), arrived: 0.08, riding: [1e3, 2e3],
@@ -23,7 +22,7 @@ export const framing = {
 }
 
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {
-  const ship = new Dinghy(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), nowhere = new THREE.Object3D()
+  const washed = createWash(), ship = new Dinghy(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), nowhere = new THREE.Object3D()
   const point = new THREE.Vector3(), velocity = new THREE.Vector3(), blade = new THREE.Vector3(), tip = new THREE.Vector3(), neck = new THREE.Vector3()
   let drips = []
   nowhere.position.set(1e5, 0, 0)
@@ -145,7 +144,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   }
 
   return {
-    ship, root,
+    ship, washed, root,
     get slam() { return slam },
     get model() { return ship.intact < 0.5 ? nowhere : model },
     get aboardWater() { return bilge },
@@ -155,7 +154,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       model.add(clinker.group)
       model.position.x = -MIDDLE
       boat.add(model)
-      bilge = createBilge(ship, light)
+      bilge = createBilge(ship, light, washed)
       model.add(...bilge.meshes)
       wreckage = createWreckage(root, ship)
       pond = createPond(renderer)
@@ -163,7 +162,10 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       sounder = createSounder(renderer, root, root)
       return tables()
     },
-    settle() {},
+    embark(heading) {
+      ship.heading = heading
+      this.renew()
+    },
     sound(camera) {
       sounder(camera)
       mirror(camera, ship.surface)

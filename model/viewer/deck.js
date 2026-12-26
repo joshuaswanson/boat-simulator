@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { beneath, lookBeneath } from './beneath.js'
 import { createField, updateField } from './field.js'
 import { ACROSS, DROP, DeckFlow, HullWash, SPREAD, SeaAlongside } from './flow.js'
-import { SKY_GLSL, UPRIGHT, flash, lace, seenHeight, squall, weather, washed } from './sea.js'
+import { SKY_GLSL, UPRIGHT, flash, lace, seenHeight, squall, weather } from './sea.js'
 
 const { clamp } = THREE.MathUtils
 const FALL = 0.12
@@ -367,7 +367,7 @@ function createFalls(flow, light, time) {
   }
 }
 
-export function createDeckWater(deck, hull, light, midships) {
+export function createDeckWater(deck, hull, light, midships, washed) {
   const wash = new HullWash(hull), last = deck.start + deck.cell * (deck.columns - 1), half = deck.cell * (deck.rows - 1) / 2
   const sea = new SeaAlongside(deck.start, last, half), time = { value: 0 }
   const rail = Float32Array.from({ length: deck.columns }, (_, i) => {

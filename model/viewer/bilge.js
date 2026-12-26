@@ -2,13 +2,13 @@ import * as THREE from 'three'
 import { beneath, lookBeneath } from './beneath.js'
 import { LENGTH, MIDDLE, beamAt, floorAt, railAt } from './clinker.js'
 import { createField, updateField } from './field.js'
-import { SKY_GLSL, UPRIGHT, flash, lace, seenHeight, squall, washed, weather } from './sea.js'
+import { SKY_GLSL, UPRIGHT, flash, lace, seenHeight, squall, weather } from './sea.js'
 
 const { clamp, lerp } = THREE.MathUtils
 const ALONG = 44, ACROSS = 14, PROBES = 30
 const REACH = 0.12
 
-export function createBilge(dinghy, light) {
+export function createBilge(dinghy, light, washed) {
   const position = new THREE.BufferAttribute(new Float32Array((ALONG + 1) * (ACROSS + 1) * 3), 3), depth = new THREE.BufferAttribute(new Float32Array((ALONG + 1) * (ACROSS + 1)), 1), index = []
   for (let i = 0; i < ALONG; i++) for (let j = 0; j < ACROSS; j++) {
     const a = i * (ACROSS + 1) + j, c = a + ACROSS + 1

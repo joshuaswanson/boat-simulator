@@ -13,15 +13,12 @@ import { createPad } from './pad.js'
 import { createWaterline } from './waterline.js'
 import { createLens } from './lens.js'
 import { createSound } from './sound.js'
+import * as rowboat from './rowboat.js'
+import * as yacht from './yacht.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 const LIGHT = new THREE.Vector3(0.62, 0.42, -0.66).normalize()
 const UP = new THREE.Vector3(0, 1, 0)
-
-const CARRIED = 'voyage', carried = JSON.parse(sessionStorage.getItem(CARRIED))
-sessionStorage.removeItem(CARRIED)
-const boatName = carried?.boat ?? 'yacht'
-const { createVessel, framing } = await (boatName === 'rowboat' ? import('./rowboat.js') : import('./yacht.js'))
 
 const renderer = new THREE.WebGLRenderer({ antialias: true })
 renderer.toneMapping = THREE.NeutralToneMapping
@@ -46,9 +43,12 @@ sun.shadow.mapSize.set(4096, 4096)
 sun.shadow.bias = -0.0003
 sun.shadow.normalBias = 0.02
 sun.shadow.radius = 5
-Object.assign(sun.shadow.camera, framing.shadow)
-sun.position.copy(LIGHT).multiplyScalar(32).add(new THREE.Vector3(0, framing.sunTarget, 0))
-sun.target.position.set(0, framing.sunTarget, 0)
+function aimSun() {
+  Object.assign(sun.shadow.camera, framing.shadow)
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.target.position.set(0, framing.sunTarget, 0)
+  sun.position.copy(LIGHT).multiplyScalar(32).add(sun.target.position)
+}
 scene.add(sun, sun.target)
 
 let surroundings
@@ -68,7 +68,6 @@ function light() {
 
 const NAMES = ['Calm', 'Light air', 'Light breeze', 'Gentle breeze', 'Moderate breeze', 'Fresh breeze', 'Strong breeze', 'Near gale', 'Gale', 'Strong gale', 'Storm', 'Violent storm', 'Hurricane']
 const slider = document.querySelector('#storm input'), label = document.querySelector('#storm output')
-if (carried) slider.value = carried.force
 let wanted = Number(slider.value), lit = -1
 const showForce = () => {
   wanted = Number(slider.value)
@@ -94,19 +93,27 @@ const controls = new OrbitControls(camera, renderer.domElement)
 controls.enableDamping = true
 controls.dampingFactor = 0.06
 controls.enablePan = false
-controls.minDistance = framing.nearest
-controls.maxDistance = framing.farthest
 controls.maxPolarAngle = 1.7
 controls.autoRotate = true
 controls.autoRotateSpeed = 0.35
-controls.target.copy(framing.target)
 
 const HELM = { KeyA: 1, ArrowLeft: 1, KeyD: -1, ArrowRight: -1 }, THROTTLE = { KeyW: 1, ArrowUp: 1, KeyS: -1, ArrowDown: -1 }
 const held = new Set(), steering = document.querySelectorAll('#steering button'), views = document.querySelectorAll('#view button')
 const pad = createPad(document.getElementById('pad'))
 const drift = new THREE.Vector2(3, 0), spray = createSpray(drift), sound = createSound(document.getElementById('sound'))
-const vessel = createVessel({ renderer, scene, light: LIGHT, drift, spray, sound })
-const { ship } = vessel, boat = ship.group
+const fleet = Object.fromEntries(Object.entries({ yacht, rowboat }).map(([name, { createVessel, framing }]) => {
+  const vessel = createVessel({ renderer, scene, light: LIGHT, drift, spray, sound })
+  return [name, { framing, vessel, helm: createHelmView(renderer.domElement, vessel.ship, framing.seat) }]
+}))
+let { framing, vessel, helm, sea } = fleet.yacht, { ship } = vessel, boat = ship.group
+const aboutShip = { velocity: drift, get heading() { return ship.heading } }
+function frameBoat() {
+  aimSun()
+  controls.minDistance = framing.nearest
+  controls.maxDistance = framing.farthest
+  controls.target.copy(framing.target)
+}
+frameBoat()
 let chasing = false, steered = false, auto = true
 function setAuto(on) {
   auto = on
@@ -121,7 +128,6 @@ function setAuto(on) {
 steering.forEach(b => b.addEventListener('click', () => { setAuto(b.value === 'auto'); b.blur() }))
 setAuto(true)
 
-const helm = createHelmView(renderer.domElement, ship, framing.seat)
 const under = document.getElementById('under')
 let aboard = false
 function setAboard(on) {
@@ -151,8 +157,8 @@ controls.addEventListener('start', () => {
 const pressed = (keys, push) => clamp([...held].reduce((sum, code) => sum + (keys[code] ?? 0), push), -1, 1)
 
 scene.add(vessel.root)
-const spindrift = createSpindrift(spray, ship.velocity)
-const rain = createRain(ship.velocity)
+const spindrift = createSpindrift(spray, drift)
+const rain = createRain(drift)
 const pauseButton = document.getElementById('pause')
 let paused = false
 function setPaused(on) {
@@ -168,16 +174,34 @@ addEventListener('keydown', e => {
   setPaused(!paused)
 })
 const boats = document.querySelectorAll('#boats button')
-boats.forEach(b => {
-  b.setAttribute('aria-pressed', String(b.value === boatName))
-  b.addEventListener('click', () => {
-    if (b.value === boatName) return b.blur()
-    sessionStorage.setItem(CARRIED, JSON.stringify({ boat: b.value, force: slider.value, auto, aboard, muted: sound.muted }))
-    boats.forEach(other => other.setAttribute('aria-pressed', String(other === b)))
-    document.body.classList.add('leaving')
-    setTimeout(() => location.reload(), 350)
-  })
-})
+const showBoat = () => boats.forEach(b => b.setAttribute('aria-pressed', String(fleet[b.value].vessel === vessel)))
+showBoat()
+let justChanged = false
+const usualView = () => new THREE.Spherical().setFromVector3(point.copy(framing.outside).sub(framing.target))
+function changeBoat(name) {
+  if (fleet[name].vessel === vessel) return
+  const { heading } = ship, seen = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)), before = usualView()
+  helm.setActive(false)
+  scene.remove(vessel.root, sea.mesh)
+  ;({ framing, vessel, helm, sea } = fleet[name])
+  ;({ ship } = vessel)
+  boat = ship.group
+  vessel.embark(heading)
+  scene.add(vessel.root, sea.mesh)
+  frameBoat()
+  const usual = usualView()
+  seen.radius *= usual.radius / before.radius
+  seen.phi = clamp(seen.phi + usual.phi - before.phi, 0.05, controls.maxPolarAngle)
+  camera.position.setFromSpherical(seen).add(controls.target)
+  justChanged = true
+  castOff = 1
+  raised = 0
+  chasing = false
+  if (auto) ship.holdCourse()
+  setAboard(aboard)
+  showBoat()
+}
+boats.forEach(b => b.addEventListener('click', () => { changeBoat(b.value); b.blur() }))
 const again = document.getElementById('again')
 again.addEventListener('click', () => { vessel.renew(); again.blur() })
 const lightning = createLightning(sound.thunder)
@@ -238,7 +262,7 @@ function splashOf(at, heading, power) {
   const c = Math.cos(heading), s = Math.sin(heading)
   for (let i = 0; i < 300 * power; i++) {
     const turn = Math.random() * 2 * Math.PI, out = (0.3 + 1.9 * Math.random()) * Math.sqrt(power), forward = 1.2 * Math.random(), r = Math.random()
-    velocity.set(Math.cos(turn) * out + forward * c - ship.velocity.x, (0.8 + 4.2 * Math.random() ** 1.4) * Math.sqrt(power), Math.sin(turn) * out - forward * s - ship.velocity.y)
+    velocity.set(Math.cos(turn) * out + forward * c - drift.x, (0.8 + 4.2 * Math.random() ** 1.4) * Math.sqrt(power), Math.sin(turn) * out - forward * s - drift.y)
     spray.emit(at, velocity, 0.6, r < 0.55 ? 'burst' : r < 0.62 ? 'mist' : 'drop')
   }
 }
@@ -305,13 +329,13 @@ function dive(aboardWater) {
 }
 
 async function start() {
-  const { hull, deck } = await vessel.load(share => { fill(0.95 * share) })
-  const { model, aboardWater } = vessel
-  const shark = createShark(renderer, scene)
-  const dolphins = createDolphins(renderer, scene, ship, splashOf, sound.splash)
-  const whale = createWhale(renderer, scene, ship, spray, sound.splash)
-  const sea = createSea(hull, deck, LIGHT)
+  const lines = { yacht: await vessel.load(share => { fill(0.95 * share) }), rowboat: await fleet.rowboat.vessel.load() }
+  for (const [name, { hull, deck }] of Object.entries(lines)) fleet[name].sea = createSea(hull, deck, LIGHT, fleet[name].vessel.washed)
+  ;({ sea } = fleet.yacht)
   scene.add(sea.mesh)
+  const shark = createShark(renderer, scene)
+  const dolphins = createDolphins(renderer, scene, aboutShip, splashOf, sound.splash)
+  const whale = createWhale(renderer, scene, aboutShip, spray, sound.splash)
 
   let t = 20, last = performance.now(), sunk = -1
   for (let i = 0; i < 600; i++) ship.step(t += 0.02, 0.02)
@@ -319,14 +343,10 @@ async function start() {
   renderer.domElement.classList.add('ready')
   onSetSail(() => {
     sailing = true
-    if (carried || matchMedia('(prefers-reduced-motion: reduce)').matches) castOff = 1
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) castOff = 1
     approach(0)
-    if (!carried) return
-    vessel.renew?.()
-    if (!carried.auto) setAuto(false)
-    setAboard(carried.aboard)
-    sound.wake(carried.muted)
-  }, Boolean(carried))
+  })
+  for (const waiting of [fleet.rowboat.vessel.root, fleet.rowboat.sea.mesh]) renderer.compileAsync(waiting, camera, scene)
   const advance = dt => {
     t += dt
     changeWeather(t, dt)
@@ -349,21 +369,27 @@ async function start() {
     document.body.classList.toggle('wrecked', Boolean(vessel.wrecked))
   }
   if (['127.0.0.1', 'localhost'].includes(location.hostname)) window.storm = {
-    ship, vessel, weather, helm, camera, aboardWater, waterline, lens, dolphins, whale, setPaused, setAboard,
+    fleet, changeBoat, weather, camera, waterline, lens, dolphins, whale, setPaused, setAboard,
+    get ship() { return ship },
+    get vessel() { return vessel },
+    get helm() { return helm },
+    get aboardWater() { return vessel.aboardWater },
     get now() {
       const eye = aboard ? helm.camera : camera, degrees = THREE.MathUtils.radToDeg
       return {
         time: t, paused, aboard, auto, force: weather.force, heel: degrees(ship.roll.value), heading: degrees(ship.heading), speed: ship.speed, buried: ship.buried, flood: ship.flood, slam: vessel.slam,
         eye: eye.position.toArray(), looking: eye.getWorldDirection(new THREE.Vector3()).toArray(),
-        depth: aboardWater.depthOver(eye.position, model),
+        depth: vessel.aboardWater.depthOver(eye.position, vessel.model),
       }
     },
   }
   renderer.setAnimationLoop(now => {
+    const { model, aboardWater } = vessel
     const dt = Math.min((now - last) / 1000, 0.05)
     keepUp((now - last) / 1000)
     last = now
-    if (!paused) advance(dt)
+    if (!paused || justChanged) advance(paused ? 1 / 60 : dt)
+    justChanged = false
     if (castOff < 1) approach(dt)
     const turning = controls.autoRotate
     if (paused || castOff < 1) controls.autoRotate = false

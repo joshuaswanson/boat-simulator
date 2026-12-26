@@ -319,7 +319,7 @@ const FROTH_GLSL = /* glsl */`
     return clamp(film * smoothstep(0.02, 0.35, ragged) * 0.85 + 0.22 * ragged * ragged, 0.0, 1.0);
   }`
 
-export const washed = { uSwell: { value: null }, uSwellAt: { value: new THREE.Vector4() }, uDrowned: { value: null } }
+export const createWash = () => ({ uSwell: { value: null }, uSwellAt: { value: new THREE.Vector4() }, uDrowned: { value: null } })
 
 function decks(deck) {
   return createField(Float32Array.from({ length: deck.top.length * 2 }, (_, i) => (i % 2 && deck.hooded[i >> 1] ? deck.below : deck.top)[i >> 1] / 1000), deck.columns, deck.rows, THREE.RGFormat)
@@ -327,13 +327,16 @@ function decks(deck) {
 
 export const lace = { value: foamLace() }
 
-export function createSea(hull, deck, light) {
+let ripples, rings
+export function createSea(hull, deck, light, washed) {
+  ripples ??= rippleSlopes()
+  rings ??= ringGrid(330, 420, 2600)
   const small = hull.length < 6
   const half = createField(Float32Array.from(hull.half), hull.columns, hull.rows, THREE.RedFormat)
   const sheer = createField(Float32Array.from(hull.sheer), hull.columns, 1, THREE.RedFormat)
   const uniforms = {
     ...washed, ...beneath, ...(small ? nearby : {}), uImmersed: immersed, uSolid: { value: decks(deck) }, uSolidSpan: { value: new THREE.Vector4(deck.start - deck.cell / 2, -deck.cell * deck.rows / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows)) },
-    uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uLight: { value: light }, uRipples: { value: rippleSlopes() }, uLace: lace, uHalf: { value: half },
+    uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uLight: { value: light }, uRipples: { value: ripples }, uLace: lace, uHalf: { value: half },
     uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
     uWave: { value: WAVES.map(w => new THREE.Vector4(w.x, w.z, w.k, w.amplitude)) },
     uBreaker: { value: new THREE.Vector4() }, uBreakerSize: { value: new THREE.Vector2(0, 6) },
@@ -595,7 +598,7 @@ export function createSea(hull, deck, light) {
         }
       }`,
   })
-  const mesh = new THREE.Mesh(ringGrid(330, 420, 2600), material)
+  const mesh = new THREE.Mesh(rings, material)
   mesh.frustumCulled = false
   mesh.renderOrder = -1
   mesh.onBeforeRender = lookBeneath

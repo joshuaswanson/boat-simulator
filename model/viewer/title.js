@@ -12,7 +12,7 @@ requestAnimationFrame(draw)
 
 export const fill = share => { loaded = Math.min(share, 1) }
 
-export function onSetSail(begin, underWay) {
+export function onSetSail(begin) {
   fill(1)
   const go = () => {
     button.removeEventListener('click', go)
@@ -26,7 +26,6 @@ export function onSetSail(begin, underWay) {
     e.preventDefault()
     go()
   }
-  if (underWay) return go()
   button.addEventListener('click', go)
   addEventListener('keydown', press)
 }

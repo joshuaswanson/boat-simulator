@@ -85,6 +85,15 @@ export class Ship {
     this.trail = Array.from({ length: TRAIL }, () => new THREE.Vector4())
   }
 
+  embark(heading) {
+    this.heading = heading
+    this.turning = this.inverted = 0
+    this.heave.value = waterHeight(0, 0, 9)
+    this.heave.speed = this.pitch.speed = this.roll.speed = 0
+    this.roll.value = clamp(this.roll.value, -HEEL, HEEL)
+    for (const p of this.history) p.set(origin.x, origin.y, 0)
+  }
+
   steer(helm, throttle, dt) {
     const c = Math.cos(this.heading), s = Math.sin(this.heading)
     const upwind = -(WIND.x * c - WIND.y * s), windward = -(WIND.x * s + WIND.y * c)

@@ -21,10 +21,10 @@ export function createSounder(renderer, boat, model) {
   model.traverse(o => { if (o.isMesh) (o.material.transparent ? others : solids).push(o) })
   const looks = solids.map(o => o.material), depths = solids.map(o => o.customDepthMaterial ?? plain)
   const target = new THREE.WebGLRenderTarget(1, 1, { depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
-  beneath.uSounding.value = target.depthTexture
   return camera => {
     renderer.getDrawingBufferSize(frame)
     if (target.width !== frame.x || target.height !== frame.y) target.setSize(frame.x, frame.y)
+    beneath.uSounding.value = target.depthTexture
     boat.updateMatrixWorld()
     const shown = others.map(o => o.visible)
     others.forEach(o => { o.visible = false })

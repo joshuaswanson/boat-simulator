@@ -355,7 +355,7 @@ export function createSea(hull, deck, light) {
       uniform sampler2D uSwell;
       uniform vec4 uSwellAt;
       float swell(vec2 at) { vec2 uv = (at - uSwellAt.xy) * uSwellAt.z; vec2 off = abs(uv - 0.5); return max(off.x, off.y) > 0.49 ? 0.0 : texture2D(uSwell, uv).r * (1.0 - smoothstep(0.40, 0.49, max(off.x, off.y))); }
-      varying vec3 vPos;
+      centroid varying vec3 vPos;
       varying vec3 vSlope;
       varying vec2 vRest;
       varying float vFold;
@@ -426,7 +426,7 @@ export function createSea(hull, deck, light) {
       #ifdef SMALL
       ${FROTH_GLSL}
       #endif
-      varying vec3 vPos;
+      centroid varying vec3 vPos;
       varying vec3 vSlope;
       varying vec2 vRest;
       varying float vFold;
@@ -494,7 +494,7 @@ export function createSea(hull, deck, light) {
           return;
         }
         vec2 screen = gl_FragCoord.xy / vec2(textureSize(uBeneath, 0));
-        float ahead = 1.0 / gl_FragCoord.w, slant = far / ahead, path = max(soundingAt(screen) - ahead, 0.0) * slant, lap = exp(-path * 7.0 / uGirth);
+        float ahead = -(viewMatrix * vec4(vPos, 1.0)).z, slant = far / ahead, path = max(soundingAt(screen) - ahead, 0.0) * slant, lap = exp(-path * 7.0 / uGirth);
         if (dot(n, toEye) < 0.04) n = normalize(n + toEye * (0.04 - dot(n, toEye)));
 
         float facing = max(dot(n, toEye), 0.0);

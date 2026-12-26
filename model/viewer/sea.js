@@ -161,6 +161,7 @@ export const SKY_GLSL = /* glsl */`
   uniform vec3 uLight;
   uniform float uGale, uFair, uPour;
   uniform vec3 uFlash;
+  vec3 strewn(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
   float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -287,24 +288,35 @@ const NEARBY_GLSL = /* glsl */`
     }
     return h;
   }`
-const BUBBLES_GLSL = /* glsl */`
-  float bubbleLayer(vec2 p, float share) {
-    vec2 cell = floor(p), f = fract(p);
-    float found = 0.0, blur = max(fwidth(p.x) + fwidth(p.y), 0.04);
-    for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) {
-      vec2 o = vec2(i, j), id = cell + o;
-      float h = hash21(id + 0.31), size = 0.16 + 0.36 * hash21(id + 7.7);
-      if (h > share) continue;
-      float d = length(f - o - 0.2 - 0.6 * vec2(hash21(id + 1.9), hash21(id + 5.3)));
-      found = max(found, (1.0 - smoothstep(size - blur, size + blur, d)) * mix(0.42, 1.0, smoothstep(size * 0.45, size * 0.92, d)));
+const RAIN_GLSL = /* glsl */`
+  vec3 rainOn(vec2 at) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 2; i++) {
+      float layer = float(i), a = 0.53 + 2.17 * layer;
+      mat2 turned = mat2(cos(a), sin(a), -sin(a), cos(a));
+      vec2 p = turned * at / (0.21 - 0.08 * layer), cell = floor(p), f = p - cell;
+      for (int k = -1; k < 2; k++) for (int j = -1; j < 2; j++) {
+        vec2 o = vec2(j, k), id = mod(cell + o, 512.0);
+        vec3 pace = strewn(vec3(id, 7.0 + layer));
+        float clock = uTime * (1.2 + 1.1 * pace.x) + pace.y * 10.0, age = fract(clock);
+        vec3 drop = strewn(vec3(id.yx, mod(floor(clock), 256.0) + 300.0 * (layer + 1.0)));
+        if (drop.z > 0.75 * uPour) continue;
+        vec2 d = f - o - drop.xy;
+        float r = length(d), strength = 0.35 + 0.65 * pace.z, off = r - (0.04 + 0.76 * age) * (0.55 + 0.45 * strength);
+        sum.xy += (d / max(r, 0.02)) * turned * sin(off * 30.0) * exp(-off * off * 90.0) * (1.0 - age) * (1.0 - age) * strength * 0.42;
+        sum.z = max(sum.z, (1.0 - smoothstep(0.02, 0.07 + 0.05 * strength, r)) * (1.0 - smoothstep(0.0, 0.10, age)) * 0.20 * strength);
+      }
     }
-    return found;
-  }
+    return sum;
+  }`
+const FROTH_GLSL = /* glsl */`
+  float lacy(vec2 p, float turn, float size) { return texture2D(uLace, mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * p / size).r; }
   float fizz(vec2 p, float amount, float far) {
-    float ragged = clamp(amount * (0.55 + 0.9 * vnoise(p * 9.0) * (0.6 + 0.8 * vnoise(p * 31.0))), 0.0, 1.0);
-    float large = bubbleLayer(p * 80.0, ragged * 0.22), small_ = bubbleLayer(p.yx * 170.0 + 3.0, ragged * 0.75), dust = bubbleLayer(p * 330.0 + 9.0, ragged);
-    float fine = max(large, max(small_ * 0.85, dust * 0.55 * smoothstep(0.1, 0.6, ragged)));
-    return mix(fine, ragged * ragged * 0.62, smoothstep(2.5, 8.0, far));
+    p += 0.05 * vec2(vnoise(p * 7.0), vnoise(p.yx * 7.0 + 40.0)) + 0.014 * vec2(vnoise(p * 31.0 + 9.0), vnoise(p.yx * 31.0));
+    float ragged = clamp(amount * (0.35 + 1.0 * vnoise(p * 5.0 + 3.0)) * (0.55 + 0.75 * vnoise(p * 17.0)), 0.0, 1.0);
+    float web = lacy(p, 0.6, 0.83) * 0.42 + lacy(p, 2.3, 0.31) * 0.34 + lacy(p, 4.1, 0.12) * 0.24 * (1.0 - smoothstep(4.0, 12.0, far)) + 0.05 * smoothstep(4.0, 12.0, far);
+    float film = smoothstep(0.78 - 0.62 * ragged, 1.02 - 0.50 * ragged, web + 0.12 * ragged);
+    return clamp(film * smoothstep(0.02, 0.35, ragged) * 0.85 + 0.22 * ragged * ragged, 0.0, 1.0);
   }`
 
 export const washed = { uSwell: { value: null }, uSwellAt: { value: new THREE.Vector4() }, uDrowned: { value: null } }
@@ -391,9 +403,10 @@ export function createSea(hull, deck, light) {
       }`,
     fragmentShader: /* glsl */`
       ${SKY_GLSL}
+      uniform float uTime;
+      ${RAIN_GLSL}
       #ifdef SMALL
       ${NEARBY_GLSL}
-      ${BUBBLES_GLSL}
       #endif
       uniform mat4 projectionMatrix;
       ${BENEATH_GLSL}
@@ -409,7 +422,10 @@ export function createSea(hull, deck, light) {
       uniform vec4 uTrail[${TRAIL}];
       uniform vec4 uWakeBounds;
       uniform vec2 uDrift;
-      uniform float uTime, uSlam, uGirth;
+      uniform float uSlam, uGirth;
+      #ifdef SMALL
+      ${FROTH_GLSL}
+      #endif
       varying vec3 vPos;
       varying vec3 vSlope;
       varying vec2 vRest;
@@ -460,6 +476,8 @@ export function createSea(hull, deck, light) {
             ripple = ripple * (1.0 - 0.45 * clamp(-whirl * 30.0, 0.0, 1.0)) - push * 1.15 / (1.0 + 0.7 * length(push));
           }
         #endif
+        vec3 rain = uPour > 0.01 && far < 18.0 ? rainOn(world) * (1.0 - smoothstep(5.0, 18.0, far)) : vec3(0.0);
+        ripple += rain.xy;
         vec3 n = normalize(vec3(vSlope.x + ripple.x, 1.0 - vSlope.y * 0.6, vSlope.z + ripple.y));
         if (!gl_FrontFacing && !uImmersed) n = -n;
         if (!gl_FrontFacing && uImmersed) {
@@ -549,16 +567,7 @@ export function createSea(hull, deck, light) {
           float wake = max(edge * 0.75, core) * exp(-aft / 26.0) * power * smoothstep(0.0, 1.5, aft);
           foam = max(foam, smoothstep(0.36, 0.85, lace * 0.85 + wake * 0.42) * smoothstep(0.02, 0.3, wake));
         }
-        if (uPour > 0.01 && far < 26.0) {
-          float pits = 0.0;
-          for (int i = 0; i < 2; i++) {
-            vec2 p = world * (7.0 + 4.0 * float(i)) + 17.0 * float(i), id = floor(p);
-            float h = hash21(id), age = fract(uTime * 1.9 + h * 9.0);
-            vec2 centre = 0.3 + 0.4 * vec2(hash21(id + 3.7), hash21(id + 8.1));
-            pits += (1.0 - smoothstep(0.0, 0.10, abs(length(fract(p) - centre) - age * 0.26))) * (1.0 - age) * (1.0 - age) * step(0.35, h);
-          }
-          foam = max(foam, pits * 0.30 * uPour * (1.0 - smoothstep(6.0, 26.0, far)));
-        }
+        foam = max(foam, rain.z);
         foam = max(foam, lap * smoothstep(0.30, 0.62, lace * 0.75 + 0.32 * lap) * min(uGale, 1.0) * 0.85 * step(0.9, uGirth));
         #ifdef SMALL
           float churned = clamp(pond.b, 0.0, 1.2), froth = churned > 0.01 ? fizz(place, churned, far) : 0.0;

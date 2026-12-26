@@ -187,9 +187,9 @@ const floorboard = i => {
 const riser = side => sweep(steps(0.16, 2.66, 24).map(x => ({ at: [x, SEAT - 0.032, side * (atHeight(x, SEAT - 0.032) - 0.014)], u: Z, v: Y, w: 0.007, h: 0.02 })), OAK, 130 + side)
 
 function transom() {
-  const foot = keelAt(0) - 0.012, head = sheerAt(0), thick = 0.021
+  const foot = keelAt(0) - 0.03, head = sheerAt(0), thick = 0.021
   const at = (u, v, x) => {
-    const y = lerp(foot, head, v), half = atHeight(0, Math.max(y, foot + 0.0125)) + 2 * THICK * (1 - 0.4 * v), across = 2 * u - 1
+    const y = lerp(foot, head, v), half = atHeight(0, lerp(keelAt(0) + 0.0005, head, v)) + 2 * THICK + 0.005, across = 2 * u - 1
     return [[x, y + 0.035 * v * (1 - across * across), across * half], [across * half, y * 1.4]]
   }
   return mergeGeometries([
@@ -253,7 +253,7 @@ const NOISE = /* glsl */`
   float noise2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hashed(i), hashed(i + vec2(1, 0)), f.x), mix(hashed(i + vec2(0, 1)), hashed(i + 1.0), f.x), f.y); }`
 
 function timber() {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 })
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0, side: THREE.DoubleSide })
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, damp)
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 grain; attribute vec3 tint; varying vec4 vGrain; varying vec3 vTint; varying vec3 vPlace; attribute float seam; varying float vSeam;')

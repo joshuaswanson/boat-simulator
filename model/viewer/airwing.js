@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 
-const PAINTED = { hornet: 'hornet', 'hornet-spread': 'hornet', hawkeye: 'hawkeye', seahawk: 'seahawk', tractor: 'tractor', phalanx: 'phalanx', cart: 'cart', crane: 'crane' }
+const PAINTED = { hornet: 'hornet', 'hornet-spread': 'hornet', hawkeye: 'hawkeye', seahawk: 'seahawk', tractor: 'tractor', phalanx: 'phalanx', cart: 'cart', crane: 'crane', covers: 'covers' }
 const NUMBERED = new Set(['modex', 'unit'])
 const CLOSE = 16, MIDDLING = 95, SHADED = 60
 const LIGHT_ENOUGH = 270000

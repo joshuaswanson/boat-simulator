@@ -26,6 +26,7 @@ export const FLATTOP_SIGNS = {
   navy: stencil('NAVY', 90), tail: stencil('AR', 200, '#3a4145'), squadron: stencil('VFA-90', 60),
   ...Object.fromEntries([...MODEXES, '600', '601', '602', '610', '611'].map(n => [`modex${n}`, stencil(n, 70, '#1b2022')])),
   ...Object.fromEntries([20, 21, 22, 23, 24, 25, 26, 27].map(n => [`unit${n}`, stencil(`TRC 0${n}`, 60, '#1b2022')])),
+  remove: { text: ['REMOVE', 'BEFORE', 'FLIGHT'], ink: '#d9d3c8', font: 800, tall: 60 }, streamer: { text: ['REMOVE BEFORE FLIGHT'], ink: '#d9d3c8', font: 800, tall: 34 },
   propellers: plate(['BEWARE OF JET BLAST', 'PROPELLERS AND ROTORS'], '#a3190f', '#f4f4f0'),
   smoking: plate(['NO SMOKING'], '#e9e9e4', '#111', ['#b01810', 'DANGER']),
   intakes: plate(['JET INTAKES'], '#e8b30c', '#111', ['#111', 'CAUTION']),

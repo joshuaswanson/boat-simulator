@@ -1,5 +1,5 @@
 """Paints the skins of the carrier's aircraft, tractor and close-in gun: colour (alpha holds 1 - metalness) and relief (normal x, y and roughness).
-Run: uv run --no-project --with pillow --with numpy --with scipy airwing_paint.py hornet hawkeye seahawk tractor phalanx cart crane"""
+Run: uv run --no-project --with pillow --with numpy --with scipy airwing_paint.py hornet hawkeye seahawk tractor phalanx cart crane covers"""
 import sys
 from pathlib import Path
 
@@ -448,6 +448,25 @@ def phalanx(s, rng):
     for sheet in s.values():
         sheet.stencils(14)
         sheet.weather(0.05, 0.34, 0.05)
+
+
+def covers(s, rng):
+    cloth = (0.300, 0.026, 0.018)
+    for name, sheet in s.items():
+        sheet.tint(np.ones((sheet.h, sheet.w), np.float32), cloth)
+        sheet.tint(np.clip(sheet.noise(0.5, 0.35, 4) * 2.6 - 0.95, 0, 1), (0.40, 0.085, 0.060), 0.55)
+        yy, xx = np.mgrid[0:sheet.h, 0:sheet.w]
+        weave = ((xx + yy) % 4 < 2).astype(np.float32)
+        sheet.height += 0.16 * weave + 0.9 * sheet.noise(0.10, 0.10, 3)
+        sheet.tone *= (0.95 + 0.07 * weave)[..., None]
+        sheet.gloss += 0.30
+        sheet.smears([(rng.uniform(sheet.a0, 1.6), rng.uniform(0.1, 2.5)) for _ in range(70)], (0.08, 0.4), 0.010, 0.35, down=True)
+    front = s["front"]
+    ring = lambda r: [(0.68 + r * np.cos(t), 0.80 + r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 73)]
+    front.seams([ring(0.405), ring(0.417), [(0.92, 1.48), (1.54, 1.48), (1.54, 2.42), (0.92, 2.42), (0.92, 1.48)]], 0.004, 1.0, 0.5)
+    front.tint(front.mask(lambda g, at, k: g.ellipse([*at(0.36, 0.65), *at(0.98, 0.37)], fill=255), 0.09), (0.045, 0.035, 0.032), 0.5)
+    for sheet in s.values():
+        sheet.weather(0.10, 0.35, 0.10)
 
 
 def slope(height, strength):

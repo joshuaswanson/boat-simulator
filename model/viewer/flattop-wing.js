@@ -10,6 +10,7 @@ const HORNETS = [
   ...[138, 126.5, 115, 103.5, 92].map(x => starboard(x, 1.08)), ...[57, 46.5, 36, 1.4, -9, -19.4, -29.8, -88].map(x => starboard(x)),
   ...[-94, -106, -118].map(x => ({ x, z: OUT - 41, turn: -INBOARD })), { x: 19, z: 7, turn: INBOARD, y: HANGAR }, { x: -26, z: 7, turn: INBOARD, y: HANGAR }, { x: -107, z: 5, turn: INBOARD, y: HANGAR },
 ]
+const COVERED = new Set([7, 13, 14, 16])
 const HAWKEYES = [{ x: -8, z: 8.6 }, { x: -52, z: 12.8 }, { x: -80, z: 14.4, turn: 0.04 }]
 const SEAHAWKS = [{ x: -128, z: 23, turn: -0.2 }, { x: 74, z: 20, turn: 1.9 }]
 const TRACTORS = [{ x: 71, z: 11.4 }, { x: 24, z: 20 }, { x: 20.4, z: 24, turn: 0.12 }, { x: -36.6, z: 14.5, turn: Math.PI }, { x: -70.6, z: 15.6 }, { x: -97.4, z: 21, turn: -0.3 }, { x: -88, z: -30 }, { x: 16, z: 9, turn: 0.2 }]
@@ -28,7 +29,10 @@ export function parkAirWing(models, signs, glazing, gun) {
     for (const [a, b, high, wide, tall] of BULK[name] ?? []) massed.beam(at(x + a * c, y + high, z - a * s), at(x + b * c, y + high, z - b * s), wide, tall, 0, { capped: true })
   }
   park('hornet-spread', LAUNCHING, MODEXES[0])
-  HORNETS.forEach((spot, n) => park('hornet', spot, MODEXES[(n + 1) % MODEXES.length]))
+  HORNETS.forEach((spot, n) => {
+    park('hornet', spot, MODEXES[(n + 1) % MODEXES.length])
+    if (COVERED.has(n)) park('covers', spot)
+  })
   HAWKEYES.forEach((spot, n) => park('hawkeye', spot, 600 + n))
   SEAHAWKS.forEach((spot, n) => park('seahawk', spot, 610 + n))
   TRACTORS.forEach((spot, n) => park('tractor', spot, 20 + n))

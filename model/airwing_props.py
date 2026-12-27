@@ -348,3 +348,66 @@ def phalanx(c, kit):
     for s in (-1, 1):
         c.rod("chrome", (-0.50, 1.08, s * 0.30), (-0.22, 1.62, s * 0.30), 0.028, 16)
         c.rod("frame", (-0.55, 0.98, s * 0.30), (-0.38, 1.32, s * 0.30), 0.048, 18)
+
+
+def covers(c, base):
+    """padded cloth plugs over a parked Hornet's intakes and nozzles, laid out where the Hornet's own openings are"""
+    bend = base.bend
+    turn = lambda way: (metal.to_3x3() @ V(way)).normalized()
+
+    def pad(rim, rows, out, folds, sides=120):
+        """rows are (share of the rim, how far it stands out); the cloth gathers into folds towards its rim"""
+        verts = []
+        for share, stand in rows:
+            for k in range(sides):
+                a = tau * k / sides
+                y, z = rim(a)
+                pull = share ** 3 * (0.0065 * sin(folds * a + 1.3 * sin(3 * a)) + 0.004 * sin((folds * 2 + 3) * a + 2 * sin(2 * a + 1)))
+                sag = 0.012 * (1 - share) * sin(3 * a + 0.8) * share + 0.010 * sin(9.0 * y) * sin(7.0 * z) * (1 - share ** 4)
+                verts.append((out * (stand + pull + sag), y * share + (0.004 * sin(5 * a)) * share, z * share))
+        n = len(rows)
+        faces = [[i * sides + k, i * sides + (k + 1) % sides, (i + 1) * sides + (k + 1) % sides, (i + 1) * sides + k][:: -1 if out > 0 else 1] for i in range(n - 1) for k in range(sides)]
+        return verts, faces
+
+    def streamer(x, y, z, out, long=0.52):
+        rows = 26
+        verts = []
+        for side in (0, 1):
+            for i in range(rows + 1):
+                t = i / rows
+                for w in (-0.032, 0.032):
+                    verts.append((x + out * (0.012 + 0.030 * t * t + 0.010 * sin(5.5 * t) + 0.0016 * side), y - long * t, z + w + 0.012 * sin(3.1 * t)))
+        m = 2 * (rows + 1)
+        strip = [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(rows)]
+        front = [[m + v for v in f] for f in strip]
+        faces = [f if out < 0 else f[::-1] for f in strip] + [f[::-1] if out < 0 else f for f in front]
+        c.add("skin", verts, faces)
+        c.mark("streamer", metal @ V((x + out * 0.03, y - long * 0.53, z + 0.008)), turn((0, -1, 0)), turn((0, 0, -out)), 0.074 * long)
+
+    def handle(x, y, z, out, half, upright):
+        path = [(-half, 0), (-half * 0.92, 0.030), (-half * 0.5, 0.052), (half * 0.5, 0.052), (half * 0.92, 0.030), (half, 0)]
+        c.tube("strap", c.curve([(x + out * h, y + (d if upright else 0), z + (0 if upright else d)) for d, h in path], 6), 0.011, 10)
+        for d in (-half, half):
+            c.box("strap", (x + out * 0.004, y + (d if upright else 0), z + (0 if upright else d)), (0.014, 0.11 if upright else 0.05, 0.05 if upright else 0.11), 0.004, 2)
+
+    dome = [(1.0, 0.0), (0.985, 0.018), (0.95, 0.034), (0.90, 0.043), *[(0.86 - 0.86 * k / 16, 0.047 + 0.024 * (1 - (1 - k / 16) ** 2)) for k in range(17)]]
+    for s in (-1, 1):
+        laid, metal = Matrix.Translation(V((0, 0.80, s * 0.68))), Matrix.Translation(V((-8.285, 2.245, s * 0.68)))
+        with c.frame(laid):
+            with c.folded(laid.inverted() @ metal):
+                c.add("skin", *pad(lambda a: (0.462 * sin(a), 0.462 * cos(a)), [(1.045, -0.235), (1.05, -0.225), (1.035, -0.19), (1.02, -0.165), (1.03, -0.13), (1.02, -0.06), *dome], -1, 17))
+                c.lathe("strap", (0.150, 0, 0), (0.195, 0, 0), [(0.466, 0), (0.482, 0.02), (0.482, 0.98), (0.466, 1)], 96)
+                c.box("steel", (0.172, -0.486, 0.06), (0.052, 0.012, 0.075), 0.004, 2)
+                for side in (-1, 1):
+                    handle(-0.058, 0, side * 0.30, -1, 0.085, True)
+                streamer(-0.052, -0.30, 0.0, -1, 0.42)
+                c.mark("remove", metal @ V((-0.08, 0.075, 0)), turn((0, 0, 1)), turn((0, 1, 0)), 0.30)
+        laid, metal = Matrix.Translation(V((0, 1.95, s * 1.23))), Matrix(((1, 0.42, 0, 2.44), (0, 1, 0, 1.92), (0, 0, 1, s * 1.23), (0, 0, 0, 1)))
+        with c.frame(laid):
+            with c.folded(laid.inverted() @ metal):
+                c.add("skin", *pad(lambda a: (0.505 * bend(sin(a), 0.36), 0.335 * bend(cos(a), 0.36)), [(0.985, -0.06), (1.0, -0.04), *dome], 1, 19))
+                handle(0.066, 0.20, 0, 1, 0.10, False)
+                c.box("strap", (0.060, 0.33, 0), (0.008, 0.030, 0.57), 0.003, 1)
+                c.box("strap", (0.060, -0.30, 0), (0.008, 0.030, 0.57), 0.003, 1)
+                streamer(0.066, -0.20, 0.17 * s, 1, 0.50)
+                c.mark("remove", metal @ V((0.09, 0.02, 0)), turn((0, 0, -1)), turn((0, 1, 0)), 0.26)

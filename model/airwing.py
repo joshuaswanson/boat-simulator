@@ -1,5 +1,5 @@
 """Builds one of the carrier's aircraft or its deck tractor and writes viewer/airwing/. x runs forward, y up from the wheels, z to starboard.
-Run: blender -b --factory-startup --python airwing.py -- hornet|hornet-spread|hawkeye|seahawk|phalanx|tractor|cart|crane [look], then npm --prefix pack run airwing"""
+Run: blender -b --factory-startup --python airwing.py -- hornet|hornet-spread|hawkeye|seahawk|phalanx|tractor|cart|crane|covers [look], then npm --prefix pack run airwing"""
 import sys
 from pathlib import Path
 
@@ -413,11 +413,6 @@ def hornet(spread):
         c.box("light", (-0.95, 2.07, s * 3.72), (2.3, 0.10, 0.11), 0.02)
         missile((0.85, 1.93, s * 3.72), 3.66, 0.089, [(1.62, 0.36, 0.05, 0.265, 0.30), (3.30, 0.33, 0.14, 0.26, 0.20)], "missile", bands=(0.33, 0.52))
         missile((1.05, 1.50, s * 1.60), 3.66, 0.089, [(1.62, 0.36, 0.05, 0.265, 0.30), (3.30, 0.33, 0.14, 0.26, 0.20)], "missile", bands=(0.33, 0.52))
-        if not spread:
-            c.body("cover", [(2.40, 1.92, s * 1.23, 0.33, 0.50, 0.50, 0.27), (2.46, 1.92, s * 1.23, 0.335, 0.505, 0.505, 0.27), (2.54, 1.92, s * 1.23, 0.31, 0.48, 0.48, 0.3)], 48, 0.03, raked)
-            c.box("strap", (2.60 + 0.42 * (-0.25), 1.67, s * 1.23), (0.012, 0.05, 0.34), 0.004, 1)
-            c.box("cover", (2.44, 1.32, s * 1.24), (0.006, 0.42, 0.07), 0.002, 1)
-            c.lathe("cover", (-8.29, 2.245, s * 0.68), (-8.36, 2.245, s * 0.68), [(0.41, 0), (0.425, 0.3), (0.41, 0.8), (0.34, 1)], 44)
 
         hub = V((-0.98, 0.40, s * 1.62))
         c.rod("strut", (-0.10, 1.75, s * 1.12), (-0.42, 0.98, s * 1.42), 0.105, 24)

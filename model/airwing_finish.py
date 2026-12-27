@@ -3,8 +3,9 @@ from airwing_sheets import SWATCHES, layout, swatch_at
 from forge import *
 from mathutils.bvhtree import BVHTree
 
-ASPECTS = {"modex": 1.2, "insignia": 2.2, "squadron": 2.2, "navy": 1.9, "tail": 1.0, "unit": 2.6}
-FAR = {"hornet": 6500, "hawkeye": 9000, "seahawk": 8000, "tractor": 2500, "phalanx": 3500, "cart": 1200, "crane": 4000}
+ASPECTS = {"modex": 1.2, "insignia": 2.2, "squadron": 2.2, "navy": 1.9, "tail": 1.0, "unit": 2.6, "remove": 1.25, "streamer": 11.0}
+FAR = {"hornet": 6500, "hawkeye": 9000, "seahawk": 8000, "tractor": 2500, "phalanx": 3500, "cart": 1200, "crane": 4000, "covers": 900}
+KEPT = 0.93
 UPRIGHT = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 
 
@@ -26,6 +27,65 @@ def halved(verts, faces, painted):
     out = [v.co.copy() for v in bm.verts], [[v.index for v in face.verts] for face in bm.faces], [v[flat].copy() for v in bm.verts]
     bm.free()
     return out
+
+
+def surface(ob):
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    area, volume = sum(f.calc_area() for f in bm.faces), abs(bm.calc_volume())
+    bm.free()
+    return area, volume
+
+
+def drop_specks(ob, least):
+    """removes loose parts too small to see from where this copy is shown"""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    left, specks = set(bm.verts), []
+    while left:
+        part, edge = [], [left.pop()]
+        while edge:
+            v = edge.pop()
+            part.append(v)
+            for e in v.link_edges:
+                w = e.other_vert(v)
+                if w in left:
+                    left.remove(w)
+                    edge.append(w)
+        spans = [max(v.co[a] for v in part) - min(v.co[a] for v in part) for a in range(3)]
+        if V(spans).length < least:
+            specks += part
+    bmesh.ops.delete(bm, geom=specks, context="VERTS")
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
+def thinned(whole, name, triangles, least):
+    """the lightest copy, no lighter than `triangles`, that still keeps the craft's surface and bulk"""
+    ob = whole.copy()
+    ob.data = whole.data.copy()
+    ob.name = ob.data.name = name
+    bpy.context.scene.collection.objects.link(ob)
+    drop_specks(ob, least)
+    area, volume = surface(ob)
+    sound = lambda: (lambda a, v: a > KEPT * area and v > KEPT * volume)(*surface(ob))
+    full = ob.data
+    low, high = min(1, triangles / sum(len(p.vertices) - 2 for p in full.polygons)), 1
+    def at_ratio(ratio):
+        ob.data = full.copy()
+        ob.modifiers.new("thin", "DECIMATE").ratio = ratio
+        only(ob)
+        bpy.ops.object.modifier_apply(modifier="thin")
+        return sound()
+    if not at_ratio(low):
+        for _ in range(6):
+            middle = math.sqrt(low * high)
+            low, high = (low, middle) if at_ratio(middle) else (middle, high)
+        if not at_ratio(high):
+            raise RuntimeError(f"{name} copy loses its surface")
+    ob.data.name = name
+    print(name.upper(), sum(len(p.vertices) - 2 for p in ob.data.polygons), "of", triangles)
+    return ob
 
 
 def contact_shade(ob):
@@ -132,7 +192,7 @@ def finish(c, name, kind, look, kit):
                     spot, normal, _, _ = min(hits, key=lambda h: h[3])
                     verts.append(spot + away * 0.006 + (normal if normal.dot(away) > 0 else -normal) * 0.004)
                 uvs.append((u, v))
-        faces = [f for f in ([j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i] for j in range(ny) for i in range(nx)) if all(verts[k] is not None for k in f) and max((verts[a] - verts[b]).length for a in f for b in f) < 4 * tall / ny]
+        faces = [f for f in ([j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i] for j in range(ny) for i in range(nx)) if all(verts[k] is not None for k in f) and max((verts[a] - verts[b]).length for a in f for b in f) < max(4 * tall / ny, 2 * wide / nx)]
         if not faces:
             print("NO SURFACE UNDER", mark, tuple(centre))
             continue
@@ -200,16 +260,7 @@ def finish(c, name, kind, look, kit):
     shade.data.foreach_set("color", np.column_stack([values] * 3 + [np.ones_like(values)]).astype(np.float32).ravel())
     print("SHADE", np.percentile(values, [5, 50, 95]))
     fine = sum(len(p.vertices) - 2 for p in whole.data.polygons)
-    thinned = []
-    for copy, triangles in (("mid", min(max(6 * FAR[kind], 30000), fine * 0.55)), ("far", FAR[kind])):
-        ob = whole.copy()
-        ob.data = whole.data.copy()
-        ob.name = ob.data.name = copy
-        scene.collection.objects.link(ob)
-        ob.modifiers.new("thin", "DECIMATE").ratio = triangles / fine
-        only(ob)
-        bpy.ops.object.modifier_apply(modifier="thin")
-        thinned.append(ob)
-    only(whole, *thinned, *([glass] if glass else []), *marks)
+    copies = [thinned(whole, "mid", min(max(6 * FAR[kind], 30000), fine * 0.55), 0.03), thinned(whole, "far", FAR[kind], 0.16)]
+    only(whole, *copies, *([glass] if glass else []), *marks)
     bpy.ops.export_scene.gltf(filepath=f"/tmp/lv1/{name}-raw.glb", export_format="GLB", export_yup=True, use_selection=True, export_image_format="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False)
     print("DONE")

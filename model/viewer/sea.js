@@ -312,6 +312,63 @@ const NEARBY_GLSL = /* glsl */`
     }
     return h;
   }`
+const legsGlsl = count => /* glsl */`
+  uniform vec4 uLeg[${count}];
+  uniform vec2 uSet;
+  float piledUp(vec2 p, out vec2 grade) {
+    float lift = 0.0;
+    vec2 downstream = normalize(uSet + 1e-4);
+    grade = vec2(0.0);
+    for (int i = 0; i < ${count}; i++) {
+      vec2 d = p - uLeg[i].xy;
+      float r = uLeg[i].z, gap = max(length(d) - r, 0.0);
+      if (gap > 3.0 * r) continue;
+      vec2 out_ = d / max(length(d), 0.01);
+      float facing = -dot(out_, downstream), tall = uLeg[i].w * r * 0.24 * (facing > 0.0 ? facing : 0.45 * facing) * exp(-gap / (0.42 * r));
+      lift += tall;
+      grade += out_ * tall / (0.42 * r);
+    }
+    return lift;
+  }
+  float churned(vec2 p, float web) {
+    float foam = 0.0;
+    vec2 downstream = normalize(uSet + 1e-4);
+    for (int i = 0; i < ${count}; i++) {
+      vec2 d = p - uLeg[i].xy;
+      float r = uLeg[i].z, w = uLeg[i].w, gap = length(d) - r, along = dot(d, downstream), aside = abs(dot(d, vec2(-downstream.y, downstream.x))), reach = r * (2.0 + 5.0 * w);
+      if (gap > reach + r) continue;
+      float wobble = vnoise(p * 0.55 + uTime * 0.4) - 0.5;
+      float collar = (1.0 - smoothstep(0.1, 0.5 + 1.5 * w, gap + 1.4 * wobble)) * min(w * 1.6, 1.0);
+      float spread = r * (0.95 + 0.09 * along / r) + 1.6 * wobble, tail = along < 0.0 ? 0.0 : (1.0 - smoothstep(0.45 * spread, spread, aside)) * (1.0 - smoothstep(0.25 * reach, reach, along)) * min(w, 1.0);
+      foam = max(foam, max(collar * smoothstep(0.34, 0.66, web + 0.26 * collar), tail * 0.85 * smoothstep(0.62 - 0.22 * tail, 0.90 - 0.20 * tail, web + 0.10 * tail + 0.45 * (vnoise(p * 0.35 - downstream * uTime * 0.5) - 0.5))));
+    }
+    return foam;
+  }
+  bool meetsRig(vec3 from, vec3 way, out vec3 seen) {
+    vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way;
+    float nearest = 1e4;
+    seen = vec3(0.0);
+    for (int i = 0; i < ${count}; i++) {
+      vec2 d = from.xz - uLeg[i].xy;
+      float a = dot(way.xz, way.xz), b = dot(d, way.xz), c = dot(d, d) - uLeg[i].z * uLeg[i].z, root = b * b - a * c;
+      if (root < 0.0 || b > 0.0) continue;
+      float t = (-b - sqrt(root)) / a, high = p.y + v.y * t;
+      if (t < 0.0 || t > nearest || high > 13.5) continue;
+      nearest = t;
+      vec2 out_ = (d + way.xz * t) / uLeg[i].z;
+      seen = mix(vec3(0.05, 0.035, 0.02), vec3(0.42, 0.27, 0.03), smoothstep(1.0, 2.6, high)) * (0.45 + 0.55 * max(dot(out_, normalize(uLight.xz)), 0.0) * (0.5 + 0.5 * uFair));
+    }
+    float t = (13.0 - p.y) / max(v.y, 1e-3);
+    vec2 under = p.xz + v.xz * t;
+    if (t > 0.0 && t < nearest && abs(under.x) < 44.0 && abs(under.y) < 37.0) { nearest = t; seen = vec3(0.045, 0.05, 0.05); }
+    vec2 side = (vec2(44.0, 37.0) * sign(-v.xz) - p.xz) / (abs(v.xz) + 1e-4) * sign(v.xz);
+    for (int k = 0; k < 2; k++) {
+      float s = k == 0 ? side.x : side.y;
+      vec3 hit = p + v * s;
+      if (s > 0.0 && s < nearest && hit.y > 13.0 && hit.y < 20.0 && abs(hit.x) < 44.1 && abs(hit.z) < 37.1) { nearest = s; seen = vec3(0.34, 0.35, 0.34) * (0.55 + 0.45 * uFair); }
+    }
+    return nearest < 9e3;
+  }`
 const RAIN_GLSL = /* glsl */`
   vec3 rainOn(vec2 at) {
     vec3 sum = vec3(0.0);
@@ -379,6 +436,7 @@ export function createSea(hull, deck, light, washed, aboard) {
     uPhase: { value: WAVES.map(() => 0) }, uDrift: { value: origin }, uSheer: { value: sheer },
     uWakeBounds: { value: new THREE.Vector4() }, uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector4()) },
   }
+  const legs = hull.legs ? { LEGS: hull.legs } : {}, LEGS_GLSL = legsGlsl(hull.legs ?? 1)
   const water = defines => new THREE.ShaderMaterial({
     uniforms, side: THREE.DoubleSide, transparent: true, defines,
     vertexShader: /* glsl */`
@@ -406,6 +464,12 @@ export function createSea(hull, deck, light, washed, aboard) {
       varying vec2 vRest;
       varying float vFold;
       varying float vTrail;
+      #ifdef LEGS
+      uniform vec3 uLight;
+      uniform float uFair, uTime;
+      float vnoise(vec2 p) { return 0.5; }
+      ${LEGS_GLSL}
+      #endif
       #ifdef ABOARD
       attribute vec3 body;
       varying vec3 vBody;
@@ -460,6 +524,11 @@ export function createSea(hull, deck, light, washed, aboard) {
         #ifdef SMALL
         if (reach < 7.0) p.y += pondAt(p.xz + uDrift).r;
         #endif
+        #ifdef LEGS
+        vec2 leaning;
+        p.y += piledUp(p.xz, leaning);
+        slope.xz += leaning;
+        #endif
         vPour = 1.0;
         vec3 b = (uToBoat * vec4(p, 1.0)).xyz;
         if (!uFoundered && uToBoat[1].y > ${UPRIGHT} && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x) {
@@ -509,6 +578,9 @@ export function createSea(hull, deck, light, washed, aboard) {
       varying float vPour;
       #ifdef SMALL
       ${FROTH_GLSL}
+      #endif
+      #ifdef LEGS
+      ${LEGS_GLSL}
       #endif
       centroid varying vec3 vPos;
       varying vec3 vSlope;
@@ -625,6 +697,15 @@ export function createSea(hull, deck, light, washed, aboard) {
             mirror = mix(mirror, double_.rgb / max(double_.a, 1e-3), double_.a * uMirrored);
           }
         #endif
+        #ifdef LEGS
+          vec3 steel;
+          float shaded = 0.0;
+          if (far < 700.0) {
+            if (meetsRig(vPos, normalize(r), steel)) mirror = steel * 0.9;
+            vec3 blocked;
+            if (meetsRig(vPos, uLight, blocked)) shaded = 1.0;
+          }
+        #endif
         float crest = smoothstep(0.2, 2.6, vPos.y / max(uGale, 1.0));
         vec3 deep = mix(vec3(0.010, 0.030, 0.038), vec3(0.022, 0.072, 0.074), crest);
         deep = mix(deep, vec3(0.008, 0.050, 0.078), uFair * 0.8);
@@ -632,6 +713,10 @@ export function createSea(hull, deck, light, washed, aboard) {
         deep += vec3(0.02, 0.115, 0.095) * crest * crest * (0.35 + 1.4 * through) * (1.0 - facing * 0.5);
         vec3 c = mix(deep, mirror, fresnel);
         float glint = pow(max(dot(normalize(uLight + toEye), n), 0.0), 220.0);
+        #ifdef LEGS
+          glint *= 1.0 - shaded;
+          c *= 1.0 - 0.30 * shaded * uFair;
+        #endif
         c += vec3(0.9, 0.86, 0.75) * glint * mix(0.55 * (1.0 - 0.9 * uHurricane), 2.4, uFair);
 
         float lace = texture2D(uLace, (world + ripple * 1.4) / 4.3).r * 0.45 + texture2D(uLace, (world.yx + ripple) / 1.9 + 0.3).r * 0.33 + texture2D(uLace, world / 0.83 + 0.7).r * 0.22;
@@ -686,6 +771,9 @@ export function createSea(hull, deck, light, washed, aboard) {
           float wake = max(edge * 0.75, core) * exp(-aft / 26.0) * power * smoothstep(0.0, 1.5, aft);
           foam = max(foam, smoothstep(0.36, 0.85, lace * 0.85 + wake * 0.42) * smoothstep(0.02, 0.3, wake));
         }
+        #ifdef LEGS
+        if (far < 600.0) foam = max(foam, churned(vPos.xz, lace) * 0.95);
+        #endif
         foam = max(foam, rain.z);
         foam = max(foam, lap * smoothstep(0.30, 0.62, lace * 0.75 + 0.32 * lap) * min(uGale, 1.0) * 0.85 * step(0.9, uGirth));
         #ifdef ABOARD
@@ -731,7 +819,7 @@ export function createSea(hull, deck, light, washed, aboard) {
       }`,
   })
   if (aboard) aboard.material = water({ SMALL: 1, ABOARD: 1 })
-  const mesh = new THREE.Mesh(rings, water(small ? { SMALL: 1 } : {}))
+  const mesh = new THREE.Mesh(rings, water({ ...small && { SMALL: 1 }, ...legs }))
   mesh.frustumCulled = false
   mesh.renderOrder = -1
   mesh.onBeforeRender = lookBeneath

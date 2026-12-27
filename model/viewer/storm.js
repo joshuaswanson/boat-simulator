@@ -45,6 +45,7 @@ sun.shadow.normalBias = 0.02
 sun.shadow.radius = 5
 function aimSun() {
   Object.assign(sun.shadow.camera, framing.shadow)
+  sun.shadow.normalBias = framing.softness ?? 0.02
   sun.shadow.camera.updateProjectionMatrix()
   sun.target.position.set(0, framing.sunTarget, 0)
   sun.position.copy(LIGHT).multiplyScalar(32).add(sun.target.position)
@@ -106,7 +107,7 @@ const fleet = Object.fromEntries(Object.entries(BOATS).map(([name, { createVesse
   return [name, { framing, vessel, helm: createHelmView(renderer.domElement, vessel.ship, framing.seat) }]
 }))
 let { framing, vessel, helm, sea } = fleet[FIRST], { ship } = vessel, boat = ship.group
-const aboutShip = { velocity: drift, get heading() { return ship.heading } }
+const aboutShip = { velocity: drift, get heading() { return ship.heading }, get room() { return framing.room ?? 0 } }
 function frameBoat() {
   aimSun()
   controls.minDistance = framing.nearest
@@ -184,7 +185,7 @@ const picker = createPicker(BOATS, FIRST, name => changeBoat(name))
 let justChanged = false
 function changeBoat(name) {
   if (fleet[name].vessel === vessel) return
-  const { heading } = ship, seen = camera.position.clone().sub(controls.target), { zoom } = helm
+  const { heading } = ship, { scale = 1 } = framing, seen = camera.position.clone().sub(controls.target), { zoom } = helm
   helm.setActive(false)
   scene.remove(vessel.root, sea.mesh)
   ;({ framing, vessel, helm, sea } = fleet[name])
@@ -193,7 +194,7 @@ function changeBoat(name) {
   vessel.embark(heading)
   scene.add(vessel.root, sea.mesh)
   frameBoat()
-  camera.position.copy(controls.target).add(seen)
+  camera.position.copy(controls.target).add(seen.multiplyScalar((framing.scale ?? 1) / scale))
   levelTarget()
   if (!aboard) glide.left = 1
   justChanged = true

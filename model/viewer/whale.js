@@ -56,7 +56,7 @@ export function createWhale(renderer, scene, ship, spray, sound) {
     const bearing = Math.atan2(look.z, look.x) + side * across * randFloat(0.64, 0.76)
     let reach = Math.hypot(eye.position.x, eye.position.z) + randFloat(...AWAY)
     const x = () => eye.position.x + reach * Math.cos(bearing), z = () => eye.position.z + reach * Math.sin(bearing)
-    while (Math.hypot(x(), z()) < CLEAR_OF_BOAT) reach += 5
+    while (Math.hypot(x(), z()) < CLEAR_OF_BOAT + ship.room) reach += 5
     at.set(x() + origin.x, z() + origin.y)
     heading = -bearing + side * (Math.PI / 2 + randFloat(-0.35, 0.35))
   }

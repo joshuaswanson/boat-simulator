@@ -69,7 +69,7 @@ export function createDolphins(renderer, scene, ship, splash, sound) {
   function arrive(camera) {
     const c = Math.cos(ship.heading), s = Math.sin(ship.heading)
     const beyondBoat = camera.position.x * s + camera.position.z * c > 0 ? -1 : 1
-    abeam = beyondBoat * randFloat(...ABEAM)
+    abeam = beyondBoat * (ship.room + randFloat(...ABEAM))
     lead.set(origin.x - ASTERN * c + abeam * s, origin.y + ASTERN * s + abeam * c)
     heading = ship.heading
     visiting = true

@@ -27,8 +27,9 @@
   .sailing #title { opacity: 0; }
   .sailing .ready ~ #title #go { visibility: hidden; }
   @media (max-aspect-ratio: 1/1) {
-    #title { grid-template-rows: auto 1fr; place-content: stretch center; padding: calc(7vh + env(safe-area-inset-top)) 0 calc(8vh + env(safe-area-inset-bottom)); }
+    #title { grid-template-rows: auto 1fr; place-content: stretch center; padding: calc(19vh + env(safe-area-inset-top)) 0 calc(8vh + env(safe-area-inset-bottom)); }
     #name { width: min(76vw, 50vh); }
+    #loading { margin-bottom: calc(25px + 26vh); }
   }
   #under { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(120% 90% at 50% -10%, #2f7f78f2, #0d3f46fa 45%, #041a20 90%); }
   body:not(.sailing) :is(#storm, #sound, #pause, #boats) { visibility: hidden; }

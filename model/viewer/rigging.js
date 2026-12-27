@@ -2,11 +2,12 @@ import * as THREE from 'three'
 import { lace } from './sea.js'
 import { onDeck } from './deck.js'
 import { mainsail } from './mainsail.js'
+import { MIZZEN_BREAK, RIGGED, TETHER_DECLARE, spars, tetherRig } from './spars.js'
 import { soaking, responseOf, WET_DECLARE, WET_COLOUR, WET_ROUGHNESS, WINDOW_DROPS } from './wetness.js'
 
-export const rig = { uSailTime: { value: 0 }, uSide: { value: 1 }, uEase: { value: 0 }, uFlog: { value: 0 }, uWheel: { value: 0 }, uFlow: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3() }, ...onDeck, ...soaking, ...mainsail, uLace: lace }
+export const rig = { uSailTime: { value: 0 }, uSide: { value: 1 }, uEase: { value: 0 }, uFlog: { value: 0 }, uWheel: { value: 0 }, uFlow: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3() }, ...onDeck, ...soaking, ...mainsail, ...spars, uLace: lace }
 
-const SAIL_UNIFORMS = 'uniform vec3 uSun; uniform float uSailTime, uSide, uEase, uFlog, uLowered, uShaking, uCovered;'
+const SAIL_UNIFORMS = 'uniform vec3 uSun; uniform float uSailTime, uSide, uEase, uFlog, uLowered, uShaking, uCovered; uniform vec2 uTorn;'
 const MAIN_SHAPE = /* glsl */`
   const float HOIST = 13.945;
   float chordAt(float v) { return 4.851 * (1.0 - v) + 0.127 * v + 1.524 * v * (1.0 - v) * (0.8 + 0.4 * v); }
@@ -79,9 +80,55 @@ const SAIL_MOTION = /* glsl */`
     across += free * (1.0 + 4.5 * flog) * (0.050 * sin(uSailTime * 9.0 + transformed.x * 2.6 - transformed.y * 1.1)
       + 0.022 * sin(uSailTime * 21.0 + transformed.x * 5.5 + transformed.y * 2.3) + 0.085 * sin(uSailTime * 1.7 + transformed.y * 0.35));
   #endif
+  #if defined(CLOTH) && !defined(MAIN)
+    float ripped = jib ? uTorn.x : uTorn.y, ribbon = floor(transformed.y / (jib ? 0.464 : 0.358));
+    across += ripped * min(aft, 1.6) * (0.26 * sin(uSailTime * 13.0 + ribbon * 2.4 - aft * 4.0) + 0.16 * sin(uSailTime * 21.0 + ribbon * 4.1 - aft * 7.0));
+    transformed.y -= ripped * 0.10 * aft * aft * (1.0 + 0.6 * sin(uSailTime * 5.0 + ribbon * 1.7));
+  #endif
   transformed.x = luff - (aft * cos(swing) - across * sin(swing));
   transformed.z = across * cos(swing) + aft * sin(swing);`
 
+const RIBBONS = /* glsl */`
+  uniform vec2 uTorn;
+  uniform float uSnapped;
+  float scatter(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+  float grain(vec2 p) {
+    vec2 i = floor(p), f = p - i;
+    f *= f * (3.0 - 2.0 * f);
+    float a = i.x + 57.0 * i.y;
+    return mix(mix(scatter(a), scatter(a + 1.0), f.x), mix(scatter(a + 57.0), scatter(a + 58.0), f.x), f.y);
+  }
+  bool blownAway(vec3 p) {
+    bool jib = p.x > 5.0;
+    float torn = jib ? uTorn.x : uTorn.y;
+    if (!jib && uSnapped > 0.5 && abs(p.y - ${MIZZEN_BREAK.toFixed(2)}) < 0.42) return true;
+    if (torn <= 0.0 || p.y < (jib ? 1.9 : 2.8)) return false;
+    float aft = (jib ? mix(12.4, 7.55, (p.y - 1.75) / 14.9) : 1.46 - 0.02 * p.y) - p.x;
+    float v = jib ? (p.y - 2.64) / 13.0 : (p.y - 2.7) / 7.16, chord = jib ? 2.4 * (1.0 - v) + 0.1 : 2.25 * (1.0 - v) + 0.2 + 1.2 * v * (1.0 - v);
+    float panel = p.y / (jib ? 0.464 : 0.358), strip = floor(panel), far = aft / chord;
+    float gone = smoothstep(scatter(strip + 3.0) * 0.55, scatter(strip + 3.0) * 0.55 + 0.4, torn);
+    float kept = mix(1.25, mix(0.05, 0.62, pow(scatter(strip + 11.0), 1.7)) * (1.15 - 0.6 * smoothstep(0.7, 1.0, torn)), gone);
+    float frayed = (grain(vec2(aft * 5.0, p.y * 9.0)) - 0.5) * 0.35 + (grain(vec2(aft * 9.0, p.y * 46.0)) - 0.5) * 0.3;
+    float narrow = mix(0.55, 0.5 * (1.0 - pow(clamp(far / kept, 0.0, 1.0), 2.2)) + 0.02, gone);
+    return far > kept + 0.12 * frayed * gone || aft > 0.12 && abs(panel - strip - 0.5) > narrow + 0.35 * frayed * gone * smoothstep(0.0, 0.3, far);
+  }`
+const STOVE_IN = /* glsl */`
+  float gaping = 0.0;
+  for (int i = 0; i < 10; i++) {
+    vec3 off = vBoat - uStove[i].xyz;
+    float reach = i == 0 ? 0.8 : 0.4;
+    if (uStove[i].w < 0.5 || length(off) > reach) continue;
+    if (i == 0) {
+      float splinters = 0.16 * abs(fract(off.z * 7.0 + 0.2) - 0.5) + 0.10 * abs(fract(off.z * 23.0 + 0.6) - 0.5) + 0.04 * abs(fract(off.z * 71.0) - 0.5);
+      float stub = 0.205 + 0.018 * sin(off.y * 9.0 + 4.0 * sign(off.z)) + 0.012 * abs(fract(off.y * 13.0 + 0.3 * off.z) - 0.5);
+      gaping = smoothstep(0.0, 0.006, off.y + 0.10 - splinters - 0.5 * off.z) * (1.0 - smoothstep(stub, stub + 0.006, abs(off.z)));
+      continue;
+    }
+    vec2 across = off.xy / vec2(0.135, 0.085);
+    float angle = atan(across.y, across.x), shard = abs(fract(angle * 1.6 + 0.3 * sin(angle * 3.0 + float(i))) - 0.5);
+    gaping = 1.0 - smoothstep(0.0, 0.03, length(across) - 0.55 - 0.75 * shard);
+  }
+  diffuseColor.rgb *= 1.0 - 0.985 * gaping;`
 const SHADOW_FROM_LIT_SIDE = THREE.ShaderChunk.shadowmap_vertex.replace(/(vec3 shadowWorldNormal = .*;)/, '$1\nif (dot(shadowWorldNormal, uSun) < 0.0) shadowWorldNormal = -shadowWorldNormal;')
 
 const WHEEL_MOTION = /* glsl */`
@@ -110,17 +157,23 @@ const WASH = /* glsl */`
   float film = flooded * max(level, steep * 0.6);
   float froth = film * (1.0 - level) * aboard.b * smoothstep(0.40, 0.70, runs);`
 function animate(mesh, declare, motion, defines = {}, wash = false) {
+  if (defines.TETHERED) declare += TETHER_DECLARE
   const patch = material => {
     material.defines = { ...material.defines, ...defines }
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, rig, { uResponse: responseOf(material) })
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${declare}`)
-        .replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>\n${motion}`)
+        .replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>\n${motion}${defines.TETHERED ? '\ntransformed = tethered(transformed);' : ''}`)
+      if (defines.TETHERED) shader.vertexShader = shader.vertexShader.replace('#include <morphnormal_vertex>', '#include <morphnormal_vertex>\nobjectNormal = tetheredNormal(objectNormal);')
+      if (defines.SHREDS) {
+        shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vSewn;\nvoid main() {\nvSewn = position;')
+        shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec3 vSewn;\n${RIBBONS}\nvoid main() {\nif (blownAway(vSewn)) discard;`)
+      }
       if (wash && shader.fragmentShader.includes('#include <roughnessmap_fragment>')) {
         shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vBoat, vFacing;\nvoid main() {\nvBoat = position; vFacing = normal;')
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${WASH_DECLARE}${WET_DECLARE}`)
-          .replace('#include <color_fragment>', `#include <color_fragment>\n${WASH}\n${WET_COLOUR}\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.78, 0.79), froth * 0.92);`)
-          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${WET_ROUGHNESS}`)
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${WASH_DECLARE}${WET_DECLARE}${defines.STOVE ? '\nuniform vec4 uStove[10];' : ''}`)
+          .replace('#include <color_fragment>', `#include <color_fragment>\n${WASH}\n${WET_COLOUR}\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.78, 0.79), froth * 0.92);${defines.STOVE ? STOVE_IN : ''}`)
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${WET_ROUGHNESS}${defines.STOVE ? '\nroughnessFactor = mix(roughnessFactor, 1.0, gaping);' : ''}`)
       }
       if (motion === SAIL_MOTION) shader.vertexShader = shader.vertexShader.replace('#include <morphnormal_vertex>', '#include <morphnormal_vertex>\nif (uSide < 0.0) objectNormal.xy = -objectNormal.xy;')
         .replace('#include <shadowmap_vertex>', SHADOW_FROM_LIT_SIDE)
@@ -129,8 +182,8 @@ function animate(mesh, declare, motion, defines = {}, wash = false) {
     return material
   }
   mesh.material = patch(mesh.material.clone())
-  if (motion) mesh.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }))
-  mesh.frustumCulled = !motion
+  if (motion || defines.TETHERED) mesh.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }))
+  mesh.frustumCulled = !motion && !defines.TETHERED
 }
 
 function rainOnGlass(material) {
@@ -144,12 +197,13 @@ function rainOnGlass(material) {
 }
 
 export function animateRig(mesh) {
-  const name = mesh.name.replace(/_/g, ' ')
+  const name = mesh.name.replace(/_/g, ' '), rigged = RIGGED.test(name) && { TETHERED: 1 }
+  if (rigged) tetherRig(mesh, name)
   if (/^(Sails|Main) /.test(name)) {
-    const cloth = /^(Main sail|Sails gear)|^Sails set (sailcloth|canvas)/.test(name), laced = name.startsWith('Main dutchman')
-    animate(mesh, SAIL_UNIFORMS + MAIN_SHAPE, SAIL_MOTION, { ...cloth && { CLOTH: 1 }, ...laced && { LACED: 1 }, ...name.startsWith('Main') && { MAIN: 1 } }, true)
+    const cloth = /^(Main sail|Sails gear)|^Sails set (sailcloth|canvas)/.test(name), laced = name.startsWith('Main dutchman'), sewn = /^Sails gear|^Sails set (sailcloth|canvas)/.test(name)
+    animate(mesh, SAIL_UNIFORMS + MAIN_SHAPE, SAIL_MOTION, { ...cloth && { CLOTH: 1 }, ...rigged, ...sewn && { SHREDS: 1 }, ...laced && { LACED: 1 }, ...name.startsWith('Main') && { MAIN: 1 } }, true)
     mesh.material.side = THREE.DoubleSide
   } else if (/^Hardware (honey|rope plain)/.test(name)) animate(mesh, 'uniform float uWheel;', WHEEL_MOTION, {}, true)
   else if (mesh.material.transparent) rainOnGlass(mesh.material)
-  else animate(mesh, '', '', {}, true)
+  else animate(mesh, '', '', { ...rigged, .../^Hull (dark glass|red panel)/.test(name) && { STOVE: 1 } }, true)
 }

@@ -355,7 +355,7 @@ const HULL_GLSL = /* glsl */`
     return texture2D(uHalf, clamp(uv, 0.01, 0.99)).r;
   }`
 
-export const createWash = () => ({ uSwell: { value: null }, uSwellAt: { value: new THREE.Vector4() }, uDrowned: { value: null }, uOverRail: { value: Array.from({ length: RAIL_STATIONS }, () => new THREE.Vector3(-1, -1, -1)) } })
+export const createWash = () => ({ uFoundered: { value: false }, uSwell: { value: null }, uSwellAt: { value: new THREE.Vector4() }, uDrowned: { value: null }, uOverRail: { value: Array.from({ length: RAIL_STATIONS }, () => new THREE.Vector3(-1, -1, -1)) } })
 
 function decks(deck) {
   return createField(Float32Array.from({ length: deck.top.length * 2 }, (_, i) => (i % 2 && deck.hooded[i >> 1] ? deck.below : deck.top)[i >> 1] / 1000), deck.columns, deck.rows, THREE.RGFormat)
@@ -391,6 +391,7 @@ export function createSea(hull, deck, light, washed, aboard) {
       uniform vec4 uSolidSpan;
       uniform vec3 uOverRail[${RAIL_STATIONS}];
       varying float vPour;
+      uniform bool uFoundered;
       float fallen(float from, float head) { return head > 0.004 ? from * from / (4.0 * head) : 1e3; }
       #define N ${WAVES.length}
       uniform vec4 uWave[N];
@@ -461,7 +462,7 @@ export function createSea(hull, deck, light, washed, aboard) {
         #endif
         vPour = 1.0;
         vec3 b = (uToBoat * vec4(p, 1.0)).xyz;
-        if (uToBoat[1].y > ${UPRIGHT} && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x) {
+        if (!uFoundered && uToBoat[1].y > ${UPRIGHT} && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x) {
           float beam = halfBreadth(vec3(b.x, rail(b.x), 0.0)), station = b.x / uHull.x * ${(16).toFixed(1)};
           if (abs(b.z) < beam) {
             vec3 head = mix(uOverRail[int(station)], uOverRail[min(int(station) + 1, ${16})], fract(station));
@@ -504,6 +505,7 @@ export function createSea(hull, deck, light, washed, aboard) {
       uniform vec4 uWakeBounds;
       uniform vec2 uDrift;
       uniform float uSlam, uGirth;
+      uniform bool uFoundered;
       varying float vPour;
       #ifdef SMALL
       ${FROTH_GLSL}
@@ -524,7 +526,7 @@ export function createSea(hull, deck, light, washed, aboard) {
       void main() {
         vec3 b = (uToBoat * vec4(vPos, 1.0)).xyz;
         bool upright = uToBoat[1].y > ${UPRIGHT};
-        float over = b.y - rail(b.x), hb = !upright && over > ABOVE_THE_CABIN || uGirth < 0.9 && (!upright || over > 0.12 || b.y < -0.15) ? -1.0 : halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = abs(b.z) - hb;
+        float over = b.y - rail(b.x), hb = uFoundered || !upright && over > ABOVE_THE_CABIN || uGirth < 0.9 && (!upright || over > 0.12 || b.y < -0.15) ? -1.0 : halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = abs(b.z) - hb;
         vec2 deckAt = (b.xz - uSolidSpan.xy) * uSolidSpan.zw;
         float held = 1.0, solid = uToBoat[1].y > 0.8 ? texture2D(uSolid, deckAt).r : texture2D(uSolid, deckAt).g, clear = 1.0 - smoothstep(-0.08, 0.14, over);
         if (!upright) clear = 1.0 - smoothstep(0.4 * ABOVE_THE_CABIN, ABOVE_THE_CABIN, over);

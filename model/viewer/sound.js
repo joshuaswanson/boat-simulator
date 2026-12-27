@@ -123,6 +123,22 @@ export function createSound(button) {
         pan: 0.7 * sideOf(camera, Math.cos(bearing), Math.sin(bearing)), cutoff: lerp(700, 5000, near),
       })
     },
+    crack(strength) {
+      if (audio?.context.state !== 'running') return
+      const { context, air } = audio, now = context.currentTime
+      for (const [after, frequency, level, lasts] of [[0, 2600, 1, 0.05], [0.03, 900, 0.9, 0.22], [0.09, 1700, 0.5, 0.06], [0.16, 420, 0.8, 0.4]]) {
+        const source = context.createBufferSource(), band = context.createBiquadFilter(), gain = context.createGain(), buffer = context.createBuffer(1, Math.ceil(context.sampleRate * lasts * 4), context.sampleRate), noise = buffer.getChannelData(0)
+        for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() * 2 - 1) * Math.exp(-i / (context.sampleRate * lasts))
+        source.buffer = buffer
+        band.type = 'bandpass'
+        band.frequency.value = frequency * (0.85 + 0.3 * Math.random())
+        band.Q.value = 0.8
+        gain.gain.value = 1.6 * level * strength
+        source.connect(band).connect(gain).connect(air)
+        source.start(now + after)
+      }
+      thump(strength)
+    },
     splash(level, pan = 0) {
       play(Math.random() < 0.5 ? 'splash-1' : 'splash-2', { level, rate: 0.55 + 0.2 * Math.random(), pan })
     },
@@ -137,7 +153,7 @@ export function createSound(button) {
       set('sea', 0.10 + 0.55 * smoothstep(weather.force, 1, 9) + 0.8 * near * clamp(breaker.height / 4, 0, 1) * Math.exp(-Math.hypot(breaker.x, breaker.z) / 30) + 0.16 * near * ship.speed / 3 + 0.35 * near * clamp(slam + pool.stir * Math.min(pool.volume, 1), 0, 1), 0.9 + 0.12 * blow)
       set('rain', rainfall() * (aboard ? 0.55 : 0.3) * (1 - squall.value * 0.5))
       set('downpour', squall.value * (aboard ? 0.95 : 0.65), 0.95)
-      set('flogging', ship.flog * (0.4 + 3 * blow) * near * (1 - capsized), 0.8 + 0.5 * blow, 0, 0.12)
+      set('flogging', Math.max(ship.flog, 0.75 * (ship.rags ?? 0)) * (0.4 + 3 * blow) * near * (1 - capsized), 0.8 + 0.5 * blow, 0, 0.12)
       set('underwater', sunk * 1.6, 0.9, 0, 0.08)
       if (slam > 0.35 && slam > lastSlam + 0.08 && t - lastBreak > 0.9) {
         lastBreak = t

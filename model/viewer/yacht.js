@@ -4,15 +4,18 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { breaker } from './breaker.js'
 import { createSounder } from './beneath.js'
 import { createDeckWater } from './deck.js'
+import { Havoc } from './havoc.js'
 import { createMainsail } from './mainsail.js'
 import { rig, animateRig } from './rigging.js'
 import { createWash, squall, waterHeight, weather } from './sea.js'
 import { Ship } from './ship.js'
+import { createSpars, spars } from './spars.js'
 import { rainfall } from './weather.js'
 import { soak } from './wetness.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 const MIDSHIPS = 6.0
+const DECKS_UNDER = 0.6, GONE_UNDER = 8, SECONDS_BEFORE_ANOTHER = 3
 const UP = new THREE.Vector3(0, 1, 0)
 const UNZIPPED_MODEL_BYTES = 20.2e6
 const pick = (sheet, mist) => { const r = Math.random(); return r < sheet ? 'sheet' : r < sheet + mist ? 'mist' : 'drop' }
@@ -29,7 +32,8 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   const ship = new Ship(), boat = ship.group, washed = createWash()
   ship.velocity = drift
   const point = new THREE.Vector3(), velocity = new THREE.Vector3()
-  let model, main, aboardWater, sounder
+  let model, main, aboardWater, sounder, havoc, wreckedFor = 0
+  const rigging = createSpars(ship)
 
   function pelt(dt) {
     for (let i = 0; i < squall.value * 900 * dt; i++) {
@@ -130,8 +134,54 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     })
   }
 
+  function splinter(name) {
+    rigging.breakAt(name, point)
+    for (let i = 0; i < 160; i++) {
+      velocity.randomDirection().multiplyScalar(2 + 5 * Math.random())
+      spray.emit(point, velocity, 0.7, 'drop')
+    }
+  }
+  function suffer(dt) {
+    havoc.update(dt)
+    for (const { kind, name, force, opening } of havoc.events) {
+      if (kind === 'mast') {
+        rigging.topple(name)
+        splinter(name)
+        sound.crack(name === 'main' ? 1 : 0.7)
+      }
+      if (kind === 'sail') sound.crack(0.35)
+      if (kind === 'knock') sound.crack(0.25 * force)
+      if (kind === 'hatch') sound.crack(0.6)
+      if (opening) spars.uStove.value[havoc.openings.indexOf(opening)].set(opening.x, opening.y, opening.z, 1)
+    }
+    havoc.events = []
+    let struck = 0
+    rigging.update(dt, havoc.masts, (force, side) => { if (force > struck) struck = force * side })
+    sinceKnock += dt
+    if (Math.abs(struck) > 0.25 && sinceKnock > 0.8) {
+      sinceKnock = 0
+      havoc.knock(Math.abs(struck), Math.sign(struck))
+    }
+    spars.uTorn.value.set(havoc.sails.jib.torn, havoc.sails.mizzen.torn)
+    boil(dt)
+    washed.uFoundered.value = ship.deep > DECKS_UNDER
+    wreckedFor = ship.deep > GONE_UNDER ? wreckedFor + dt : 0
+  }
+  let sinceKnock = 9
+  function boil(dt) {
+    const rising = ship.sinking * (1 - smoothstep(ship.deep, 5, 16))
+    for (let i = 0; i < rising * 1500 * dt; i++) {
+      boat.localToWorld(point.set((Math.random() - 0.5) * 11, 1.2, (Math.random() - 0.5) * 2.6))
+      point.y = waterHeight(point.x, point.z)
+      velocity.set((Math.random() - 0.5) * 2, 0.6 + 2.2 * Math.random() ** 2, (Math.random() - 0.5) * 2)
+      spray.emit(point, velocity, 0.7, pick(0.05, 0.12))
+    }
+  }
+
   return {
     ship, washed, root: boat,
+    get havoc() { return havoc },
+    get wrecked() { return wreckedFor > SECONDS_BEFORE_ANOTHER },
     get slam() { return slam },
     get model() { return model },
     get aboardWater() { return aboardWater },
@@ -156,6 +206,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       model.position.x = -MIDSHIPS
       boat.add(model)
       main = createMainsail(model)
+      havoc = new Havoc(ship, hull)
       sounder = createSounder(renderer, boat, model)
       aboardWater = createDeckWater(deck, hull, light, MIDSHIPS, washed)
       model.add(...aboardWater.meshes)
@@ -163,13 +214,23 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     },
     embark(heading) {
       breaker.curls = false
-      ship.embark(heading)
+      ship.heading = heading
+      this.renew()
       for (let i = 0; i < 2; i++) main.update(60)
+    },
+    renew() {
+      havoc.mend()
+      rigging.raise()
+      spars.uTorn.value.set(0, 0)
+      for (const place of spars.uStove.value) place.w = 0
+      wreckedFor = 0
+      washed.uFoundered.value = false
+      ship.renew()
     },
     settle() { soak(60, { rain: rainfall(), wash: 0, warmth: 0 }) },
     sound: camera => sounder(camera),
     advance(t, dt, helm, throttle) {
-      main.update(dt)
+      main.update(dt, havoc.masts.main.broken)
       ship.main = main.drawing
       ship.step(t, dt, helm, throttle)
       rig.uSailTime.value += dt * lerp(0.6, 1, Math.min(weather.gale, 1))
@@ -180,6 +241,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       drenched = Math.max(drenched * Math.exp(-0.4 * dt), lerp(drenched, wash, 1 - Math.exp(-7 * dt)))
       aboardWater.update(t, dt, ship, model)
       ship.flood = aboardWater.flow.volume
+      suffer(dt)
       splashAboard(aboardWater, dt)
       soak(dt, { rain: rainfall(), wash: Math.max(drenched, 0.7 * slam), warmth: weather.fair })
       const run = dt * (0.8 + 2.6 * drenched)

@@ -8,7 +8,7 @@ const SECONDS_TO_ZIP = 2.2
 
 export const mainsail = { uLowered: { value: 0 }, uCovered: { value: 0 }, uShaking: { value: 0 } }
 
-const loweredFor = force => force < 3.5 ? 0 : force < 5.5 ? ONE_REEF : STOWED
+const loweredFor = (force, dismasted) => dismasted ? STOWED : force < 3.5 ? 0 : force < 5.5 ? ONE_REEF : STOWED
 
 export function createMainsail(model) {
   const cloth = [], bag = [], coil = [], { uLowered, uCovered, uShaking } = mainsail
@@ -27,8 +27,8 @@ export function createMainsail(model) {
   show()
   return {
     get drawing() { return (1 - smoothstep(uLowered.value, ONE_REEF, STOWED * 0.8)) * (1 - 0.25 * smoothstep(uLowered.value, 0, ONE_REEF)) },
-    update(dt) {
-      const wanted = loweredFor(weather.force), was = uLowered.value
+    update(dt, dismasted) {
+      const wanted = loweredFor(weather.force, dismasted), was = uLowered.value
       if (wanted < STOWED && uCovered.value > 0) uCovered.value = Math.max(uCovered.value - dt / SECONDS_TO_ZIP, 0)
       else uLowered.value += clamp(wanted - was, -HALYARD_SPEED * dt, HALYARD_SPEED * dt)
       if (wanted === STOWED && uLowered.value === STOWED) uCovered.value = Math.min(uCovered.value + dt / SECONDS_TO_ZIP, 1)

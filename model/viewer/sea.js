@@ -517,16 +517,17 @@ export function createSea(hull, deck, light, washed, aboard) {
       varying vec3 vBody;
       #endif
 
+      const float ABOVE_THE_CABIN = 1.1;
       #ifdef ABOARD
       vec2 tilt(vec2 at) { return (texture2D(uRipples, at / 1.9 - uTime * vec2(0.09, 0.06)).xy - 0.502) * 1.5 + (texture2D(uRipples, at.yx / 1.3 + uTime * vec2(0.07, 0.11)).yx - 0.502) * 1.2; }
       #endif
       void main() {
         vec3 b = (uToBoat * vec4(vPos, 1.0)).xyz;
         bool upright = uToBoat[1].y > ${UPRIGHT};
-        float over = b.y - rail(b.x), hb = uGirth < 0.9 && (!upright || over > 0.12 || b.y < -0.15) ? -1.0 : halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = abs(b.z) - hb;
+        float over = b.y - rail(b.x), hb = !upright && over > ABOVE_THE_CABIN || uGirth < 0.9 && (!upright || over > 0.12 || b.y < -0.15) ? -1.0 : halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = abs(b.z) - hb;
         vec2 deckAt = (b.xz - uSolidSpan.xy) * uSolidSpan.zw;
         float held = 1.0, solid = uToBoat[1].y > 0.8 ? texture2D(uSolid, deckAt).r : texture2D(uSolid, deckAt).g, clear = 1.0 - smoothstep(-0.08, 0.14, over);
-        if (!upright) clear = 1.0;
+        if (!upright) clear = 1.0 - smoothstep(0.4 * ABOVE_THE_CABIN, ABOVE_THE_CABIN, over);
         bool fromTheDeep = uImmersed && length(cameraPosition.xz) > ${CLEAR_OF_THE_HULL};
         #ifdef ABOARD
           float beam = halfBreadth(over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), clearOf = abs(b.z) - beam;

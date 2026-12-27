@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CREW, fitGear, person } from './flattop-gear.js'
+import { fitGear } from './flattop-gear.js'
 import { mouldHull } from './flattop-hull.js'
 import { ROOF, buildIsland } from './flattop-island.js'
 import { paintMarks } from './flattop-marks.js'
@@ -10,7 +10,6 @@ import { createSigns } from './signs.js'
 import { Fittings, Steel } from './steel.js'
 import { WIND, weather } from './sea.js'
 
-const DECK_CLEARED_AT = 6.5
 const breathe = () => new Promise(done => setTimeout(done))
 
 function solidsOf(frame, massed) {
@@ -41,11 +40,8 @@ export async function buildFlattop({ steel: material, glazing, painted }, render
   fitGear(s, fine, signs, lamps)
   beacons(lamps)
   await breathe()
-  const { parked, massed } = parkAirWing(mesh, signs, glazing), frame = s.geometry(), crowd = new Steel(61)
-  for (const one of CREW) person(crowd, ...one)
-  const crew = mesh(crowd.geometry())
-  crew.geometry.computeBoundingSphere()
-  group.add(mesh(frame), island.group, crew)
+  const { parked, massed } = parkAirWing(mesh, signs, glazing), frame = s.geometry()
+  group.add(mesh(frame), island.group)
   const fittings = [...parked, ...fine.geometries().map(geometry => {
     geometry.computeBoundingSphere()
     return Object.assign(mesh(geometry), { frustumCulled: true })
@@ -55,7 +51,6 @@ export async function buildFlattop({ steel: material, glazing, painted }, render
   return {
     group, frame, solids: solidsOf(frame, massed), fittings, signs, lamps, marks: paintMarks(renderer),
     work(t, dt, ship) {
-      crew.visible = weather.force < DECK_CLEARED_AT
       const c = Math.cos(ship.heading), n = Math.sin(ship.heading), blowX = WIND.x * weather.wind - ship.velocity.x, blowZ = WIND.y * weather.wind - ship.velocity.y
       island.turn(t, Math.hypot(blowX, blowZ), Math.atan2(-(blowX * n + blowZ * c), blowX * c - blowZ * n), ship.rudder)
     },

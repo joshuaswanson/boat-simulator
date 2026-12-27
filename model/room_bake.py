@@ -67,7 +67,7 @@ def unwrap(whole, longest=0.26):
     print("UNWRAP grew", np.median(step(after) / np.maximum(step(spots), 1e-9)))
 
 
-def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES):
+def assemble(name, parts, colours=COLOURS, tiles=TILES):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for part in parts:
         before = sum(len(x) - 2 for p in f.parts.values() for x in p[1])
@@ -76,6 +76,11 @@ def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES):
     whole = join(list(f.objects(colours, tiles).values()), name)
     smooth(whole)
     print("TRIANGLES", sum(len(p.vertices) - 2 for p in whole.data.polygons))
+    return whole
+
+
+def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES):
+    whole = assemble(name, parts, colours, tiles)
     if mode == "count":
         return
 

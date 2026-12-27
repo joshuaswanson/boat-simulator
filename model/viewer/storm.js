@@ -205,6 +205,7 @@ function changeBoat(name) {
   setAboard(aboard)
   helm.zoom = zoom
   picker.show(name)
+  sharpen()
 }
 const again = document.getElementById('again')
 again.addEventListener('click', () => { vessel.renew(); again.blur() })
@@ -237,7 +238,8 @@ function approach(dt) {
   if (castOff === 1) controls.enabled = !aboard
 }
 
-let sharpness = 1.6
+const SHARPEST = 1.6
+let sharpness = SHARPEST
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, sharpness))
   renderer.setSize(innerWidth, innerHeight)
@@ -246,14 +248,22 @@ function resize() {
   helm.frame(camera.aspect)
 }
 
-const SLOWEST_FRAME = 1 / 32, FRAMES_JUDGED = 60
+const SLOWEST_FRAME = 1 / 32, SLOWEST_ON_DESKTOP = 1 / 46, FRAMES_JUDGED = 60
 let judged = 0, spent = 0
+function sharpen() {
+  if (touchFirst || sharpness === SHARPEST) return
+  sharpness = SHARPEST
+  judged = spent = 0
+  resize()
+}
+slider.addEventListener('change', sharpen)
 function keepUp(seconds) {
-  if (!touchFirst || sharpness <= 1 || seconds > 0.25) return
+  const softest = touchFirst ? 1 : framing.softest ?? SHARPEST
+  if (sharpness <= softest || seconds > 0.25) return
   spent += seconds
   if (++judged < FRAMES_JUDGED) return
-  if (spent / judged > SLOWEST_FRAME) {
-    sharpness = Math.max(1, sharpness - 0.2)
+  if (spent / judged > (touchFirst ? SLOWEST_FRAME : SLOWEST_ON_DESKTOP)) {
+    sharpness = Math.max(softest, sharpness - 0.15)
     resize()
   }
   judged = spent = 0
@@ -378,7 +388,7 @@ async function start() {
     changeWeather(t, dt)
     lightning.update(dt, aboard ? helm.camera : camera)
     vessel.advance(t, dt, auto ? ship.autopilot() : pressed(HELM, -pad.push.x), auto ? ship.cruise ?? 1 : pressed(THROTTLE, pad.push.y))
-    spindrift()
+    if (!framing.makesItsOwnSpray) spindrift()
     if (sailing) {
       dolphins.update(dt, camera)
       whale.update(dt, aboard ? helm.camera : camera)
@@ -420,6 +430,7 @@ async function start() {
     const turning = controls.autoRotate
     if (paused || castOff < 1) controls.autoRotate = false
     if (castOff === 1) levelTarget()
+    if (framing.closest) controls.minDistance = framing.closest(point.subVectors(camera.position, controls.target).normalize())
     controls.update()
     controls.autoRotate = turning
     if (aboard) helm.update(dt, !paused)

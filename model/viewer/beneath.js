@@ -18,7 +18,7 @@ export function lookBeneath(renderer) {
 
 export function createSounder(renderer, boat, model) {
   const plain = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), solids = [], others = []
-  model.traverse(o => { if (o.isMesh) (o.material.transparent ? others : solids).push(o) })
+  model.traverse(o => { if (o.isMesh) (o.material.transparent || o.userData.slight ? others : solids).push(o) })
   const looks = solids.map(o => o.material), depths = solids.map(o => o.customDepthMaterial ?? plain)
   const target = new THREE.WebGLRenderTarget(1, 1, { depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
   return camera => {

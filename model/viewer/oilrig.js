@@ -5,72 +5,21 @@ import { createField } from './field.js'
 import { LOOKOUT, FLARE, LEGS, UNDERSIDE, buildPlatform } from './platform.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { Semisub } from './semisub.js'
+import { bakeLight } from './occlusion.js'
+import { createBeams, createDrains, createSplashes, createWindsock } from './spectacle.js'
 import { rainfall } from './weather.js'
+import { depthFirst, paintedSigns, weatheredSteel, worn } from './weathering.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
-const REACH = 0.12
+const UP = new THREE.Vector3(0, 1, 0), REACH = 0.12, SMALL_THINGS_SHOW_WITHIN = 0.16, FITTINGS_CAST_WITHIN = 55
+const KEEP_OUT = new THREE.Vector3(58, 21, 46)
 
 export const framing = {
-  scale: 6.3,
-  outside: new THREE.Vector3(118, 26, 128), target: new THREE.Vector3(0, 27, 0), nearest: 30, farthest: 520, clearance: 1.2,
+  scale: 6.3, makesItsOwnSpray: true, softest: 1.15,
+  outside: new THREE.Vector3(118, 26, 128), target: new THREE.Vector3(0, 27, 0), nearest: 30, closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25, farthest: 520, clearance: 1.2,
   astern: new THREE.Vector3(-168, 52, 62), asternTarget: new THREE.Vector3(0, 27, 0), arrived: 1.5, riding: [40, 120],
   shadow: { left: -88, right: 88, top: 84, bottom: -84, near: -130, far: 190 }, softness: 0.11, sunTarget: 22, room: 58,
   seat: { eye: LOOKOUT.clone().setZ(-LOOKOUT.z), roundTheSheet: 0, lookAhead: -0.13, steadying: 0.2 },
-}
-
-const worn = { uWet: { value: 0 }, uLit: { value: 0 } }
-
-function paintedSteel() {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12, side: THREE.DoubleSide })
-  material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, worn)
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind;\nvarying float vKind;\nvarying vec3 vOnRig, vFaces;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOnRig = position;\nvFaces = normal;\nvKind = kind;')
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', /* glsl */`#include <common>
-      uniform float uWet, uLit;
-      varying float vKind;
-      varying vec3 vOnRig, vFaces;
-      float scatter(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-      float mottle(vec2 p) {
-        vec2 i = floor(p), f = p - i;
-        f *= f * (3.0 - 2.0 * f);
-        return mix(mix(scatter(i), scatter(i + vec2(1.0, 0.0)), f.x), mix(scatter(i + vec2(0.0, 1.0)), scatter(i + 1.0), f.x), f.y);
-      }
-      float blotch(vec2 p) { return mottle(p) * 0.5 + mottle(p * 2.3 + 7.0) * 0.3 + mottle(p * 5.1 + 3.0) * 0.2; }`)
-      .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
-        bool glazed = vKind > 0.5 && vKind < 1.5;
-        if (vKind > 1.5) {
-          vec2 mesh = abs(fract(vOnRig.xz * 2.2) - 0.5);
-          if (max(mesh.x, mesh.y) < 0.40) discard;
-        }
-        vec3 faces = abs(vFaces);
-        float around = faces.x > faces.z ? vOnRig.z : vOnRig.x, upright = 1.0 - smoothstep(0.4, 0.8, faces.y), fine = 1.0 - smoothstep(0.05, 0.5, fwidth(vOnRig.x) + fwidth(vOnRig.y) + fwidth(vOnRig.z));
-        vec2 skin = faces.y > 0.7 ? vOnRig.xz : vec2(around, vOnRig.y);
-        float dirt = blotch(skin * 0.21), scuffs = blotch(skin * 1.7);
-        diffuseColor.rgb *= 0.80 + 0.26 * dirt + 0.10 * (scuffs - 0.5) * fine;
-        float runs = mottle(vec2(around * 2.1, vOnRig.y * 0.13)) * 0.55 + mottle(vec2(around * 6.7, vOnRig.y * 0.4)) * 0.3 + mottle(vec2(around * 17.0, vOnRig.y * 0.9)) * 0.15;
-        float low = 1.0 - smoothstep(1.0, 16.0, vOnRig.y);
-        float rust = upright * smoothstep(0.62 - 0.11 * low, 0.90 - 0.08 * low, runs * 0.7 + dirt * 0.42) + (1.0 - upright) * smoothstep(0.58, 0.85, blotch(skin * 0.5 + 9.0)) * 0.45;
-        float chipped = smoothstep(0.64, 0.76, blotch(skin * 9.0 + 21.0) * 0.72 + 0.36 * smoothstep(0.35, 0.75, runs)) * smoothstep(0.42, 0.66, dirt + 0.18 * low) * fine;
-        rust = clamp(max(rust * 0.55, chipped * 0.62), 0.0, 0.8) * (glazed ? 0.0 : 1.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.155, 0.052, 0.018), vec3(0.062, 0.024, 0.012), scuffs), rust);
-        float seam = 1.0 - smoothstep(0.0, 0.05, abs(fract(vOnRig.y / 2.9 + 0.31) - 0.5) * 2.9) * 1.0;
-        diffuseColor.rgb *= 1.0 - 0.22 * seam * upright * low * fine;
-        float ragged = (blotch(vec2(around * 0.9, vOnRig.y * 1.6)) - 0.5) * 2.6, tide = vOnRig.y + ragged;
-        float weed = 1.0 - smoothstep(0.2, 2.0, tide), shells = (1.0 - smoothstep(-1.6, -0.3, tide)) * smoothstep(0.42, 0.62, mottle(skin * 5.0) * 0.6 + mottle(skin * 11.0) * 0.4);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.018, 0.030, 0.012), vec3(0.055, 0.075, 0.022), scuffs), weed * 0.88);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.215, 0.18), shells * 0.6);
-        float splashed = 1.0 - smoothstep(1.5, 5.5 + 3.0 * uWet, tide), wet = clamp(max(splashed, uWet * (0.65 + 0.5 * (dirt - 0.5))), 0.0, 1.0);
-        diffuseColor.rgb *= 1.0 - 0.36 * wet;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = glazed ? 0.06 : mix(roughnessFactor + 0.3 * rust, 0.24 + 0.25 * scuffs, wet * 0.85);')
-      .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
-        if (glazed) {
-          vec2 room = floor(vec2(around / 2.3, vOnRig.y / 3.3));
-          float home = scatter(room + 3.0);
-          totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.28), vec3(0.75, 0.88, 1.0), step(0.8, home)) * step(0.35, home) * (0.25 + 0.6 * home) * uLit;
-        }`)
-  }
-  return material
 }
 
 function createLamps(lamps, uniforms) {
@@ -159,11 +108,13 @@ function noHull() {
 export function createVessel({ renderer, light, drift, spray, sound }) {
   const ship = new Semisub(drift), boat = ship.group, model = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const lighting = { uHigh: { value: 1 }, uLit: worn.uLit }, burning = { uTime: { value: 0 }, uBlown: { value: new THREE.Vector3(0, 12, 0) }, uLit: worn.uLit }
-  let platform, sounder, slam = 0, sinceSplash = 9
+  const running = { ...lighting, uGrime: worn.uGrime, uTime: worn.uTime, uWet: worn.uWet, uGale: worn.uGale, uRunning: { value: 0 }, uBlow: { value: new THREE.Vector3() } }
+  let platform, windsock, sounder, slam = 0, sinceSplash = 9, awash = 0
   boat.add(model)
   washed.uFoundered.value = true
   washed.uDrowned.value = createField(new Float32Array(4), 1, 1, THREE.RGBAFormat)
-  Object.assign(washed, { uLeg: { value: ship.legs.map(() => new THREE.Vector4()) }, uSet: { value: new THREE.Vector2(1, 0) } })
+  Object.assign(washed, { uLeg: { value: ship.legs.map(() => new THREE.Vector4()) }, uSet: { value: new THREE.Vector2(1, 0) }, uBlaze: { value: new THREE.Vector4() }, uDeckLit: worn.uLit })
+  worn.uRun.value = ship.legs.map(({ x0, z0 }) => new THREE.Vector4(x0, z0, 0, 0))
 
   const over = new THREE.Vector4()
   const aboardWater = {
@@ -176,16 +127,40 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   }
 
   function breakOn(leg, dt) {
-    const { x, z, radius, rise, level } = leg, hit = smoothstep(rise, 2.2, 6) * smoothstep(weather.force, 5, 9) + 0.5 * smoothstep(breaker.height * Math.exp(-((breaker.x - x) ** 2 + (breaker.z - z) ** 2) / 90), 1.5, 5)
-    if (hit < 0.04) return 0
-    for (let i = 0; i < 420 * hit * dt + Math.random(); i++) {
-      const turn = Math.atan2(-WIND.y, -WIND.x) + (Math.random() - 0.5) * 2.6, dx = Math.cos(turn), dz = Math.sin(turn), power = (0.4 + 0.8 * Math.random()) * (0.6 + hit), r = Math.random()
+    const { x, z, radius, rise, level } = leg, curling = smoothstep(breaker.height * Math.exp(-((breaker.x - x) ** 2 + (breaker.z - z) ** 2) / 90), 1.5, 5)
+    const hit = Math.min(smoothstep(rise, 1.8, 5.5) * smoothstep(weather.force, 5, 9) + 0.8 * curling, 1.3)
+    leg.burst = Math.max((leg.burst ?? 0) - 2.2 * dt, hit)
+    if (leg.burst < 0.06) return 0
+    const huge = 1 + 1.3 * smoothstep(weather.force, 9, 12)
+    for (let i = 0; i < 380 * leg.burst * dt + Math.random(); i++) {
+      const turn = Math.atan2(-WIND.y, -WIND.x) + (Math.random() - 0.5) * 2.8, dx = Math.cos(turn), dz = Math.sin(turn), power = (0.3 + 0.9 * Math.random() ** 1.4) * (0.5 + leg.burst), r = Math.random()
       point.set(x + dx * (radius + 0.5), 0, z + dz * (radius + 0.5))
       point.y = Math.max(seenHeight(point.x, point.z), level) + 0.4
-      velocity.set(dx * 3 * power - dz * 5 * (Math.random() - 0.5), 11 * power, dz * 3 * power + dx * 5 * (Math.random() - 0.5))
-      spray.emit(point, velocity, 2.4, r < 0.42 ? 'sheet' : r < 0.62 ? 'mist' : 'drop', r < 0.62 ? 3 + 2.5 * Math.random() : 1.8)
+      const aside = 6 * (Math.random() - 0.5) * huge
+      velocity.set(dx * 3 * power - dz * aside, 8.5 * huge * power, dz * 3 * power + dx * aside)
+      const kind = r < 0.50 ? 'plume' : r < 0.60 ? 'sheet' : r < 0.68 ? 'smoke' : 'drop'
+      spray.emit(point, velocity, 2.6 * huge, kind, kind === 'smoke' ? 3 + 3 * huge * Math.random() : kind === 'drop' ? 2.5 : kind === 'sheet' ? 2.5 : 1.3 + 1.5 * huge * Math.random())
     }
     return Math.min(hit, 1)
+  }
+
+  function smokeOffTheEdges(dt) {
+    const fury = smoothstep(weather.force, 8.5, 12)
+    if (!fury) return
+    const c = Math.cos(ship.heading), s = Math.sin(ship.heading)
+    for (let i = 0; i < 270 * fury * dt; i++) {
+      const high = Math.random() < 0.3, x = high ? 25 + 18 * Math.random() : 90 * (Math.random() - 0.5), z = (high ? 50 : 76) * (Math.random() - 0.5)
+      point.set(x * c + z * s, (high ? 34 : 21) + ship.heave.value + Math.random(), z * c - x * s)
+      velocity.set(WIND.x * weather.wind * 0.5 - drift.x, 2 * Math.random(), WIND.y * weather.wind * 0.5 - drift.y)
+      spray.emit(point, velocity, 3, 'smoke', 2.5 + 2.5 * Math.random())
+    }
+    for (let i = 0; i < 420 * fury * dt; i++) {
+      const a = 2 * Math.PI * Math.random(), r = 45 + 95 * Math.random(), x = r * Math.cos(a), z = r * Math.sin(a), y = seenHeight(x, z)
+      if (y < 2.2) continue
+      point.set(x, y + 0.3, z)
+      velocity.set(WIND.x * weather.wind * 0.6 - drift.x, 1.5 + 2.5 * Math.random(), WIND.y * weather.wind * 0.6 - drift.y)
+      spray.emit(point, velocity, 2.5, Math.random() < 0.8 ? 'smoke' : 'plume', 2 + 3 * Math.random())
+    }
   }
 
   function strikeUnderDeck(dt) {
@@ -196,7 +171,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     for (let i = 0; i < 500 * dt; i++) {
       point.set(x + (Math.random() - 0.5) * 24, UNDERSIDE - 0.6, z + (Math.random() - 0.5) * 24)
       velocity.set((Math.random() - 0.5) * 16, -3 * Math.random(), (Math.random() - 0.5) * 16)
-      spray.emit(point, velocity, 3, Math.random() < 0.6 ? 'sheet' : 'mist', 4)
+      spray.emit(point, velocity, 3, Math.random() < 0.7 ? 'plume' : 'smoke', 4)
     }
     return 1
   }
@@ -212,20 +187,42 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     const gloom = Math.max(1 - weather.fair, squall.value)
     worn.uLit.value = damp(worn.uLit.value, lerp(0.12, 1, gloom), 1, dt)
     worn.uWet.value = damp(worn.uWet.value, rainfall(), rainfall() > worn.uWet.value ? 0.6 : 0.03, dt)
-    burning.uTime.value = t
+    burning.uTime.value = worn.uTime.value = t
+    windsock.blow(t, ship.heading)
+    awash = Math.max(awash * Math.exp(-0.25 * dt), smoothstep(slam, 0.3, 0.9))
+    running.uRunning.value = damp(running.uRunning.value, clamp(0.75 * smoothstep(worn.uWet.value, 0.3, 1) + 0.4 * awash, 0, 1), 0.7, dt)
+    running.uBlow.value.set((WIND.x * weather.wind - drift.x) * 0.10, 0, (WIND.y * weather.wind - drift.y) * 0.10)
     const gust = 1 + 0.25 * ship.gust, long = 13 + 0.12 * weather.wind
     burning.uBlown.value.set((WIND.x * weather.wind - drift.x) * 0.13 * gust, 1.6, (WIND.y * weather.wind - drift.y) * 0.13 * gust).normalize().multiplyScalar(long)
+    const flicker = 0.78 + 0.14 * Math.sin(t * 11.3) * Math.sin(t * 4.1) + 0.08 * Math.sin(t * 23), power = lerp(0.35, 1, gloom) * flicker, blaze = washed.uBlaze.value
+    point.copy(burning.uBlown.value).multiplyScalar(0.4).applyAxisAngle(UP, -ship.heading).add(FLARE)
+    worn.uFlame.value.set(point.x, point.y, point.z, power)
+    boat.localToWorld(point)
+    blaze.set(point.x, point.y, point.z, power)
+    ship.legs.forEach((leg, i) => { worn.uRun.value[i].z = leg.drenched; worn.uRun.value[i].w = clamp(0.12 + 0.75 * leg.churn, 0, 1) * smoothstep(weather.force, 1.5, 6) })
   }
 
   return {
     ship, washed, root: boat, model, aboardWater,
     get slam() { return slam },
     async load() {
-      platform = buildPlatform(paintedSteel())
+      platform = await buildPlatform(weatheredSteel())
       model.add(platform.group)
-      const flame = createFlame(burning), lamps = createLamps(platform.lamps, lighting)
+      const flame = createFlame(burning), lamps = createLamps(platform.lamps, lighting), { geometry, map } = platform.signs.build(renderer), signs = new THREE.Mesh(geometry, paintedSigns(map))
+      const front = new THREE.Mesh(platform.frame, depthFirst())
+      front.frustumCulled = false
+      front.renderOrder = -2
+      front.userData.slight = true
+      model.add(front)
+      signs.receiveShadow = true
+      signs.renderOrder = -1
       flame.position.copy(FLARE)
-      model.add(flame, lamps)
+      windsock = createWindsock(platform.sockAt)
+      model.add(flame, lamps, signs, windsock.root, createDrains(running), createBeams(platform.lamps.filter(lamp => lamp.towards), running), createSplashes(platform.frame, running))
+      bakeLight(platform.frame, platform.lamps.filter(({ colour }) => (colour & 255) > 0x80 && colour >> 16 === 255), ({ open, lamplight }) => {
+        worn.uOpen.value = open
+        worn.uLamplight.value = lamplight
+      })
       sounder = createSounder(renderer, boat, model)
       return noHull()
     },
@@ -237,6 +234,13 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     renew() { ship.renew() },
     sound(camera) {
       lighting.uHigh.value = renderer.domElement.height
+      worn.uToRig.value.copy(boat.matrixWorld).invert()
+      const metresPerPixel = 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height
+      for (const fitting of platform.fittings) {
+        const { boundingSphere, userData, index } = fitting.geometry, away = Math.max(point.copy(boundingSphere.center).applyMatrix4(boat.matrixWorld).distanceTo(camera.position) - boundingSphere.radius, 0)
+        fitting.geometry.setDrawRange(0, away * metresPerPixel < SMALL_THINGS_SHOW_WITHIN && away < 120 ? index.count : userData.bulk)
+        fitting.castShadow = away < FITTINGS_CAST_WITHIN
+      }
       sounder(camera)
     },
     advance(t, dt, helm, throttle) {
@@ -245,6 +249,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       washed.uSet.value.set(pull.x, pull.z)
       ship.legs.forEach((leg, i) => washed.uLeg.value[i].set(leg.x, leg.z, leg.radius, leg.churn))
       work(t, dt)
+      smokeOffTheEdges(dt)
       let hardest = strikeUnderDeck(dt)
       for (const leg of ship.legs) hardest = Math.max(hardest, breakOn(leg, dt))
       slam = Math.max(slam * Math.exp(-1.6 * dt), hardest * 0.8)

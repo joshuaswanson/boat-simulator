@@ -313,6 +313,16 @@ const NEARBY_GLSL = /* glsl */`
     return h;
   }`
 const legsGlsl = count => /* glsl */`
+  uniform vec4 uBlaze;
+  uniform float uDeckLit;
+  vec3 rigLight(vec3 p, vec3 r, float foam, float inSight) {
+    vec3 toFire = uBlaze.xyz - p, q = (uToBoat * vec4(p, 1.0)).xyz;
+    float d = length(toFire);
+    vec3 c = vec3(1.0, 0.42, 0.12) * inSight * uBlaze.w * (1.0 - 0.8 * uFair) * (0.40 * pow(max(dot(toFire / d, r), 0.0), 90.0) + (0.02 + 0.32 * foam) * 200.0 / (d * d + 500.0));
+    vec2 beyond = abs(q.xz) - vec2(44.0, 37.0);
+    float outside = max(beyond.x, beyond.y), near = outside > 0.0 ? exp(-outside / 7.0) : exp(outside / 11.0);
+    return c + vec3(1.0, 0.74, 0.44) * uDeckLit * near * (0.030 + 0.22 * foam + 0.10 * pow(max(r.y, 0.0), 6.0));
+  }
   uniform vec4 uLeg[${count}];
   uniform vec2 uSet;
   float piledUp(vec2 p, out vec2 grade) {
@@ -788,7 +798,15 @@ export function createSea(hull, deck, light, washed, aboard) {
         vec3 white = vec3(0.60, 0.64, 0.655) * (0.72 + 0.28 * n.y) + vec3(0.12, 0.11, 0.09) * max(dot(n, uLight), 0.0);
         c = mix(c, white * (0.82 + 0.25 * lace), clamp(foam, 0.0, 0.95));
 
-        float haze = 1.0 - exp(-pow(far / (mix(560.0 - 130.0 * uGale, 1500.0, uFair) * (1.0 - 0.74 * uPour)), 1.35));
+        float clearAir = mix(560.0 - 130.0 * uGale, 1500.0, uFair) * (1.0 - 0.74 * uPour);
+        #ifdef LEGS
+          if (far < 500.0) {
+            vec3 between;
+            c += rigLight(vPos, normalize(r), foam, meetsRig(vPos, normalize(uBlaze.xyz - vPos), between) ? 0.0 : 1.0);
+          }
+          clearAir *= 1.0 + 1.6 * uPour;
+        #endif
+        float haze = 1.0 - exp(-pow(far / clearAir, 1.35));
         c = mix(c, skyBase(vec3(-toEye.x, 0.0, -toEye.z)), haze);
         gl_FragColor = vec4(c, held);
         #include <tonemapping_fragment>

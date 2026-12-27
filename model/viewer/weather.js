@@ -38,6 +38,8 @@ const KINDS = {
   sheet: { id: 1, size: () => 0.09 + 0.24 * Math.random() ** 1.5, life: () => 0.35 + Math.random() * 0.55, drag: 0.6, gravity: 9.81, growth: 1.5 },
   burst: { id: 1.25, size: () => 0.12 + 0.34 * Math.random() ** 1.5, life: () => 0.6 + Math.random() * 0.8, drag: 0.5, gravity: 9.81, growth: 1.3 },
   spatter: { id: 3, size: () => 0.10 + 0.26 * Math.random() ** 1.3, life: () => 0.45 + Math.random() * 0.65, drag: 0.45, gravity: 9.81, growth: 1.9 },
+  plume: { id: 4, size: () => 0.4 + 0.9 * Math.random() ** 1.5, life: () => 1.1 + Math.random() * 1.2, drag: 0.7, gravity: 8.2, growth: 2.4 },
+  smoke: { id: 5, size: () => 0.5 + 0.8 * Math.random(), life: () => 0.8 + Math.random() * 1.1, drag: 1.3, gravity: 3.5, growth: 2.2 },
   mist: { id: 2, size: () => 0.5 + 0.8 * Math.random(), life: () => 0.8 + Math.random() * 1.1, drag: 1.3, gravity: 3.5, growth: 2.2 },
 }
 
@@ -79,9 +81,10 @@ export function createSpray(drift, capacity = 22000) {
         }
         p.xy += across * position.x * width + heading * position.y * reach;
         if (kind > 1.5) p.xyz *= max(1.0 - 1.3 * size / length(p.xyz), 0.4);
+        if (kind > 3.5) vFade *= 1.0 - smoothstep(0.22, 0.65, size / distance);
         vUv = position.xy;
         vLook = look.yzw;
-        gl_Position = look.y >= 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * p;
+        gl_Position = look.y >= 1.0 || vFade <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * p;
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D uTorn;
@@ -94,6 +97,16 @@ export function createSpray(drift, capacity = 22000) {
         if (kind < 0.5) {
           float taper = 1.0 - smoothstep(0.3, 1.0, abs(vUv.x) / max(0.15, 1.0 - 0.75 * abs(vUv.y - 0.25)));
           alpha = taper * (1.0 - smoothstep(0.65, 1.0, abs(vUv.y))) * 0.62 * (1.0 - age * age);
+        } else if (kind > 4.5) {
+          if (r > 0.98) discard;
+          float wisps = smoothstep(0.30, 0.80, texture2D(uTorn, vUv * vec2(0.36, 0.27) + vec2(fract(seed * 7.13), fract(seed * 3.71))).g * 0.7 + texture2D(uTorn, vUv + seed).g * 0.45);
+          alpha = wisps * pow(1.0 - r * r, 1.5) * 0.17 * smoothstep(0.0, 0.15, age) * (1.0 - age);
+        } else if (kind > 3.5) {
+          vec2 at = vUv * 0.21 + vec2(fract(seed * 7.13), fract(seed * 3.71)) + vec2(0.0, age * 0.05);
+          vec2 torn = texture2D(uTorn, at).rg, fine = texture2D(uTorn, at * 3.7 + 0.4).rg, grain = texture2D(uTorn, at * 11.0 + 0.2).rg;
+          float body = torn.g * 0.55 + fine.g * 0.30 + grain.g * 0.24 + 0.34 * (1.0 - r) - 0.30 * age;
+          alpha = smoothstep(0.42, 0.92, body) * (1.0 - smoothstep(0.35, 1.0, r + (fine.g - 0.5) * 0.5)) * 0.50 * smoothstep(0.0, 0.06, age) * pow(1.0 - age, 1.3);
+          water = mix(vec3(0.42, 0.47, 0.485), vec3(0.74, 0.77, 0.775), smoothstep(0.45, 0.85, body + 0.25 * (grain.r - 0.4) + 0.12 * vUv.y));
         } else if (kind > 2.5) {
           alpha = 0.0;
           float cover = (1.0 - smoothstep(0.15, 1.0, r)) * (1.0 - 0.75 * age);

@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 
 const PAINTED = { hornet: 'hornet', 'hornet-spread': 'hornet', hawkeye: 'hawkeye', seahawk: 'seahawk', tractor: 'tractor', phalanx: 'phalanx', cart: 'cart', crane: 'crane', covers: 'covers' }
 const NUMBERED = new Set(['modex', 'unit'])
-const CLOSE = 16, MIDDLING = 95, SHADED = 60
+const CLOSE = 16, MIDDLING = 95
 const LIGHT_ENOUGH = 270000
 const small = matchMedia('(pointer: coarse)').matches
 
@@ -68,10 +68,7 @@ export class Fleet {
     for (const { craft, levels, detailed, centre, radius } of this.parked) {
       const away = Math.max(seen.copy(centre).applyMatrix4(craft.matrixWorld).distanceTo(camera.position) - radius, 0) * wider
       const level = away < CLOSE && detailed ? 0 : away < MIDDLING ? 1 : 2
-      levels.forEach((mesh, n) => {
-        mesh.visible = n === level
-        mesh.castShadow = away < SHADED
-      })
+      levels.forEach((mesh, n) => { mesh.visible = n === level })
     }
   }
 }

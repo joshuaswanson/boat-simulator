@@ -114,6 +114,13 @@ function frameBoat() {
   controls.target.copy(framing.target)
 }
 frameBoat()
+const RISING = [6, 30]
+function levelTarget() {
+  if (!framing.farTarget) return
+  const { y } = controls.target, wanted = lerp(framing.target.y, framing.farTarget.y, smoothstep(controls.getDistance(), ...RISING))
+  controls.target.y = wanted
+  camera.position.y += wanted - y
+}
 let chasing = false, steered = false, auto = true
 function setAuto(on) {
   auto = on
@@ -177,10 +184,9 @@ const boats = document.querySelectorAll('#boats button')
 const showBoat = () => boats.forEach(b => b.setAttribute('aria-pressed', String(fleet[b.value].vessel === vessel)))
 showBoat()
 let justChanged = false
-const usualView = () => new THREE.Spherical().setFromVector3(point.copy(framing.outside).sub(framing.target))
 function changeBoat(name) {
   if (fleet[name].vessel === vessel) return
-  const { heading } = ship, seen = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)), before = usualView()
+  const { heading } = ship, seen = camera.position.clone().sub(controls.target), { zoom } = helm
   helm.setActive(false)
   scene.remove(vessel.root, sea.mesh)
   ;({ framing, vessel, helm, sea } = fleet[name])
@@ -189,16 +195,16 @@ function changeBoat(name) {
   vessel.embark(heading)
   scene.add(vessel.root, sea.mesh)
   frameBoat()
-  const usual = usualView()
-  seen.radius *= usual.radius / before.radius
-  seen.phi = clamp(seen.phi + usual.phi - before.phi, 0.05, controls.maxPolarAngle)
-  camera.position.setFromSpherical(seen).add(controls.target)
+  camera.position.copy(controls.target).add(seen)
+  levelTarget()
+  if (!aboard) glide.left = 1
   justChanged = true
   castOff = 1
   raised = 0
   chasing = false
   if (auto) ship.holdCourse()
   setAboard(aboard)
+  helm.zoom = zoom
   showBoat()
 }
 boats.forEach(b => b.addEventListener('click', () => { changeBoat(b.value); b.blur() }))
@@ -312,6 +318,26 @@ function ride() {
   return () => { camera.position.copy(rest) }
 }
 
+const SECONDS_TO_GLIDE = 2.2
+const glide = { left: 0, position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+const shown = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+function glideFromLastBoat(dt) {
+  if (glide.left === 1) {
+    glide.position.copy(shown.position)
+    glide.quaternion.copy(shown.quaternion)
+  }
+  if (glide.left) {
+    const k = smoothstep(glide.left, 0, 1)
+    camera.position.lerp(glide.position, k)
+    camera.quaternion.slerp(glide.quaternion, k)
+    camera.position.y = Math.max(camera.position.y, seenHeight(camera.position.x, camera.position.z) + 0.25)
+    camera.updateMatrixWorld()
+    glide.left = Math.max(glide.left - dt / SECONDS_TO_GLIDE, 0)
+  }
+  shown.position.copy(camera.position)
+  shown.quaternion.copy(camera.quaternion)
+}
+
 let swamped = false
 function dive(aboardWater) {
   const depth = seenHeight(camera.position.x, camera.position.z) - camera.position.y
@@ -330,7 +356,7 @@ function dive(aboardWater) {
 
 async function start() {
   const lines = { yacht: await vessel.load(share => { fill(0.95 * share) }), rowboat: await fleet.rowboat.vessel.load() }
-  for (const [name, { hull, deck }] of Object.entries(lines)) fleet[name].sea = createSea(hull, deck, LIGHT, fleet[name].vessel.washed)
+  for (const [name, { hull, deck }] of Object.entries(lines)) fleet[name].sea = createSea(hull, deck, LIGHT, fleet[name].vessel.washed, fleet[name].vessel.aboardWater.surface)
   ;({ sea } = fleet.yacht)
   scene.add(sea.mesh)
   const shark = createShark(renderer, scene)
@@ -369,7 +395,7 @@ async function start() {
     document.body.classList.toggle('wrecked', Boolean(vessel.wrecked))
   }
   if (['127.0.0.1', 'localhost'].includes(location.hostname)) window.storm = {
-    fleet, changeBoat, weather, camera, waterline, lens, dolphins, whale, setPaused, setAboard,
+    fleet, changeBoat, weather, camera, controls, waterline, lens, dolphins, whale, setPaused, setAboard,
     get ship() { return ship },
     get vessel() { return vessel },
     get helm() { return helm },
@@ -393,6 +419,7 @@ async function start() {
     if (castOff < 1) approach(dt)
     const turning = controls.autoRotate
     if (paused || castOff < 1) controls.autoRotate = false
+    if (castOff === 1) levelTarget()
     controls.update()
     controls.autoRotate = turning
     if (aboard) helm.update(dt, !paused)
@@ -413,6 +440,7 @@ async function start() {
     }
     spray.resize(renderer.domElement.height, camera.fov)
     const restore = ride()
+    glideFromLastBoat(dt)
     sunk = dive(aboardWater)
     shark.update(paused ? 0 : dt, sunk, camera)
     lens.update(paused ? 0 : dt, sunk, camera)

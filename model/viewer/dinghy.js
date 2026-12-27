@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { advanceBreaker, breaker, breakerAt } from './breaker.js'
 import { LENGTH, MIDDLE, ROWLOCK, beamAt, floorAt, railAt } from './clinker.js'
+import { Hold } from './hold.js'
 import { TRAIL, WIND, advanceSea, waterFlow, waterHeight, weather } from './sea.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
@@ -13,7 +14,6 @@ const GRIP = new THREE.Vector3(250, 900, 620), SKIN = new THREE.Vector3(100, 420
 const WINDAGE = 0.95
 const BREAKER_PACE = 10.5
 const CELL = 0.36, SPAN = 4
-const RAIL_POINTS = 11
 const BAILING = 0.016
 const HARD_KNOCK = 9
 const TOSSES_PER_SECOND = 0.62
@@ -30,13 +30,11 @@ function volumeOf() {
   return cells
 }
 const CELLS = volumeOf(), CAPACITY = CELLS.reduce((sum, c) => sum + c.volume, 0)
-const RAIL = [-1, 1].flatMap(side => Array.from({ length: RAIL_POINTS }, (_, i) => {
-  const x = LENGTH * (i + 0.5) / RAIL_POINTS
-  return new THREE.Vector3(x - MIDDLE, railAt(x), side * beamAt(x))
-}))
-
 export class Dinghy {
-  constructor(velocity) {
+  constructor(velocity, open) {
+    this.hold = new Hold(CELLS, open)
+    this.jolted = new THREE.Vector3()
+    this.steady = new THREE.Vector3()
     this.velocity = velocity
     this.group = new THREE.Group()
     this.group.rotation.order = 'YZX'
@@ -47,7 +45,6 @@ export class Dinghy {
     this.heading = 0
     this.levels = new Float32Array((SPAN * 2 + 1) ** 2)
     this.flow = new THREE.Vector3()
-    this.pool = { slope: new THREE.Vector2(), speed: new THREE.Vector2(), level: 0 }
     this.renew()
   }
 
@@ -56,8 +53,11 @@ export class Dinghy {
     this.spin = new THREE.Vector3()
     this.motion = new THREE.Vector3()
     this.y = this.y === undefined ? 0.2 : waterHeight(0, 0) + 0.2
-    this.volume = this.knock = this.damage = this.shipped = this.clock = this.buried = this.speed = this.over = 0
-    this.leaks = this.rise = this.taken = 0
+    this.hold.empty()
+    this.steady.set(0, 0, 0)
+    this.knock = this.damage = this.clock = this.buried = this.speed = this.over = 0
+    this.leaks = this.rise = this.tumbling = 0
+    this.upright = 1
     this.levels.fill(waterHeight(0, 0, 2))
     this.intact = 1
     this.phase = this.sinking = this.depth = 0
@@ -70,11 +70,6 @@ export class Dinghy {
   }
 
   get swamped() { return smoothstep(this.volume / CAPACITY, 0.72, 0.9) }
-
-  get splashing() {
-    const lively = (1 - smoothstep(this.depth, 0.2, 0.6)) * (1 - smoothstep(this.volume / CAPACITY, 0.12, 0.45))
-    return this.intact > 0.5 && !this.sinking ? lively * Math.max(this.knock, this.slap * 0.8) : 0
-  }
 
   get sunk() { return this.sinking > 0 && this.depth > 2 }
 
@@ -109,29 +104,6 @@ export class Dinghy {
     return (h[o] * (1 - a) + h[o + 1] * a) * (1 - b) + (h[o + n] * (1 - a) + h[o + n + 1] * a) * b
   }
 
-  fillTo(up) {
-    const { slope } = this.pool, n = POOL.set(-slope.x, 1, -slope.y).normalize()
-    if (up.y < 0.15) n.copy(up)
-    let low = -1.2, high = 1.6
-    for (let pass = 0; pass < 14; pass++) {
-      const d = (low + high) / 2
-      let held = 0
-      for (const c of CELLS) held += c.volume * clamp((d - (c.x * n.x + c.y * n.y + c.z * n.z)) / c.tall + 0.5, 0, 1)
-      if (held < this.volume) low = d; else high = d
-    }
-    this.pool.level = (low + high) / 2
-    return n
-  }
-
-  slosh(up, dt) {
-    const { slope, speed } = this.pool, felt = FELT.copy(this.push).multiplyScalar(-0.75).setY(-this.push.y * 0.4 + G).applyQuaternion(BACK), down = Math.max(felt.y, 2.5)
-    const deep = clamp(this.volume / CAPACITY * 2, 0.12, 1), stiff = 60 * deep
-    if (up.y < 0.2) return slope.set(0, 0), speed.set(0, 0)
-    speed.x += ((-felt.x / down - slope.x) * stiff - speed.x * 3.2) * dt
-    speed.y += ((-felt.z / down - slope.y) * stiff * 1.6 - speed.y * 3.2) * dt
-    slope.addScaledVector(speed, dt).clampLength(0, 1.6)
-  }
-
   row(helm, throttle, dt, force, torque, up) {
     const able = up.y > 0.55 && this.swamped < 0.6 && this.intact > 0.5
     let pace = 0
@@ -158,13 +130,13 @@ export class Dinghy {
   advance(helm, throttle, dt) {
     const { turn, spin, motion } = this, force = FORCE.set(0, -this.mass * G, 0), torque = TORQUE.set(0, 0, 0), up = UP.set(0, 1, 0).applyQuaternion(BACK.copy(turn).invert())
     this.sound(dt)
-    const filled = this.fillTo(up), level = this.pool.level, tight = this.intact
+    const tight = this.intact, { load } = this.hold
     let wetted = 0
     RELATIVE.copy(motion).sub(this.flow).applyQuaternion(BACK)
     TURNING.copy(spin).applyQuaternion(BACK)
-    for (const c of CELLS) {
-      const at = AT.set(c.x, c.y - HEART, c.z).applyQuaternion(turn), sunk = clamp((this.levelAt(at.x, at.z) - this.y - at.y) / c.tall + 0.5, 0, 1)
-      const water = clamp((level - (c.x * filled.x + c.y * filled.y + c.z * filled.z)) / c.tall + 0.5, 0, 1)
+    for (let i = 0; i < CELLS.length; i++) {
+      const c = CELLS[i], at = AT.set(c.x, c.y - HEART, c.z).applyQuaternion(turn), sunk = clamp((this.levelAt(at.x, at.z) - this.y - at.y) / c.tall + 0.5, 0, 1)
+      const water = Math.min(load[i] / c.volume, 1)
       const lift = WATER * G * (c.volume * tight * (sunk - water) + this.timber * (1 - this.sinking) * c.volume / CAPACITY * sunk)
       force.y += lift
       torque.x -= at.z * lift
@@ -213,8 +185,6 @@ export class Dinghy {
     if (this.sinking && this.depth < 1) this.damage += 0.05 * smoothstep(weather.force, 8, 12) * dt
     this.share = share
     this.toss(up, dt)
-    this.slosh(up, dt)
-    this.flood(up, dt)
     advanceSea(motion.x * dt, motion.z * dt, dt)
     advanceBreaker(motion.x * dt, motion.z * dt, dt, weather.force, WIND, this.velocity, false)
   }
@@ -231,7 +201,6 @@ export class Dinghy {
     this.motion.x += WIND.x * 4.5 * power * laden
     this.motion.z += WIND.y * 4.5 * power * laden
     this.spin.addScaledVector(AT.set(over * (2 + 4.5 * Math.random()), 2.5 * (Math.random() - 0.5), (up.y > 0 ? 1 : -1) * 4.5 * (Math.random() - 0.35)).applyQuaternion(this.turn), power * laden)
-    this.volume *= 1 - 0.55 * power
   }
 
   lose(planks) {
@@ -241,27 +210,20 @@ export class Dinghy {
     this.intact = 0
   }
 
-  flood(up, dt) {
-    let taken = 0, lost = 0
-    const n = POOL, reach = LENGTH / RAIL_POINTS
-    for (const r of RAIL) {
-      const at = AT.copy(r).setY(r.y - HEART).applyQuaternion(this.turn), over = this.levelAt(at.x, at.z) - this.y - at.y, inside = (this.pool.level - (r.x * n.x + r.y * n.y + r.z * n.z)) * up.y
-      if (over > 0 && over > inside) taken += Math.min(over - Math.max(inside, 0), 0.6) ** 1.5 * 1.15 * reach
-      if (inside > 0 && inside > over) lost += Math.min(inside - Math.max(over, 0), 0.5) ** 1.5 * 1.7 * reach
-    }
-    if (this.sinking) lost = 0
-    if (up.y < 0) {
-      const wanted = this.share > 0.1 ? (this.leaks ? 1 : 0.42) * CAPACITY : 0
-      taken = Math.max(wanted - this.volume, 0) * 0.5
-      lost = Math.max(this.volume - wanted, 0) * 2.5
-    }
-    const leaking = this.leaks * smoothstep(this.share, 0, 0.1) * Math.sqrt(Math.max(1 - this.volume / CAPACITY, 0)), rain = 0.0004 * smoothstep(weather.force, 7, 11) + 0.012 * this.tumbling
-    const bailing = up.y > 0.7 && (taken < 0.002 || weather.force < 6.5) ? BAILING * (0.35 + this.volume / CAPACITY) * (1 - Math.min(this.leaks, 1)) : 0
-    this.taken = taken
-    this.shipped = damp(this.shipped, taken + rain, 8, dt)
-    this.volume = clamp(this.volume + (taken + leaking + rain - lost - bailing) * dt, 0, CAPACITY)
-    if (this.intact < 0.4) this.volume = CAPACITY
+  exchange(dt) {
+    const { hold } = this, sunk = this.depth > 1.1 || this.intact < 0.4
+    hold.leak = this.leaks
+    hold.rain = 0.0004 * smoothstep(weather.force, 7, 11) + 0.012 * this.tumbling
+    hold.bail = this.upright > 0.7 && (hold.shipped < 0.002 || weather.force < 6.5) ? BAILING * (0.35 + hold.volume / CAPACITY) * (1 - Math.min(this.leaks, 1)) : 0
+    this.jolted.copy(this.motion).sub(this.steady).divideScalar(Math.max(dt, 1e-3))
+    this.steady.copy(this.motion)
+    if (sunk) hold.drown()
+    else hold.update(dt, this)
   }
+
+  get volume() { return this.hold.volume }
+
+  get shipped() { return this.hold.shipped }
 
   step(t, dt, helm = 0, throttle = 0) {
     this.gust = Math.max(Math.sin(t * 0.67) + 0.7 * Math.sin(t * 1.43 + 2) + 0.5 * Math.sin(t * 0.29 + 1) - 0.4, -0.4) / 1.8
@@ -275,6 +237,7 @@ export class Dinghy {
     group.position.y += this.y
     group.updateMatrix()
     group.updateMatrixWorld(true)
+    this.exchange(dt)
     this.velocity.set(this.motion.x, this.motion.z)
     this.heading = group.rotation.y
     this.speed = Math.hypot(this.motion.x - this.flow.x, this.motion.z - this.flow.z) * 0.6
@@ -285,6 +248,6 @@ export class Dinghy {
     this.airborne = this.share < 0.004
   }
 }
-const FORCE = new THREE.Vector3(), TORQUE = new THREE.Vector3(), UP = new THREE.Vector3(), BACK = new THREE.Quaternion(), AT = new THREE.Vector3(), POOL = new THREE.Vector3(), FELT = new THREE.Vector3()
+const FORCE = new THREE.Vector3(), TORQUE = new THREE.Vector3(), UP = new THREE.Vector3(), BACK = new THREE.Quaternion(), AT = new THREE.Vector3()
 const RELATIVE = new THREE.Vector3(), TURNING = new THREE.Vector3(), DRAG = new THREE.Vector3(), TWIST = new THREE.Vector3(), ARM = new THREE.Vector3(), PUSH = new THREE.Vector3(), SAIL = new THREE.Vector3(), SPIN = new THREE.Quaternion()
 Dinghy.prototype.push = new THREE.Vector3()

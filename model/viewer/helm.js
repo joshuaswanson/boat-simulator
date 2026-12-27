@@ -74,6 +74,8 @@ export function createHelmView(canvas, ship, { eye = EYE, roundTheSheet = ROUND_
 
   return {
     camera,
+    get zoom() { return zoom },
+    set zoom(wanted) { setZoom(wanted) },
     setActive(on) {
       active = on
       drags.clear()

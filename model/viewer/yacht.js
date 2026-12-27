@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { breaker } from './breaker.js'
 import { createSounder } from './beneath.js'
 import { createDeckWater } from './deck.js'
 import { createMainsail } from './mainsail.js'
@@ -161,6 +162,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       return { hull, deck }
     },
     embark(heading) {
+      breaker.curls = false
       ship.embark(heading)
       for (let i = 0; i < 2; i++) main.update(60)
     },

@@ -39,6 +39,7 @@ function solve(x, wanted, key) {
   for (let i = 0; i < 18; i++) { const s = (a + b) / 2; if (section(x, s, p)[key] < wanted) a = s; else b = s }
   return (a + b) / 2
 }
+export const hullHalf = (x, y) => y < section(x, 0, p).y ? 0 : y >= sheerAt(clamp(x / LENGTH, 0, 1)) ? breadth(clamp(x / LENGTH, 0, 1)) : section(x, solve(x, y, 'y'), p).z
 export const floorAt = (x, z) => Math.abs(z) >= breadth(clamp(x / LENGTH, 0, 1)) ? sheerAt(clamp(x / LENGTH, 0, 1)) : section(x, solve(x, Math.abs(z), 'z'), p).y + THICK
 export const railAt = x => sheerAt(clamp(x / LENGTH, 0, 1))
 export const beamAt = x => breadth(clamp(x / LENGTH, 0, 1))

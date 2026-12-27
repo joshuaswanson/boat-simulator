@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { BENEATH_GLSL, beneath, immersed, lookBeneath } from './beneath.js'
 import { createField } from './field.js'
-import { BREAKER_GLSL, breaker, breakerAt } from './breaker.js'
+import { BREAKER_GLSL, breaker, breakerAt, thrownForward } from './breaker.js'
 
 export const WIND = new THREE.Vector2(-0.64, 0.77).normalize()
 export const TRAIL = 36
@@ -51,6 +51,9 @@ export function advanceSea(dx, dz, dt) {
 }
 
 export function waterHeight(x, z, shortest = 5) {
+  const thrown = thrownForward(x, z)
+  x -= breaker.dx * thrown
+  z -= breaker.dz * thrown
   let px = x, pz = z, y = 0
   for (let pass = 0; pass < 4; pass++) {
     let dx = 0, dz = 0
@@ -69,6 +72,9 @@ export function waterHeight(x, z, shortest = 5) {
 }
 
 export function seenHeight(x, z, secondsAhead = 0) {
+  const thrown = thrownForward(x, z)
+  x -= breaker.dx * thrown
+  z -= breaker.dz * thrown
   const { smoothstep } = THREE.MathUtils
   let px = x, pz = z, y = 0
   for (let pass = 0; pass < 4; pass++) {
@@ -328,7 +334,7 @@ function decks(deck) {
 export const lace = { value: foamLace() }
 
 let ripples, rings
-export function createSea(hull, deck, light, washed) {
+export function createSea(hull, deck, light, washed, aboard) {
   ripples ??= rippleSlopes()
   rings ??= ringGrid(330, 420, 2600)
   const small = hull.length < 6
@@ -339,12 +345,12 @@ export function createSea(hull, deck, light, washed) {
     uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uLight: { value: light }, uRipples: { value: ripples }, uLace: lace, uHalf: { value: half },
     uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
     uWave: { value: WAVES.map(w => new THREE.Vector4(w.x, w.z, w.k, w.amplitude)) },
-    uBreaker: { value: new THREE.Vector4() }, uBreakerSize: { value: new THREE.Vector2(0, 6) },
+    uBreaker: { value: new THREE.Vector4() }, uBreakerSize: { value: new THREE.Vector3(0, 6, 0) },
     uPhase: { value: WAVES.map(() => 0) }, uDrift: { value: origin }, uSheer: { value: sheer },
     uWakeBounds: { value: new THREE.Vector4() }, uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector4()) },
   }
-  const material = new THREE.ShaderMaterial({
-    uniforms, side: THREE.DoubleSide, transparent: true, defines: small ? { SMALL: 1 } : {},
+  const water = defines => new THREE.ShaderMaterial({
+    uniforms, side: THREE.DoubleSide, transparent: true, defines,
     vertexShader: /* glsl */`
       #ifdef SMALL
       ${NEARBY_GLSL}
@@ -363,6 +369,19 @@ export function createSea(hull, deck, light, washed) {
       varying vec2 vRest;
       varying float vFold;
       varying float vTrail;
+      #ifdef ABOARD
+      attribute vec3 body;
+      varying vec3 vBody;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vPos = world.xyz;
+        vRest = world.xz;
+        vSlope = mat3(modelMatrix) * normal;
+        vBody = body;
+        vFold = vTrail = 0.0;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }
+      #else
       void main() {
         vec3 p = position;
         float reach = length(p.xz), spacing = reach * 0.03;
@@ -392,7 +411,12 @@ export function createSea(hull, deck, light, washed) {
           float ahead, across, lift = breaker(p.xz, lean, ahead, across), tall = smoothstep(0.5, 2.5, uBreakerSize.x), front = uBreakerSize.y;
           p.y += lift;
           slope.xz += lean;
-          fold += 1.5 * tall * across * smoothstep(-0.35, 0.05, ahead / front) * (1.0 - smoothstep(0.7, 1.7, ahead / front));
+          float steepening, forward = thrown(ahead, across, steepening);
+          p.xz += uBreaker.zw * forward;
+          slope.y -= steepening / 0.6;
+          float curling = (1.3 * smoothstep(-0.30, 0.02, ahead / front) * (1.0 - smoothstep(0.10, 0.34, ahead / front)) + 0.55 * smoothstep(0.8, 1.1, ahead / front) * (1.0 - smoothstep(1.3, 1.8, ahead / front)));
+          float spilling = 1.5 * smoothstep(-0.35, 0.05, ahead / front) * (1.0 - smoothstep(0.7, 1.7, ahead / front));
+          fold += tall * across * mix(spilling, curling, uBreakerSize.z);
           trail += 1.1 * tall * across * smoothstep(-5.0, -0.3, ahead / front) * (1.0 - smoothstep(0.0, 0.5, ahead / front));
         }
         #ifdef SMALL
@@ -403,7 +427,8 @@ export function createSea(hull, deck, light, washed) {
         vFold = fold;
         vTrail = trail;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-      }`,
+      }
+      #endif`,
     fragmentShader: /* glsl */`
       ${SKY_GLSL}
       uniform float uTime;
@@ -434,6 +459,9 @@ export function createSea(hull, deck, light, washed) {
       varying vec2 vRest;
       varying float vFold;
       varying float vTrail;
+      #ifdef ABOARD
+      varying vec3 vBody;
+      #endif
 
       float halfBreadth(vec3 b) {
         vec2 uv = vec2(b.x / uHull.x, (b.y - uHull.y) / (uHull.z - uHull.y));
@@ -443,17 +471,23 @@ export function createSea(hull, deck, light, washed) {
       void main() {
         vec3 b = (uToBoat * vec4(vPos, 1.0)).xyz;
         bool upright = uToBoat[1].y > ${UPRIGHT};
-        float over = b.y - rail(b.x), hb = uGirth < 0.9 && (!upright || over > 0.3 || b.y < -0.15) ? -1.0 : halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = abs(b.z) - hb;
+        float over = b.y - rail(b.x), hb = uGirth < 0.9 && (!upright || over > 0.12 || b.y < -0.15) ? -1.0 : halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = abs(b.z) - hb;
         vec2 deckAt = (b.xz - uSolidSpan.xy) * uSolidSpan.zw;
         float held = 1.0, solid = uToBoat[1].y > 0.8 ? texture2D(uSolid, deckAt).r : texture2D(uSolid, deckAt).g, clear = 1.0 - smoothstep(-0.08, 0.14, over);
         if (!upright) clear = 1.0;
         bool fromTheDeep = uImmersed && length(cameraPosition.xz) > ${CLEAR_OF_THE_HULL};
+        #ifdef ABOARD
+          float beam = halfBreadth(over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), clearOf = abs(b.z) - beam;
+          if (beam < 0.0 ? over < 0.0 : over < 0.0 && clearOf > -0.004) discard;
+          if ((!upright || over > 0.12 || beam < 0.0 || clearOf > -0.02 * uGirth) && vBody.z > -0.012) discard;
+        #else
         if (hb > 0.02 && gap < -0.02 * uGirth && !fromTheDeep) {
           float drowned = upright ? texture2D(uDrowned, deckAt).a : 1.0;
           if (b.y < solid - 0.02 || over < 0.0 && drowned < 0.5) discard;
           held = smoothstep(0.2, 0.7, drowned);
           if (held < 0.01) discard;
         }
+        #endif
 
         vec2 world = vRest + uDrift, wind = vec2(${WIND.x.toFixed(4)}, ${WIND.y.toFixed(4)});
         vec3 toEye = cameraPosition - vPos;
@@ -465,12 +499,17 @@ export function createSea(hull, deck, light, washed) {
                     + (texture2D(uRipples, world / 31.0 - wind * uTime * 0.06).xy - 0.502) * 0.6;
         float gust = vnoise(world * 0.045 - wind * uTime * 0.5);
         ripple *= mix(0.55, 1.25, gust) * mix(0.42, 1.0, min(uGale, 1.0));
-        #ifdef SMALL
-          vec2 place = vPos.xz + uDrift;
-          vec4 pond = vec4(0.0);
+        #ifdef ABOARD
+          vec2 place = b.xz + 0.7 * b.yy;
+          ripple = (texture2D(uRipples, place / 0.9 - uTime * 0.21).xy - 0.502) * 0.30 + (texture2D(uRipples, place.yx / 0.37 + uTime * 0.33).yx - 0.502) * 0.18;
+        #else
           float detail = 1.0 - smoothstep(4.0, 16.0, far);
           vec2 fineRipple = (texture2D(uRipples, world / 1.07 - wind * uTime * 0.21).xy - 0.502) * 0.55 + (texture2D(uRipples, world.yx / 0.43 + wind.yx * uTime * 0.33).yx - 0.502) * 0.38;
           ripple += fineRipple * detail * (0.22 + 0.9 * gust) * mix(0.45, 1.3, min(uGale, 1.0));
+        #endif
+        #if defined(SMALL) && !defined(ABOARD)
+          vec2 place = vPos.xz + uDrift;
+          vec4 pond = vec4(0.0);
           if (far < 40.0 && max(abs(vPos.x), abs(vPos.z)) < 5.2) {
             pond = pondAt(place);
             float e = 0.02, whirl = eddies(place);
@@ -481,7 +520,11 @@ export function createSea(hull, deck, light, washed) {
         #endif
         vec3 rain = uPour > 0.01 && far < 18.0 ? rainOn(world) * (1.0 - smoothstep(5.0, 18.0, far)) : vec3(0.0);
         ripple += rain.xy;
+        #ifdef ABOARD
+        vec3 n = normalize(normalize(vSlope) + vec3(ripple.x, 0.0, ripple.y) * 0.6);
+        #else
         vec3 n = normalize(vec3(vSlope.x + ripple.x, 1.0 - vSlope.y * 0.6, vSlope.z + ripple.y));
+        #endif
         if (!gl_FrontFacing && !uImmersed) n = -n;
         if (!gl_FrontFacing && uImmersed) {
           float rise = max(dot(-toEye, n), 0.0), escape = 1.0 - 1.777 * (1.0 - rise * rise);
@@ -498,6 +541,9 @@ export function createSea(hull, deck, light, washed) {
         }
         vec2 screen = gl_FragCoord.xy / vec2(textureSize(uBeneath, 0));
         float ahead = -(viewMatrix * vec4(vPos, 1.0)).z, slant = far / ahead, path = max(soundingAt(screen) - ahead, 0.0) * slant, lap = exp(-path * 7.0 / uGirth);
+        #ifdef ABOARD
+        path = min(path, vBody.y / max(dot(normalize(vSlope), toEye), 0.25));
+        #endif
         if (dot(n, toEye) < 0.04) n = normalize(n + toEye * (0.04 - dot(n, toEye)));
 
         float facing = max(dot(n, toEye), 0.0);
@@ -506,7 +552,12 @@ export function createSea(hull, deck, light, washed) {
         r.y = abs(r.y) + 0.06;
         vec3 mirror = skyBase(normalize(r)) * 0.95;
 
-        #ifdef SMALL
+        #ifdef ABOARD
+          vec3 bounce = mat3(uToBoat) * r;
+          float toSide = (max(halfBreadth(vec3(b.x, rail(b.x), b.z)), 0.05) - b.z * sign(bounce.z)) / max(abs(bounce.z), 1e-3), toEnd = (bounce.x > 0.0 ? uHull.x - b.x : b.x) / max(abs(bounce.x), 1e-3);
+          float climbs = b.y + bounce.y * min(toSide, toEnd) - rail(b.x);
+          mirror = mix(vec3(0.060, 0.040, 0.024) * (0.7 + 0.5 * uFair), mirror, smoothstep(-0.15, 0.12, climbs));
+        #elif defined(SMALL)
           if (uMirrored > 0.0 && far < 60.0) {
             vec2 look = gl_FragCoord.xy / vec2(textureSize(uBeneath, 0)), sway = (viewMatrix * vec4(n.x, 0.0, n.z, 0.0)).xy;
             vec4 double_ = texture2D(uMirror, clamp(look + vec2(sway.x * 0.30, (sway.y - 0.25 * abs(sway.x)) * 0.55) * clamp(2.2 / far, 0.05, 0.6), 0.001, 0.999));
@@ -534,17 +585,21 @@ export function createSea(hull, deck, light, washed) {
         float streak = mix(gathered * 0.30, smoothstep(0.62 - 0.34 * gathered, 0.92 - 0.30 * gathered, torn + 0.22 * gathered) * smoothstep(0.02, 0.35, gathered), near);
         float mottled = texture2D(uLace, vec2(along.x / 31.0, drawn / 8.7) + 0.6).r * 0.5 + vnoise(vec2(along.x * 0.35, drawn * 1.1)) * 0.3 + torn * 0.2;
         float veil = uHurricane * (0.12 + 0.38 * smoothstep(0.32, 0.68, mottled) * (0.45 + 0.55 * patchy));
-        #ifdef SMALL
           float close = 1.0 - smoothstep(7.0, 26.0, far), fine = texture2D(uLace, vec2(along.x / 1.9, drawn / 0.71) + 0.15).r * 0.5 + texture2D(uLace, vec2(along.x / 0.67, drawn / 0.29) + 0.55).r * 0.3 + vnoise(vec2(along.x * 2.3, drawn * 6.0)) * 0.2;
           veil *= mix(1.0, 1.5 * smoothstep(0.24, 0.66, fine), close);
           breaking *= mix(1.0, 0.45 + 0.75 * smoothstep(0.2, 0.55, fine), close);
-        #endif
         float foam = breaking * smoothstep(0.40, 0.74, lace + breaking * 0.24);
         foam = max(foam, spent * smoothstep(0.34, 0.66, lace) * 0.62);
         foam = max(foam, streak * smoothstep(0.7, 2.0, uGale) * 0.85 + veil * (1.0 - streak));
 
         float side = abs(b.z);
+        #ifdef ABOARD
+        const bool aboard = true;
+        breaking = spent = 0.0;
+        foam = 0.0;
+        #else
         bool aboard = hb > 0.02 && gap < -0.02 * uGirth;
+        #endif
         if (!aboard && b.x > -0.5 && b.x < uHull.x + 1.5 && (uGirth > 0.9 || upright && abs(over + 0.3) < 0.6)) {
           float reachOut = max(hb < 0.0 ? length(vec2((b.x - clamp(b.x, 0.0, uHull.x)) * 2.6, side)) : gap, 0.0) / uGirth;
           float bow = smoothstep(3.0, 12.0, b.x);
@@ -572,7 +627,9 @@ export function createSea(hull, deck, light, washed) {
         }
         foam = max(foam, rain.z);
         foam = max(foam, lap * smoothstep(0.30, 0.62, lace * 0.75 + 0.32 * lap) * min(uGale, 1.0) * 0.85 * step(0.9, uGirth));
-        #ifdef SMALL
+        #ifdef ABOARD
+          foam = max(foam, fizz(place, vBody.x * 0.95, far) * 0.92);
+        #elif defined(SMALL)
           float churned = clamp(pond.b, 0.0, 1.2), froth = churned > 0.01 ? fizz(place, churned, far) : 0.0;
           c += vec3(0.012, 0.055, 0.052) * min(churned, 1.0) * (1.0 - fresnel);
           foam = max(foam, froth * 0.92);
@@ -593,15 +650,21 @@ export function createSea(hull, deck, light, washed) {
           bool landsOnHull = beyond > 0.0 && beyond < 8.0;
           vec3 seen = landsOnHull ? texture2D(uBeneath, bent).rgb : still;
           float run = landsOnHull ? mix(path, min(beyond, 4.0), smoothstep(0.0, 0.3, path)) : path;
-          #ifdef SMALL
+          #ifdef ABOARD
+          run = run * 1.5;
+          #elif defined(SMALL)
           run = run * 2.4 + 0.12 * smoothstep(0.0, 0.05, path);
           #endif
           vec3 through = seenThrough(run, min(uGale * 0.5, 1.0)) * (1.0 - fresnel) * (1.0 - clamp(foam, 0.0, 0.95));
+          #ifdef SMALL
+          through = mix(through, vec3(dot(through, vec3(0.3333))), smoothstep(0.25, 0.65, gl_FragColor.r));
+          #endif
           gl_FragColor.rgb = mix(still, mix(gl_FragColor.rgb, seen, through), smoothstep(0.0, 0.03, path));
         }
       }`,
   })
-  const mesh = new THREE.Mesh(rings, material)
+  if (aboard) aboard.material = water({ SMALL: 1, ABOARD: 1 })
+  const mesh = new THREE.Mesh(rings, water(small ? { SMALL: 1 } : {}))
   mesh.frustumCulled = false
   mesh.renderOrder = -1
   mesh.onBeforeRender = lookBeneath
@@ -620,7 +683,7 @@ export function createSea(hull, deck, light, washed) {
         uniforms.uWave.value[i].set(w.x, w.z, w.k, w.amplitude)
       })
       uniforms.uBreaker.value.set(breaker.x, breaker.z, breaker.dx, breaker.dz)
-      uniforms.uBreakerSize.value.set(breaker.height, breaker.front)
+      uniforms.uBreakerSize.value.set(breaker.height, breaker.front, breaker.curl)
       uniforms.uToBoat.value.copy(boat.matrixWorld).invert()
       uniforms.uSlam.value = slam
     },

@@ -456,7 +456,7 @@ export async function buildPlatform(material) {
     top.position.set(x, 0, z)
     line.position.copy(HOOK_FROM(reach))
     line.name = 'hoist'
-    line.add(mesh(hookBlock(23)))
+    line.add(mesh(hookBlock(17)))
     top.add(mesh(craneTop(reach)), line)
     group.add(top)
     return { top, line }

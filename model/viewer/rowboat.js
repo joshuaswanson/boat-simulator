@@ -25,7 +25,7 @@ export const framing = {
   overTheCrests: true,
   astern: new THREE.Vector3(-6.4, 2.3, 2.4), asternTarget: new THREE.Vector3(0, 0.45, 0), arrived: 0.08, riding: [1e3, 2e3],
   shadow: { left: -4, right: 4, top: 4, bottom: -4, near: 18, far: 46 }, sunTarget: 0, sunFollows: true,
-  seat: { eye: new THREE.Vector3(0.72 - MIDDLE, 1.02, 0), roundTheSheet: 0, lookAhead: -0.3, steadying: 0.45 },
+  seat: { eye: new THREE.Vector3(1.68 - MIDDLE, 1.06, 0), facing: Math.PI, roundTheSheet: 0, lookAhead: -0.36, steadying: 0.45 },
 }
 
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {

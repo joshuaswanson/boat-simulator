@@ -14,7 +14,7 @@ const LOOK_AHEAD = -0.24
 const RADIANS = Math.PI / 180
 const fieldFor = aspect => clamp(2 * Math.atan(Math.tan(NARROWEST * RADIANS / 2) / aspect) / RADIANS, FIELD, WIDEST)
 
-export function createHelmView(canvas, ship, { eye = EYE, roundTheSheet = ROUND_THE_SHEET, lookAhead = LOOK_AHEAD, steadying = STEADYING } = {}) {
+export function createHelmView(canvas, ship, { eye = EYE, roundTheSheet = ROUND_THE_SHEET, lookAhead = LOOK_AHEAD, steadying = STEADYING, facing = 0 } = {}) {
   const camera = new THREE.PerspectiveCamera(FIELD, 1, 0.04, 4000)
   const level = new THREE.Quaternion(), look = new THREE.Quaternion(), angles = new THREE.Euler(0, 0, 0, 'YXZ')
   const drags = new Map(), socket = new THREE.Vector3(), before = new THREE.Vector3(), velocity = new THREE.Vector3(), jolt = new THREE.Vector3(), head = new THREE.Vector3(), headSpeed = new THREE.Vector3()
@@ -103,7 +103,7 @@ export function createHelmView(canvas, ship, { eye = EYE, roundTheSheet = ROUND_
       if (moving) clock += dt
       const buffet = 0.007 * ship.wild * (0.4 + ship.blast)
       level.setFromEuler(angles.set(0, ship.group.rotation.y, 0))
-      look.setFromEuler(angles.set(shownPitch + head.y * 0.25 + buffet * Math.sin(clock * 23), shownYaw - Math.PI / 2 + buffet * Math.sin(clock * 17 + 1), buffet * Math.sin(clock * 19 + 2)))
+      look.setFromEuler(angles.set(shownPitch + head.y * 0.25 + buffet * Math.sin(clock * 23), facing + shownYaw - Math.PI / 2 + buffet * Math.sin(clock * 17 + 1), buffet * Math.sin(clock * 19 + 2)))
       camera.quaternion.setFromRotationMatrix(ship.group.matrixWorld).slerp(level, lerp(steadying, 0.1, ship.wild) * (1 - smoothstep(Math.abs(ship.roll.value), 0.7, 1.5))).multiply(look)
       camera.updateMatrixWorld()
     },

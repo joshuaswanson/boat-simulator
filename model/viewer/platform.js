@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { fitOut, fitCrane } from './fittings.js'
+import { fitOut, fitCrane, pierce, wall } from './fittings.js'
+import { hookBlock } from './hoist.js'
 import { BOAT_DOORS, mouldBoats } from './lifeboats.js'
 import { PLATFORM_SIGNS, createSigns } from './signs.js'
 import { CLAD, DECK as NONSKID, Fittings, GLASS, GRATING, HELIDECK, LAGGING, METAL, NET, PAINT, PIPE as TUBULAR, RUBBER, Steel, at, chance } from './steel.js'
@@ -7,7 +8,7 @@ import { CLAD, DECK as NONSKID, Fittings, GLASS, GRATING, HELIDECK, LAGGING, MET
 const YELLOW = 0xd99a12, RED = 0x6e2018, WHITE = 0xd4d6d2, GREY = 0x8f979a, DARK = 0x3d4548, ORANGE = 0xd4500f, GREEN = 0x1f5a40, DECK = 0x4c5a56, PIPE = 0x6d6a66, BLUE = 0x1f4d78, GLAZING = 0x10181c
 export const DRAUGHT = 21, UNDERSIDE = 13, MAIN_DECK = 20, HALF_LONG = 44, HALF_WIDE = 37
 export const LEGS = [[40, 5.6], [13.5, 4.1], [-13.5, 4.1], [-40, 5.6]].flatMap(([x, radius]) => [-1, 1].map(side => ({ x, z: 29 * side, radius })))
-export const LOOKOUT = new THREE.Vector3(41.4, 39.45, 1.2)
+export const CONTROL_ROOM = { origin: at(44, 33.95, 0), eye: at(41.08, 35.55, 0), inside: new THREE.Box3(at(36.7, 33.8, -9), at(43.98, 37.4, 9)) }
 export const FLARE = new THREE.Vector3(-69, 37, -52)
 export const NAME_REACH = 11
 export const DRILL_FLOOR = 30.5, CROWN = 85, ROOF = 33.6
@@ -179,10 +180,9 @@ function quarters(s) {
   s.handrail([corner(b, edge), corner(to + 0.4, edge), corner(to + 0.4, 14)])
   s.handrail([corner(b, -edge), corner(to + 0.4, -edge)])
   const bridge = 9
-  s.block([32, ROOF - 0.2, -bridge], [44, ROOF + 3.8, bridge], WHITE)
+  s.block([32, ROOF - 0.2, -bridge], [36.66, ROOF + 3.8, bridge], WHITE)
   s.block([31.6, ROOF + 3.8, -bridge - 0.5], [44.8, ROOF + 4.15, bridge + 0.5], GREY, NONSKID)
-  for (let z = -8.4; z <= 8.4; z += 1.4) s.box(44, ROOF + 2.1, z, 0.16, 1.5, 1.2, GLAZING, GLASS)
-  for (let x = 33; x <= 43.2; x += 1.45) for (const side of [-1, 1]) s.box(x, ROOF + 2.1, side * bridge, 1.2, 1.5, 0.16, GLAZING, GLASS)
+  for (const x of [33, 34.45, 35.9]) for (const side of [-1, 1]) s.box(x, ROOF + 2.1, side * bridge, 1.2, 1.5, 0.16, GLAZING, GLASS)
   s.box(41.5, ROOF + 0.02, 11.6, 6.4, 0.16, 5.2, GREY)
   s.handrail([at(38.3, ROOF + 0.1, 14.2), at(44.7, ROOF + 0.1, 14.2), at(44.7, ROOF + 0.1, 9)])
   s.handrail([at(31.8, ROOF + 4.15, -bridge - 0.3), at(44.6, ROOF + 4.15, -bridge - 0.3), at(44.6, ROOF + 4.15, bridge + 0.3), at(31.8, ROOF + 4.15, bridge + 0.3)], undefined, true)
@@ -196,6 +196,15 @@ function quarters(s) {
     s.beam(at(37, ROOF + y, 0), at(37 + dx, ROOF + y, dz), 0.06, 0.06, GREY)
     s.pipe(at(37 + dx, ROOF + y, dz), at(37 + dx, ROOF + y + 3.4, dz), 0.03, WHITE, { sides: 5 })
   }
+}
+
+function controlRoom(s, clear) {
+  const y = ROOF - 0.2, tall = 4, panes = { low: CONTROL_ROOM.origin.y + 1 - y, high: CONTROL_ROOM.origin.y + 2.5 - y, wide: 1.2 }, half = 9.03, front = 44.03, long = front - 36.66
+  const face = (origin, along, length, gaps) => pierce(s, clear, wall({ near: () => s }, null, origin, along, length, tall), [0, length], gaps, panes, WHITE)
+  const beside = Array.from({ length: 5 }, (_, k) => 0.88 + 1.45 * k)
+  face(at(front, y, half), at(0, 0, -1), 2 * half, Array.from({ length: 13 }, (_, k) => half - 8.4 + 1.4 * k))
+  face(at(front, y, -half), at(-1, 0, 0), long, beside)
+  face(at(36.66, y, half), at(1, 0, 0), long, beside.map(u => long - u).reverse())
 }
 
 function helideck(s) {
@@ -405,16 +414,6 @@ function craneTop(reach) {
   return s.geometry()
 }
 
-function hook(drop) {
-  const s = new Steel(9)
-  for (const z of [-0.2, 0.2]) s.pipe(at(0, 0, z), at(0, -drop, z), 0.035, DARK, { sides: 4 })
-  s.box(0, -drop - 0.5, 0, 0.7, 1.1, 0.8, YELLOW)
-  const curve = Array.from({ length: 9 }, (_, i) => at(0.45 * Math.sin(i * 0.52), -drop - 1.65 - 0.45 * Math.cos(i * 0.52) + 0.1, 0))
-  s.pipe(at(0, -drop - 1, 0), at(0, -drop - 1.4, 0), 0.09, DARK)
-  s.run(curve, 0.1, DARK, { sides: 6 })
-  return s.geometry()
-}
-
 function travellingBlock() {
   const s = new Steel(11)
   s.box(0, 0, 0, 1.2, 2.6, 1.8, YELLOW)
@@ -432,8 +431,9 @@ function lampPosts(s) {
 }
 
 export async function buildPlatform(material) {
-  const s = new Steel(), fine = new Fittings(), signs = createSigns(PLATFORM_SIGNS), group = new THREE.Group()
+  const s = new Steel(), clear = new Steel(), fine = new Fittings(), signs = createSigns(PLATFORM_SIGNS), group = new THREE.Group()
   for (const part of [hull, deckBox, quarters, helideck, drillFloor, pipeRacks, machinery, mouldBoats, flareBoom, lampPosts]) part(s)
+  controlRoom(s, clear)
   for (const { at: { x, z } } of CRANES) {
     s.pipe(at(x, UNDERSIDE + 1, z), at(x, CRANE_BASE - 0.4, z), 1.7, YELLOW, { sides: 24 })
     s.ladder(at(x - 2, MAIN_DECK, z), at(x - 2, CRANE_BASE, z), at(-1, 0, 0))
@@ -455,7 +455,8 @@ export async function buildPlatform(material) {
     const top = new THREE.Group(), line = new THREE.Group()
     top.position.set(x, 0, z)
     line.position.copy(HOOK_FROM(reach))
-    line.add(mesh(hook(23)))
+    line.name = 'hoist'
+    line.add(mesh(hookBlock(23)))
     top.add(mesh(craneTop(reach)), line)
     group.add(top)
     return { top, line }
@@ -473,5 +474,5 @@ export async function buildPlatform(material) {
   lamp(-1, CROWN + 0.8, 0, 0xff2a18, 1.9)
   lamp(37, ROOF + 19.4, 0, 0xff2a18, 1.4)
   const sockAt = at(41, ROOF + 8.6, -11)
-  return { sockAt, group, cranes, block, lamps, frame, fittings, signs }
+  return { sockAt, group, cranes, block, lamps, frame, fittings, signs, glass: clear.geometry() }
 }

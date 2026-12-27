@@ -1,16 +1,18 @@
 import * as THREE from 'three'
 import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
+import { loadControlRoom } from './control-room.js'
 import { showDetail } from './detail.js'
 import { createField } from './field.js'
 import { createLamps } from './lamps.js'
 import { openWater } from './open-water.js'
-import { LOOKOUT, FLARE, LEGS, UNDERSIDE, buildPlatform } from './platform.js'
+import { CONTROL_ROOM, FLARE, LEGS, UNDERSIDE, buildPlatform } from './platform.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { Semisub } from './semisub.js'
 import { bakeLight } from './occlusion.js'
 import { createBeams, createDrains, createSplashes, createWindsock } from './spectacle.js'
 import { rainfall } from './weather.js'
+import { CONTROL_ROOM_WIPERS, wetGlass } from './wipers.js'
 import { createWear, depthFirst, paintedSigns, weatheredSteel } from './weathering.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
@@ -21,9 +23,9 @@ const KEEP_OUT = new THREE.Vector3(58, 21, 46)
 export const framing = {
   scale: 6.3, makesItsOwnSpray: true, softest: 1.15,
   outside: new THREE.Vector3(118, 26, 128), target: new THREE.Vector3(0, 27, 0), nearest: 30, closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25, farthest: 520, clearance: 1.2,
-  astern: new THREE.Vector3(-168, 52, 62), asternTarget: new THREE.Vector3(0, 27, 0), arrived: 1.5, riding: [40, 120],
+  astern: new THREE.Vector3(-168, 52, 62), asternTarget: new THREE.Vector3(0, 27, 0), arrived: 1.5, riding: [40, 120], indoors: true,
   shadow: { left: -88, right: 88, top: 84, bottom: -84, near: -130, far: 190 }, softness: 0.11, sunTarget: 22, room: 58,
-  seat: { eye: LOOKOUT.clone().setZ(-LOOKOUT.z), roundTheSheet: 0, lookAhead: -0.13, steadying: 0.2 },
+  seat: { eye: CONTROL_ROOM.eye, roundTheSheet: 0, lookAhead: -0.16, steadying: 0 },
 }
 
 function createFlame(uniforms) {
@@ -74,6 +76,8 @@ function noHull() {
 export function createVessel({ renderer, light, drift, spray, sound }) {
   const ship = new Semisub(drift), boat = ship.group, model = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const lighting = { uHigh: { value: 1 }, uLit: worn.uLit }, burning = { uTime: { value: 0 }, uBlown: { value: new THREE.Vector3(0, 12, 0) }, uLit: worn.uLit }
+  const indoors = CONTROL_ROOM.inside.getCenter(new THREE.Vector3()), reach = CONTROL_ROOM.inside.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(indoors.negate())
+  let room
   const running = { ...lighting, uGrime: worn.uGrime, uTime: worn.uTime, uWet: worn.uWet, uGale: worn.uGale, uRunning: { value: 0 }, uBlow: { value: new THREE.Vector3() } }
   let platform, windsock, sounder, slam = 0, sinceSplash = 9, awash = 0
   boat.add(model)
@@ -154,6 +158,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     burning.uBlown.value.set((WIND.x * weather.wind - drift.x) * 0.13 * gust, 1.6, (WIND.y * weather.wind - drift.y) * 0.13 * gust).normalize().multiplyScalar(long)
     const flicker = 0.78 + 0.14 * Math.sin(t * 11.3) * Math.sin(t * 4.1) + 0.08 * Math.sin(t * 23), power = lerp(0.35, 1, gloom) * flicker, blaze = washed.uBlaze.value
     point.copy(burning.uBlown.value).multiplyScalar(0.4).applyAxisAngle(UP, -ship.heading).add(FLARE)
+    room.work(t, ship, gloom)
     worn.uFlame.value.set(point.x, point.y, point.z, power)
     boat.localToWorld(point)
     blaze.set(point.x, point.y, point.z, power)
@@ -163,9 +168,17 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   return {
     ship, washed, root: boat, model, aboardWater,
     get slam() { return slam },
+    keepDry({ uToShelter, uShelter }) {
+      model.updateWorldMatrix(true, false)
+      uToShelter.value.copy(model.matrixWorld).invert().premultiply(aside)
+      uShelter.value.set(reach.x, reach.y, reach.z, 1)
+    },
     async load() {
+      const fitting = loadControlRoom(renderer)
       platform = await buildPlatform(weatheredSteel(worn))
-      model.add(platform.group)
+      room = await fitting
+      room.room.position.copy(CONTROL_ROOM.origin)
+      model.add(platform.group, room.room, wetGlass(platform.glass, worn.uWet, worn.uTime, { front: CONTROL_ROOM.origin.x, floor: CONTROL_ROOM.origin.y, middle: 0 }, CONTROL_ROOM_WIPERS))
       const flame = createFlame(burning), lamps = createLamps(platform.lamps, lighting), { geometry, map } = platform.signs.build(renderer), signs = new THREE.Mesh(geometry, paintedSigns(map, worn))
       const front = new THREE.Mesh(platform.frame, depthFirst())
       front.frustumCulled = false
@@ -176,7 +189,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       signs.renderOrder = -1
       flame.position.copy(FLARE)
       windsock = createWindsock(platform.sockAt)
-      model.add(flame, lamps, signs, windsock.root, createDrains(running), createBeams(platform.lamps.filter(lamp => lamp.towards), running), createSplashes(platform.frame, running))
+      model.add(flame, lamps, signs, windsock.root, createDrains(running), createBeams(platform.lamps.filter(lamp => lamp.towards), running), createSplashes(platform.frame, running, { dry: CONTROL_ROOM.inside }))
       bakeLight({ position: platform.frame.attributes.position.array, index: platform.frame.index.array }, platform.lamps.filter(({ colour }) => (colour & 255) > 0x80 && colour >> 16 === 255), LIT_SPACE, ({ open, lamplight }) => {
         worn.uOpen.value = open
         worn.uLamplight.value = lamplight
@@ -193,6 +206,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     sound(camera) {
       lighting.uHigh.value = renderer.domElement.height
       worn.uToRig.value.copy(boat.matrixWorld).invert()
+      room.show(camera.getWorldPosition(point).distanceTo(room.room.getWorldPosition(velocity)) < 16)
       showDetail(platform.fittings, camera, renderer.domElement.height)
       sounder(camera)
     },

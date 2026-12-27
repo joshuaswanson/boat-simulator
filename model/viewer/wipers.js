@@ -1,15 +1,17 @@
 import * as THREE from 'three'
 import { rainfall } from './weather.js'
 
-const PANES = 7, PITCH = 9.6 / 7, FIRST = -4.8 + PITCH / 2, PIVOT = 2.29, LONG = 1.06, SWING = 0.62, PACE = 3.4
+const PACE = 3.4
+export const BRIDGE_WIPERS = { panes: 7, pitch: 9.6 / 7, first: -4.8, pivot: 2.29, long: 1.06, blade: 0.72, swing: 0.62 }
+export const CONTROL_ROOM_WIPERS = { panes: 13, pitch: 1.4, first: -9.1, pivot: 2.47, long: 1.28, blade: 0.86, swing: 0.44 }
 const phase = k => k * 0.55
 
-export function createWipers() {
+export function createWipers({ panes, pitch, first, pivot, long, blade: reach, swing }) {
   const black = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6 })
-  const arm = new THREE.BoxGeometry(0.012, LONG - 0.5, 0.016).translate(0, -(LONG - 0.5) / 2, 0), blade = new THREE.BoxGeometry(0.020, 0.72, 0.010).translate(-0.012, -LONG + 0.36, 0), boss = new THREE.CylinderGeometry(0.026, 0.030, 0.05, 20).rotateZ(Math.PI / 2)
-  const arms = Array.from({ length: PANES }, (_, k) => {
+  const arm = new THREE.BoxGeometry(0.012, long - 0.7 * reach, 0.016).translate(0, -(long - 0.7 * reach) / 2, 0), blade = new THREE.BoxGeometry(0.020, reach, 0.010).translate(-0.012, reach / 2 - long, 0), boss = new THREE.CylinderGeometry(0.026, 0.030, 0.05, 20).rotateZ(Math.PI / 2)
+  const arms = Array.from({ length: panes }, (_, k) => {
     const wiper = new THREE.Group()
-    wiper.position.set(0.012, PIVOT, FIRST + k * PITCH)
+    wiper.position.set(0.012, pivot, first + (k + 0.5) * pitch)
     wiper.add(...[arm, blade, boss].map(shape => new THREE.Mesh(shape, black)))
     return wiper
   })
@@ -18,12 +20,13 @@ export function createWipers() {
     arms,
     sweep(t) {
       running = rainfall() > 0.15 ? 1 : 0
-      arms.forEach((wiper, k) => { wiper.rotation.x = running ? SWING * Math.sin(PACE * t + phase(k)) : SWING })
+      arms.forEach((wiper, k) => { wiper.rotation.x = running ? swing * Math.sin(PACE * t + phase(k)) : swing })
     },
   }
 }
 
-export function wetGlass(geometry, wet, time) {
+export function wetGlass(geometry, wet, time, { front, floor, middle }, { pitch, first, pivot, long, blade, swing }) {
+  const n = v => v.toFixed(6)
   const material = new THREE.ShaderMaterial({
     uniforms: { uWet: wet, uTime: time }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: 'varying vec3 vAt; varying float vAway; void main() { vAt = position; vec4 p = modelViewMatrix * vec4(position, 1.0); vAway = -p.z; gl_Position = projectionMatrix * p; }',
@@ -44,14 +47,14 @@ export function wetGlass(geometry, wet, time) {
         return step(0.02, r) * (1.0 - smoothstep(r - edge, r + edge, away)) * vec3(d / max(r, 0.01), 1.0);
       }
       void main() {
-        bool ahead = vAt.x > -40.06;
+        bool ahead = vAt.x > ${n(front - 0.06)};
         vec2 p = ahead ? vec2(vAt.z, vAt.y) : vec2(vAt.x, vAt.y);
         float soaked = uWet;
         if (ahead) {
-          float along = vAt.z - 28.5 + 4.8, k = floor(along / ${PITCH.toFixed(6)});
-          vec2 arm = vec2(along - (k + 0.5) * ${PITCH.toFixed(6)}, vAt.y - 33.0 - ${PIVOT});
-          float reach = length(arm), at = atan(arm.x, -arm.y) / ${SWING}, pace = uTime * ${PACE} + k * 0.55;
-          if (abs(at) < 1.0 && reach < ${LONG} && reach > ${(LONG - 0.72).toFixed(2)} && uWet > 0.05) {
+          float along = vAt.z - ${n(middle + first)}, k = floor(along / ${n(pitch)});
+          vec2 arm = vec2(along - (k + 0.5) * ${n(pitch)}, vAt.y - ${n(floor + pivot)});
+          float reach = length(arm), at = atan(arm.x, -arm.y) / ${n(swing)}, pace = uTime * ${PACE} + k * 0.55;
+          if (abs(at) < 1.0 && reach < ${n(long)} && reach > ${n(long - blade)} && uWet > 0.05) {
             float there = asin(-at), since = min(mod(pace - there, 6.283185), mod(pace - 3.141593 + there, 6.283185)) / ${PACE};
             soaked *= smoothstep(0.03, 2.6, since) * 0.8;
           }

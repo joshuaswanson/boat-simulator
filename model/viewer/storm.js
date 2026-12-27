@@ -387,6 +387,7 @@ async function start() {
     t += dt
     changeWeather(t, dt)
     lightning.update(dt, aboard ? helm.camera : camera)
+    ship.byHand = !auto
     vessel.advance(t, dt, auto ? ship.autopilot() : pressed(HELM, -pad.push.x), auto ? ship.cruise ?? 1 : pressed(THROTTLE, pad.push.y))
     if (!framing.makesItsOwnSpray) spindrift()
     if (sailing) {

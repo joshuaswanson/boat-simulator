@@ -1,8 +1,8 @@
 import * as THREE from 'three'
-import { WALL, floodlight, wall } from './fittings.js'
+import { WALL, floodlight, pierce, wall } from './fittings.js'
 import { DARK, HAZE, LAMP, PALE, RED, SOOT, STEEL, WHITE, YELLOW } from './flattop-hull.js'
 import { loft, steps } from './loft.js'
-import { wetGlass } from './wipers.js'
+import { BRIDGE_WIPERS, wetGlass } from './wipers.js'
 import { DECK } from './flattop-plan.js'
 import { CANVAS, DECK as FLOOR, GELCOAT, GLASS, GRATING, LIT, METAL, PAINT, RUBBER, Steel, at, chance } from './steel.js'
 
@@ -55,13 +55,8 @@ function windows(fine, level, face, count, from, to, isOpen = () => false) {
 
 const PANES = { low: 1.12, high: 2.32 }
 function openWall(s, clear, level, face, ends, count, from, to) {
-  const [origin, along, long] = corners(level)[face], w = wall({ near: () => s }, null, origin, along, long, level.y1 - level.y0), pitch = (to - from) / count, wide = pitch - 0.16, { low, high } = PANES
-  const gaps = Array.from({ length: count }, (_, k) => from + pitch * (k + 0.5)).filter(u => u > ends[0] && u < ends[1]), edges = [ends[0], ...gaps.flatMap(u => [u - wide / 2, u + wide / 2]), ends[1]]
-  s.use(PAINT, 0.25)
-  w.slab(s, ends[0], 0, ends[1], low, -0.07, 0, HAZE)
-  w.slab(s, ends[0], high, ends[1], w.tall, -0.07, 0, HAZE)
-  for (let k = 0; k < edges.length; k += 2) w.slab(s, edges[k], low, edges[k + 1], high, -0.07, 0, HAZE)
-  for (const u of gaps) clear.face(w.point(u - wide / 2, low, -0.03), w.point(u + wide / 2, low, -0.03), w.point(u + wide / 2, high, -0.03), w.point(u - wide / 2, high, -0.03), 0xffffff)
+  const [origin, along, long] = corners(level)[face], pitch = (to - from) / count
+  pierce(s, clear, wall({ near: () => s }, null, origin, along, long, level.y1 - level.y0), ends, Array.from({ length: count }, (_, k) => from + pitch * (k + 0.5)).filter(u => u > ends[0] && u < ends[1]), { ...PANES, wide: pitch - 0.16 }, HAZE)
 }
 
 function pilothouse(s, clear) {
@@ -266,7 +261,7 @@ export function buildIsland(s, fine, signs, mesh, lamps, worn, painted) {
   air.position.set(AFT_MAST.x, 40.6, AFT_MAST.z)
   three.position.set(-46.6, ROOF, 28.4)
   ensign.mesh.position.set(MAST.x - 1.2, 52.4, MAST.z - 4.4)
-  group.add(air, three, ensign.mesh, wetGlass(clear.geometry(), worn.uWet, worn.uTime))
+  group.add(air, three, ensign.mesh, wetGlass(clear.geometry(), worn.uWet, worn.uTime, { front: -40, floor: 33, middle: 28.5 }, BRIDGE_WIPERS))
   return {
     group,
     turn(t, wind, bearing) {

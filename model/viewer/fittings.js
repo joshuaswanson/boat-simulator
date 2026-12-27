@@ -27,6 +27,15 @@ export function wall(fine, signs, origin, along, long, tall) {
   return { out, along, long, tall, point, slab, near, take, hangSigns, widthOf: (id, high) => signs.aspect(id) * high, sign: (id, u, v, high, d = 0.05) => wanted.push([id, u, v, high, d]) }
 }
 
+export function pierce(s, clear, w, ends, gaps, { low, high, wide }, hex) {
+  const edges = [ends[0], ...gaps.flatMap(u => [u - wide / 2, u + wide / 2]), ends[1]]
+  s.use(PAINT, 0.25)
+  w.slab(s, ends[0], 0, ends[1], low, -0.07, 0, hex)
+  w.slab(s, ends[0], high, ends[1], w.tall, -0.07, 0, hex)
+  for (let k = 0; k < edges.length; k += 2) w.slab(s, edges[k], low, edges[k + 1], high, -0.07, 0, hex)
+  for (const u of gaps) clear.face(w.point(u - wide / 2, low, -0.03), w.point(u + wide / 2, low, -0.03), w.point(u + wide / 2, high, -0.03), w.point(u - wide / 2, high, -0.03), 0xffffff)
+}
+
 export const WALL = {
   lamp(w, s, u, v) {
     w.take(u - 0.12, u + 0.12, v - 0.12, v + 0.14)
@@ -539,11 +548,6 @@ function quarters(fine, signs) {
   s.use(PAINT, 0.3)
   for (let z = -9.1; z <= 9.2; z += 1.4) s.box(44.1, y + 2.1, z, 0.12, 1.62, 0.13, DARK)
   for (const v of [1.3, 2.9]) { s.box(44.1, y + v, 0, 0.14, 0.1, 18.2, DARK); for (const side of [-1, 1]) s.box(38.1, y + v, side * (b + 0.08), 11.9, 0.1, 0.12, DARK) }
-  for (let z = -8.4; z <= 8.4; z += 1.4) {
-    s.pipe(at(44.14, y + 1.36, z + 0.3), at(44.2, y + 1.36, z + 0.3), 0.04, DARK, { sides: 8, capped: true })
-    s.beam(at(44.2, y + 1.36, z + 0.3), at(44.17, y + 2.2, z - 0.1), 0.025, 0.02, BLACK)
-    s.beam(at(44.13, y + 1.75, z - 0.13), at(44.13, y + 2.65, z - 0.13), 0.02, 0.035, BLACK, { kind: RUBBER })
-  }
   s.use(PAINT, 0.3)
   for (const z of [-7.6, 7.6]) {
     s.pipe(at(43.6, y + 4.15, z), at(43.6, y + 5, z), 0.05, GREY)

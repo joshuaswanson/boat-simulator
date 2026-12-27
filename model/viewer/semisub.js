@@ -28,7 +28,7 @@ export class Semisub {
   }
 
   renew() {
-    Object.assign(this, { speed: 0, turning: 0, rudder: 0 })
+    Object.assign(this, { speed: 0, turning: 0, rudder: 0, push: 0 })
     this.heave = { value: 0, speed: 0 }
     this.pitch = { value: 0, speed: 0 }
     this.roll = { value: 0, speed: 0 }
@@ -48,6 +48,7 @@ export class Semisub {
   drive(helm, throttle, dt) {
     const c = Math.cos(this.heading), s = Math.sin(this.heading), headwind = (WIND.x * c - WIND.y * s) * weather.wind
     this.rudder = damp(this.rudder, helm, 2, dt)
+    this.push = damp(this.push, throttle, 3, dt)
     this.speed = damp(this.speed, throttle * FULL_SPEED + 0.018 * headwind, 1 / SECONDS_TO_GATHER_WAY, dt)
     this.turning = damp(this.turning, this.rudder * FASTEST_TURN, 1 / SECONDS_TO_TURN * 2, dt)
     this.heading += this.turning * dt

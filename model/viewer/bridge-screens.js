@@ -3,9 +3,9 @@ import { weather } from './sea.js'
 
 const FACE = '"Helvetica Neue", Arial, sans-serif', KNOTS = 1.944
 const { degToRad, euclideanModulo } = THREE.MathUtils
-const pad = (v, n) => String(v).padStart(n, '0')
+export const pad = (v, n) => String(v).padStart(n, '0')
 
-function panel(wide, high) {
+export function panel(wide, high) {
   const canvas = Object.assign(document.createElement('canvas'), { width: wide, height: high }), g = canvas.getContext('2d'), map = new THREE.CanvasTexture(canvas)
   Object.assign(map, { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 8 })
   const write = (text, x, y, size, colour = '#d9d3da', align = 'left', weight = 500) => {
@@ -41,9 +41,9 @@ function panel(wide, high) {
   return { g, map, wide, high, write, box, line, ring }
 }
 
-const PLUM = '#2a2129', CELL = '#3a2f38', EDGE = '#6e5d69', INK = '#e4dcdf', GREEN = '#58d078', AMBER = '#f0b648', RED = '#ee6352', BLUE = '#7fb7dc'
+export const PLUM = '#2a2129', CELL = '#3a2f38', EDGE = '#6e5d69', INK = '#e4dcdf', GREEN = '#58d078', AMBER = '#f0b648', RED = '#ee6352', BLUE = '#7fb7dc'
 
-function rose(p, x, y, r, heading, ordered) {
+export function rose(p, x, y, r, heading, ordered) {
   const { g } = p
   g.fillStyle = '#e8e4da'
   g.beginPath()
@@ -85,7 +85,7 @@ function rudderScale(p, x, y, r, degrees) {
   g.fill()
 }
 
-function cells(p, x, y, w, rows) {
+export function cells(p, x, y, w, rows) {
   rows.forEach(([name, value, colour = GREEN], k) => {
     p.box(x, y + k * 46, w, 42, CELL, EDGE)
     p.write(name, x + 12, y + k * 46 + 22, 19, '#bfb0ba')
@@ -143,7 +143,7 @@ function leePage(p, now) {
 }
 
 const contacts = Array.from({ length: 15 }, (_, k) => ({ bearing: (k * 137.5) % 360, range: 0.24 + 0.7 * ((k * 0.618) % 1), course: (k * 71) % 360 }))
-function radarPage(p, now) {
+export function radarPage(p, now) {
   const { g } = p, x = 345, y = 350, r = 318
   p.box(0, 0, p.wide, p.high, '#0a0e14')
   g.save()
@@ -238,10 +238,10 @@ function readoutPage(p, now) {
   p.write(now.clock.slice(0, 5), 372, 104, 44, '#ff5a2c', 'left', 700)
 }
 
-const PAGES = { screenHelm: [helmPage, 1024, 700, 0.25], screenLee: [leePage, 1024, 700, 1], screenRadar: [radarPage, 1024, 700, 0.2], screenChart: [chartPage, 1024, 700, 6], readout: [readoutPage, 520, 156, 0.5] }
+export const BRIDGE_PAGES = { screenHelm: [helmPage, 1024, 700, 0.25], screenLee: [leePage, 1024, 700, 1], screenRadar: [radarPage, 1024, 700, 0.2], screenChart: [chartPage, 1024, 700, 6], readout: [readoutPage, 520, 156, 0.5] }
 
-export function createScreens() {
-  const panels = Object.entries(PAGES).map(([name, [draw, wide, high, every]], k) => ({ name, draw, every, due: 0.03 * k, ...panel(wide, high) }))
+export function createScreens(pages) {
+  const panels = Object.entries(pages).map(([name, [draw, wide, high, every]], k) => ({ name, draw, every, due: 0.03 * k, ...panel(wide, high) }))
   let ago = 0, before = 0
   return {
     maps: Object.fromEntries(panels.map(({ name, map }) => [name, map])),
@@ -253,7 +253,7 @@ export function createScreens() {
       ago = t
       before = heading
       const now = {
-        t, heading, turning, knots, turns, rpm: String(Math.round(turns)), ordered: Math.round(knots / 5) * 5, rudder: THREE.MathUtils.radToDeg(ship.rudder), pitch: THREE.MathUtils.radToDeg(ship.pitch.value), roll: THREE.MathUtils.radToDeg(ship.roll?.value ?? 0),
+        t, ship, heading, turning, knots, turns, rpm: String(Math.round(turns)), ordered: Math.round(knots / 5) * 5, rudder: THREE.MathUtils.radToDeg(ship.rudder), pitch: THREE.MathUtils.radToDeg(ship.pitch.value), roll: THREE.MathUtils.radToDeg(ship.roll?.value ?? 0),
         wind: Math.round(weather.wind * KNOTS), windFrom: Math.round(euclideanModulo(heading * 0.4 + 28, 360)), clock: `${pad(Math.floor(minutes / 3600) % 24, 2)}:${pad(Math.floor(minutes / 60) % 60, 2)}:${pad(Math.floor(minutes) % 60, 2)}Z`,
       }
       due.draw(due, now)

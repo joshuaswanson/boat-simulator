@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { fitOut, fitCrane } from './fittings.js'
+import { BOAT_DOORS, mouldBoats } from './lifeboats.js'
 import { createSigns } from './signs.js'
-import { CLAD, DECK as NONSKID, Fittings, GLASS, GRATING, HELIDECK, LAGGING, METAL, NET, PAINT, PIPE as TUBULAR, Steel, at, chance } from './steel.js'
+import { CLAD, DECK as NONSKID, Fittings, GLASS, GRATING, HELIDECK, LAGGING, METAL, NET, PAINT, PIPE as TUBULAR, RUBBER, Steel, at, chance } from './steel.js'
 
 const YELLOW = 0xd99a12, RED = 0x6e2018, WHITE = 0xd4d6d2, GREY = 0x8f979a, DARK = 0x3d4548, ORANGE = 0xd4500f, GREEN = 0x1f5a40, DECK = 0x4c5a56, PIPE = 0x6d6a66, BLUE = 0x1f4d78, GLAZING = 0x10181c
 export const DRAUGHT = 21, UNDERSIDE = 13, MAIN_DECK = 20, HALF_LONG = 44, HALF_WIDE = 37
@@ -10,6 +11,56 @@ export const LOOKOUT = new THREE.Vector3(41.4, 39.45, 1.2)
 export const FLARE = new THREE.Vector3(-69, 37, -52)
 export const NAME_REACH = 11
 export const DRILL_FLOOR = 30.5, CROWN = 85, ROOF = 33.6
+
+const RIM_LONG = HALF_LONG + 1.4, RIM_WIDE = HALF_WIDE + 1.4
+export const WHEEL = 1, WHEEL_HIGH = MAIN_DECK + 1.35
+export const mooringLines = ({ x, z, radius }) => radius < 5 ? [] : [0.35, 0.8, 1.25].map(turn => {
+  const clearOfDeck = Math.min((RIM_LONG + 0.6 - Math.abs(x)) / Math.cos(turn), (RIM_WIDE + 0.6 - Math.abs(z)) / Math.sin(turn))
+  return { angle: Math.atan2(Math.sign(z) * Math.sin(turn), Math.sign(x) * Math.cos(turn)), wheel: Math.max(clearOfDeck, radius + 2.7) - WHEEL }
+})
+
+function mooring(s, { x, z, radius }, { angle, wheel }) {
+  const dx = Math.cos(angle), dz = Math.sin(angle), spot = (r, y) => at(x + r * dx, y, z + r * dz)
+  s.beam(spot(radius + 0.4, -8.5), spot(radius + 0.4, -6), 1.3, 1.1, DARK, { capped: true })
+  const path = [spot(radius + 1, -6.4), ...Array.from({ length: 13 }, (_, k) => spot(wheel + WHEEL * Math.cos(k * Math.PI / 24), WHEEL_HIGH + WHEEL * Math.sin(k * Math.PI / 24))), spot(wheel - 1.7, WHEEL_HIGH + 0.75)]
+  const reach = [0]
+  path.slice(1).forEach((p, i) => reach.push(reach[i] + p.distanceTo(path[i])))
+  const along = d => {
+    const i = Math.min(reach.findLastIndex(r => r <= d), path.length - 2)
+    return path[i].clone().lerp(path[i + 1], (d - reach[i]) / (reach[i + 1] - reach[i]))
+  }
+  s.use(METAL, 1)
+  const across = at(-dz, 0, dx)
+  for (let k = 0; k * 0.52 + 0.7 < reach.at(-1); k++) {
+    const low = along(k * 0.52), high = along(k * 0.52 + 0.7), broad = (k % 2 ? across.clone() : high.clone().sub(low).normalize().cross(across)).multiplyScalar(0.19)
+    const link = [[low, 0], [low, 0.8], [low.clone().lerp(high, 0.25), 1], [low.clone().lerp(high, 0.75), 1], [high, 0.8], [high, 0]]
+    s.tube([...link.map(([p, w]) => p.clone().addScaledVector(broad, w)), ...link.slice(1, -1).reverse().map(([p, w]) => p.clone().addScaledVector(broad, -w)), low], 0.075, 0x574a42, { sides: 5 })
+  }
+  s.use(PAINT, 0.75).beam(spot(wheel - 1.5, MAIN_DECK + 0.95), spot(wheel - 3.1, MAIN_DECK + 0.95), 1.7, 1.8, DARK, { capped: true })
+}
+
+function railWithGaps(s, from, to, gaps, hex) {
+  const long = from.distanceTo(to), way = to.clone().sub(from).normalize()
+  let begin = 0
+  for (const [a, b] of [...gaps.map(([p, half]) => { const d = p.clone().sub(from).dot(way); return [d - half, d + half] }).sort((p, q) => p[0] - q[0]), [long, long]]) {
+    if (a - begin > 0.3) s.handrail([from.clone().addScaledVector(way, begin), from.clone().addScaledVector(way, Math.min(a, long))], hex)
+    begin = b
+  }
+}
+
+function edgeRails(s) {
+  const y = MAIN_DECK + 0.08, corners = [at(-RIM_LONG, y, -RIM_WIDE), at(RIM_LONG, y, -RIM_WIDE), at(RIM_LONG, y, RIM_WIDE), at(-RIM_LONG, y, RIM_WIDE)]
+  const chains = LEGS.flatMap(leg => mooringLines(leg).map(({ angle }) => {
+    const across = (RIM_LONG - Math.abs(leg.x)) / Math.abs(Math.cos(angle)), out = (RIM_WIDE - Math.abs(leg.z)) / Math.abs(Math.sin(angle)), r = Math.min(across, out)
+    return [at(leg.x + r * Math.cos(angle), y, leg.z + r * Math.sin(angle)), 1.2, across < out]
+  }))
+  corners.forEach((from, i) => {
+    const to = corners[(i + 1) % 4], endways = i % 2 === 1
+    const here = chains.filter(([p, , isEnd]) => isEnd === endways && Math.abs(endways ? p.x - from.x : p.z - from.z) < 0.1)
+    const gates = endways ? [] : BOAT_DOORS.filter(([, side]) => side === Math.sign(from.z)).map(([x]) => [at(x, y, from.z), 0.66])
+    railWithGaps(s, from, to, [...here, ...gates])
+  })
+}
 
 function hull(s) {
   s.use(PAINT, 0.75)
@@ -38,18 +89,7 @@ function hull(s) {
       s.beam(p.clone().sub(across), p.clone().add(across), 0.03, 0.09, WHITE)
     }
     if (!corner) return
-    for (const turn of [0.35, 0.8, 1.25]) {
-      const a = Math.atan2(out * Math.sin(turn), Math.sign(x) * Math.cos(turn)), dx = Math.cos(a), dz = Math.sin(a), rim = r => y => at(x + r * dx, y, z + r * dz)
-      s.beam(rim(radius + 0.4)(-8.5), rim(radius + 0.4)(-6), 1.3, 1.1, DARK, { capped: true })
-      const chain = rim(radius + 0.7)
-      s.use(METAL, 1)
-      for (let k = 0; k * 0.52 < MAIN_DECK + 5; k++) {
-        const low = chain(k * 0.52 - 6), high = chain(k * 0.52 - 5.3), broad = (k % 2 ? at(-dz, 0, dx) : at(dx, 0, dz)).multiplyScalar(0.19), link = [[low, 0], [low, 0.8], [low.clone().lerp(high, 0.25), 1], [low.clone().lerp(high, 0.75), 1], [high, 0.8], [high, 0]]
-        s.tube([...link.map(([p, w]) => p.clone().addScaledVector(broad, w)), ...link.slice(1, -1).reverse().map(([p, w]) => p.clone().addScaledVector(broad, -w)), low], 0.075, 0x574a42, { sides: 5 })
-      }
-      s.use(PAINT, 0.75)
-      s.beam(at(x + (radius + 1.8) * dx, MAIN_DECK + 0.9, z + (radius + 1.8) * dz), at(x + (radius - 1.6) * dx, MAIN_DECK + 0.9, z + (radius - 1.6) * dz), 2.4, 1.8, DARK, { capped: true })
-    }
+    for (const line of mooringLines({ x, z, radius })) mooring(s, { x, z, radius }, line)
     for (const dx of [-2.6, 2.6]) s.pipe(at(x + dx, -11, z - out * (radius + 0.15)), at(x + dx, UNDERSIDE, z - out * (radius + 0.15)), 0.24, YELLOW)
     s.box(x, 3.4, z + out * (radius + 0.9), 4, 0.08, 1.8, GREY, GRATING)
     s.handrail([at(x - 2, 3.46, z + out * radius), at(x - 2, 3.46, z + out * (radius + 1.8)), at(x + 2, 3.46, z + out * (radius + 1.8)), at(x + 2, 3.46, z + out * radius)])
@@ -62,6 +102,8 @@ function hull(s) {
   for (const side of [-1, 1]) for (const [a, b] of [[40, 13.5], [-40, -13.5]]) s.pipe(at(a - Math.sign(a) * 5, -7.5, side * 26), at(b, -7.5, side * 26), 0.8, YELLOW, { sides: 16 })
 }
 
+export const edgePanels = side => Array.from({ length: 9 }, (_, i) => ({ x: -36 + 9 * i + 2 * chance(i + side), isDoorway: i % 3 === 0 })).filter(({ x }) => Math.abs(x - 6 * side) >= NAME_REACH + 1.5)
+
 function deckBox(s) {
   s.use(PAINT, 0.55)
   s.block([-HALF_LONG, UNDERSIDE + 0.8, -HALF_WIDE], [HALF_LONG, MAIN_DECK, HALF_WIDE], WHITE)
@@ -72,25 +114,41 @@ function deckBox(s) {
   for (const side of [-1, 1]) {
     const z = side * HALF_WIDE
     for (let x = -42; x <= 42; x += 3) s.beam(at(x, UNDERSIDE + 0.9, z), at(x, MAIN_DECK - 1.2, z), 0.24, 0.24, WHITE)
-    for (let i = 0; i < 9; i++) {
-      const x = -36 + 9 * i + 2 * chance(i + side)
-      if (Math.abs(x - 6 * side) < NAME_REACH + 1.5) continue
-      if (i % 3 === 0) {
+    for (const { x, isDoorway } of edgePanels(side)) {
+      if (isDoorway) {
         s.box(x, 15.4, z, 1.1, 2.2, 0.16, DARK)
         s.box(x, 14.2, z + side * 0.8, 3.4, 0.06, 1.6, GREY, GRATING)
+        for (const dx of [-1.5, 1.5]) s.beam(at(x + dx, 13.2, z), at(x + dx, 14.12, z + side * 1.5), 0.1, 0.1, GREY)
         s.handrail([at(x - 1.7, 14.25, z), at(x - 1.7, 14.25, z + side * 1.6), at(x + 1.7, 14.25, z + side * 1.6), at(x + 1.7, 14.25, z)])
       } else {
         s.box(x, 16.6, z, 2.6, 1.7, 0.3, DARK)
         for (let k = 0; k < 6; k++) s.box(x, 15.95 + 0.27 * k, z + side * 0.17, 2.4, 0.05, 0.12, GREY)
       }
     }
-    for (const [y, r, hex] of [[17.9, 0.22, RED], [18.35, 0.12, GREY], [14.6, 0.16, BLUE]]) s.pipe(at(-43, y, z + side * 0.55), at(43, y, z + side * 0.55), r, hex)
+    for (const [y, r, hex] of [[17.9, 0.22, RED], [18.35, 0.12, GREY], [13.9, 0.16, BLUE]]) s.pipe(at(-42, y, z + side * 0.55), at(42, y, z + side * 0.55), r, hex, { sides: 14, capped: true })
   }
   for (const end of [-1, 1]) for (let z = -35; z <= 35; z += 3) s.beam(at(end * HALF_LONG, UNDERSIDE + 0.9, z), at(end * HALF_LONG, MAIN_DECK - 1.2, z), 0.24, 0.24, WHITE)
-  const L = HALF_LONG + 1.4, W = HALF_WIDE + 1.4
+  const L = RIM_LONG, W = RIM_WIDE
   for (const [a, b, wide] of [[at(-L, 0, W - 0.7), at(L, 0, W - 0.7), 0], [at(-L, 0, 0.7 - W), at(L, 0, 0.7 - W), 0], [at(L - 0.7, 0, -W), at(L - 0.7, 0, W), 0], [at(0.7 - L, 0, -W), at(0.7 - L, 0, W), 0]]) s.beam(a.setY(MAIN_DECK + wide), b.setY(MAIN_DECK + wide), 1.4, 0.06, GREY, { capped: true, kind: GRATING })
-  s.handrail([at(-L, MAIN_DECK + 0.08, -W), at(L, MAIN_DECK + 0.08, -W), at(L, MAIN_DECK + 0.08, W), at(-L, MAIN_DECK + 0.08, W)], undefined, true)
+  edgeRails(s)
   for (let x = -40; x <= 40; x += 5) for (const side of [-1, 1]) s.beam(at(x, MAIN_DECK - 1.5, side * HALF_WIDE), at(x, MAIN_DECK - 0.1, side * (W - 0.1)), 0.14, 0.14, GREY)
+}
+
+const FLIGHT = [29.2, 33.6], LANDING = 1.3, LANES = [2.52, 3.55]
+const stairLanding = level => level % 2 ? [FLIGHT[1], FLIGHT[1] + LANDING] : [FLIGHT[0] - LANDING, FLIGHT[0]]
+
+function stairTower(s, side, half) {
+  const z = out => side * (half + out), heightOf = level => level < 4 ? MAIN_DECK + 3.3 * level : ROOF - 0.15, outer = 4.06
+  for (let level = 1; level <= 4; level++) {
+    const [a, b] = stairLanding(level), y = heightOf(level), lane = LANES[(level + 1) % 2], [start, end] = level % 2 ? FLIGHT : FLIGHT.toReversed(), far = level % 2 ? b : a, wall = level < 4 ? 2 : 0.5
+    s.stairs(at(start, heightOf(level - 1), z(lane)), at(end, y, z(lane)), 0.9)
+    s.box((a + b) / 2, y - 0.03, z((wall + outer) / 2), LANDING, 0.06, outer - wall, GREY, GRATING)
+    for (const x of [a, b]) s.box(x, y - 0.16, z((wall + outer) / 2), 0.08, 0.2, outer - wall, GREY)
+    for (const out of [2.02, outer]) s.box((a + b) / 2, y - 0.16, z(out), LANDING, 0.2, 0.08, GREY)
+    s.handrail([at(far, y, z(wall)), at(far, y, z(outer)), at(end, y, z(outer))])
+    if (level === 4) s.handrail([at(end, y, z(wall)), at(end, y, z(LANES[0] + 0.52))])
+  }
+  for (const [x, top] of [[FLIGHT[0] - LANDING, 4], [FLIGHT[0], 4], [FLIGHT[1], 3], [FLIGHT[1] + LANDING, 3]]) s.beam(at(x, MAIN_DECK, z(outer)), at(x, heightOf(top) - 0.1, z(outer)), 0.14, 0.14, WHITE)
 }
 
 function quarters(s) {
@@ -104,19 +162,22 @@ function quarters(s) {
       s.box(x, y + 1.9, z, 0.14, 1.15, 1.3, DARK)
       s.box(x + 0.05 * way, y + 1.9, z, 0.12, 0.95, 1.1, GLAZING, GLASS)
     }
-    for (let x = from + 2; x < to - 1; x += 2.6) for (const side of [-1, 1]) {
+    for (const x of [27.2, 29.8, 32.4, 37.6, 40.2]) for (const side of [-1, 1]) {
       s.box(x, y + 1.9, side * half, 1.3, 1.15, 0.14, DARK)
       s.box(x, y + 1.9, side * (half + 0.05), 1.1, 0.95, 0.12, GLAZING, GLASS)
     }
     if (floor) for (const side of [-1, 1]) {
       s.box((from + to) / 2, y, side * (half + 1), to - from, 0.06, 2, GREY, GRATING)
-      s.handrail([at(from, y + 0.05, side * (half + 2)), at(to, y + 0.05, side * (half + 2))])
-      const run = floor % 2 ? [from + 2, to - 4] : [to - 4, from + 2]
-      s.stairs(at(run[0], y - 3.3, side * (half + 1.4)), at(run[1], y, side * (half + 1.4)), 0.9)
+      const [a, b] = stairLanding(floor)
+      railWithGaps(s, at(from, y + 0.05, side * (half + 2)), at(to, y + 0.05, side * (half + 2)), [[at((a + b) / 2, y, 0), LANDING / 2]])
     }
   }
+  for (const side of [-1, 1]) stairTower(s, side, half)
   s.box((from + to) / 2, ROOF - 0.3, 0, to - from + 1, 0.25, 2 * half + 1, GREY, NONSKID)
-  s.handrail([at(from - 0.4, ROOF - 0.15, -half - 0.4), at(from - 0.4, ROOF - 0.15, half + 0.4), at(to + 0.4, ROOF - 0.15, half + 0.4), at(to + 0.4, ROOF - 0.15, 14)])
+  const [a, b] = stairLanding(4), edge = half + 0.4, y = ROOF - 0.15, corner = (x, z) => at(x, y, z)
+  s.handrail([corner(a, -edge), corner(from - 0.4, -edge), corner(from - 0.4, edge), corner(a, edge)])
+  s.handrail([corner(b, edge), corner(to + 0.4, edge), corner(to + 0.4, 14)])
+  s.handrail([corner(b, -edge), corner(to + 0.4, -edge)])
   const bridge = 9
   s.block([32, ROOF - 0.2, -bridge], [44, ROOF + 3.8, bridge], WHITE)
   s.block([31.6, ROOF + 3.8, -bridge - 0.5], [44.8, ROOF + 4.15, bridge + 0.5], GREY, NONSKID)
@@ -181,7 +242,8 @@ function drillFloor(s) {
   }
   s.block([x0 - 0.5, f - 0.8, -half - 0.5], [x1 + 0.5, f - 0.04, half + 0.5], GREY)
   s.box((x0 + x1) / 2, f - 0.02, 0, x1 - x0 + 0.9, 0.04, 2 * half + 0.9, 0x5a5f5d, NONSKID)
-  s.handrail([at(x0, f, -half), at(x1, f, -half), at(x1, f, half), at(x0, f, half)], undefined, true)
+  s.handrail([at(x0, f, -half), at(x1, f, -half), at(x1, f, half), at(x0, f, half)])
+  railWithGaps(s, at(x0, f, -half), at(x0, f, half), [-1, 1].map(side => [at(x0, f, side * 11.15), 0.6]))
   for (const [y, h] of [[24, 3.4]]) for (const z of [-5, 5]) s.block([-6, y - h, z - 1.8], [4, y + h, z + 1.8], z > 0 ? BLUE : DARK)
   const mid = -1, foot = 6.4
   const edge = foot + 0.35, sheet = 0xbcc3c3
@@ -203,7 +265,18 @@ function drillFloor(s) {
   for (let k = 0; k < 4; k++) s.box(x1 - 4.4, f + 2, -half + 1.6 + 1.3 * k, 0.14, 1.3, 1.1, GLAZING, GLASS)
   s.block([x1 - 5, f, 5], [x1 - 0.6, f + 3.2, 11], BLUE)
   s.pipe(at(x1 - 2.8, f + 1.6, 6), at(x1 - 2.8, f + 1.6, 10), 1.15, DARK, { sides: 20, capped: true })
-  for (const side of [-1, 1]) s.stairs(at(x0 - 1, MAIN_DECK, side * (half - 6)), at(x0 - 1, f, side * half), 1.1)
+  for (const side of [-1, 1]) {
+    const x = x0 - 1.15, outer = x - 0.62, inner = x0 - 0.45, head = side * 10.5, end = side * 12.45
+    s.stairs(at(x, MAIN_DECK, side * 2.3), at(x, f, head), 1.1)
+    s.box((outer + inner) / 2, f - 0.03, (head + end) / 2, inner - outer, 0.06, 1.95, GREY, GRATING)
+    for (const z of [head, end]) {
+      s.box((outer + inner) / 2, f - 0.17, z, inner - outer, 0.22, 0.1, YELLOW)
+      s.beam(at(outer + 0.06, MAIN_DECK, z), at(outer + 0.06, f - 0.06, z), 0.16, 0.16, YELLOW)
+      s.beam(at(x0 - 0.4, f - 2, z), at(outer + 0.06, f - 0.2, z), 0.1, 0.1, YELLOW)
+    }
+    s.box(outer, f - 0.17, (head + end) / 2, 0.1, 0.22, 1.95, YELLOW)
+    s.handrail([at(outer, f, head), at(outer, f, end), at(inner, f, end)])
+  }
   s.pipe(at(mid, -DRAUGHT, 0), at(mid, UNDERSIDE + 2, 0), 0.55, GREY, { sides: 14 })
   for (const [dx, dz] of [[0.75, 0], [-0.75, 0], [0, 0.75], [0, -0.75]]) s.pipe(at(mid + dx, -DRAUGHT, dz), at(mid + dx, UNDERSIDE + 1, dz), 0.1, YELLOW, { sides: 6 })
 }
@@ -242,9 +315,13 @@ function machinery(s) {
   module(-41, 0, 5, 16, 4, WHITE)
   for (let i = 0; i < 6; i++) {
     const x = -36 + 3.1 * i
-    s.pipe(at(x, MAIN_DECK + 7, 27), at(x, MAIN_DECK + 15.5, 27), 0.55, 0x7c7772, { sides: 20, kind: METAL })
+    const elbow = at(x, MAIN_DECK + 15.3, 27), lean = at(-0.63, 0.77, 0).normalize(), mouth = elbow.clone().addScaledVector(lean, 2.2)
+    s.run([at(x, MAIN_DECK + 7, 27), elbow, mouth], 0.55, 0x7c7772, { sides: 24, bend: 0.95, kind: METAL })
+    s.hoop(mouth, lean, 0.55, 0.035, 0x4a4440, { segments: 24, kind: METAL })
+    s.pipe(mouth.clone().addScaledVector(lean, -0.9), mouth, 0.51, 0x14110f, { sides: 24, capped: false, kind: METAL })
+    s.pipe(mouth.clone().addScaledVector(lean, -0.95), mouth.clone().addScaledVector(lean, -0.9), 0.52, 0x080706, { sides: 24, capped: true, kind: RUBBER })
+    s.pipe(at(x, MAIN_DECK + 12.5, 27), at(x, MAIN_DECK + 12.85, 27), 0.85, 0xb4b8ba, { sides: 20, end: 0.57, kind: LAGGING })
     s.pipe(at(x, MAIN_DECK + 9, 27), at(x, MAIN_DECK + 12.5, 27), 0.85, 0xb4b8ba, { sides: 20, capped: true, kind: LAGGING })
-    s.pipe(at(x, MAIN_DECK + 15.5, 27), at(x - 0.9, MAIN_DECK + 16.6, 27), 0.55, 0x3a3532, { sides: 20, kind: METAL })
   }
   s.use(PAINT, 0.35)
   for (let i = 0; i < 5; i++) for (const row of [0, 1]) {
@@ -269,30 +346,6 @@ function machinery(s) {
   }
 }
 
-export const LIFEBOATS = [[31, 1], [40, 1], [-22, 1], [31, -1], [-12, -1], [-22, -1]]
-
-function lifeboats(s) {
-  for (const [x, side] of LIFEBOATS) {
-    const z = side * (HALF_WIDE + 3.4), y = MAIN_DECK + 1.4
-    s.use(PAINT, 0.08)
-    const shell = Array.from({ length: 25 }, (_, i) => {
-      const f = i / 12 - 1, full = Math.max((1 - Math.abs(f) ** 3.2) ** 0.55, 0.03)
-      return { centre: at(x + 4.25 * f, y, z), along: i * 0.354, radius: 1.5 * full, spots: Array.from({ length: 25 }, (_, j) => {
-        const a = 2 * Math.PI * j / 24, up = Math.sin(a), n = at(0.55 * Math.sign(f) * Math.abs(f) ** 4, up, Math.cos(a)).normalize()
-        return { p: at(x + 4.25 * f, y + full * (up > 0 ? 1.35 * up ** 0.8 : 1.45 * up), z + 1.5 * full * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.8), n }
-      }) }
-    })
-    s.rings(shell, ORANGE)
-    s.block([x - 3, y + 1.1, z - 0.62], [x - 1.5, y + 2.05, z + 0.62], ORANGE)
-    s.box(x - 1.48, y + 1.75, z, 0.06, 0.36, 1, GLAZING, GLASS)
-    for (const w of [-1, 1]) s.box(x - 2.25, y + 1.75, z + 0.63 * w, 1.1, 0.34, 0.06, GLAZING, GLASS)
-    for (const dx of [-2.6, 2.6]) {
-      s.use(PAINT, 0.55).run([at(x + dx, MAIN_DECK, side * HALF_WIDE), at(x + dx, y + 3.6, side * (HALF_WIDE + 0.6)), at(x + dx, y + 4.2, z)], 0.17, YELLOW)
-      s.pipe(at(x + dx, y + 4.2, z), at(x + dx, y + 1.4, z), 0.03, DARK, { sides: 5 })
-    }
-  }
-}
-
 function flareBoom(s) {
   const root = at(-HALF_LONG + 1, MAIN_DECK + 2, -HALF_WIDE + 3), tip = FLARE.clone().add(at(0.6, -1.6, 0.6))
   s.use(PAINT, 0.8).lattice(root, tip, 3, 1.2, 16, YELLOW, { chord: 0.2, brace: 0.1, round: true })
@@ -309,8 +362,32 @@ export const CRANES = [{ at: at(2, 0, HALF_WIDE - 3.4), rest: 2.4, sweep: 0.5, r
 const CRANE_BASE = MAIN_DECK + 14
 export const HOOK_FROM = reach => at(1.4 + reach * Math.cos(0.72), CRANE_BASE + 1.6 + reach * Math.sin(0.72), 0)
 
+function boomHeel(s, { base, heel, foot, over }) {
+  const wide = 0.95, corner = (z, up) => foot.clone().addScaledVector(over, up * wide).setZ(z * wide), pin = z => heel.clone().setZ(z)
+  for (const z of [-1, 1]) {
+    for (const up of [-1, 1]) s.pipe(pin(z * wide), corner(z, up), 0.12, ORANGE, { sides: 10 })
+    const chordAt = (up, f) => pin(z * wide).lerp(corner(z, up), f)
+    for (const [a, b] of [[0.45, 0.45], [0.45, 0.75], [0.75, 0.75], [0.75, 1]]) s.pipe(chordAt(-1, a), chordAt(1, b), 0.05, ORANGE, { sides: 8 })
+    s.pipe(pin(z * wide - 0.1), pin(z * wide + 0.1), 0.3, ORANGE, { sides: 24, capped: true })
+    for (const d of [-0.19, 0.19]) {
+      const back = y => at(1.55, base + y, z * wide + d)
+      s.beam(back(1.25), pin(z * wide + d), 0.09, 0.62, ORANGE, { capped: true })
+      s.beam(back(0.65), pin(z * wide + d), 0.09, 0.2, ORANGE, { capped: true })
+      s.pipe(pin(z * wide + d - 0.05), pin(z * wide + d + 0.05), 0.33, ORANGE, { sides: 24, capped: true })
+    }
+    s.pipe(pin(z * wide - 0.32), pin(z * wide + 0.32), 0.13, DARK, { sides: 16, capped: true, kind: METAL })
+    s.box(1.63, base + 1.05, z * wide, 0.07, 1.5, 0.75, ORANGE)
+  }
+  s.pipe(pin(-wide), pin(wide), 0.15, ORANGE, { sides: 14 })
+  for (const up of [-1, 1]) {
+    s.pipe(corner(-1, up), corner(1, up), 0.09, ORANGE, { sides: 10 })
+    s.pipe(pin(up * wide), corner(-up, 1), 0.05, ORANGE, { sides: 8 })
+  }
+}
+
 function craneTop(reach) {
-  const s = new Steel(5).use(PAINT, 0.5), base = CRANE_BASE, foot = at(1.4, base + 1.6, 0), head = HOOK_FROM(reach), mast = at(-2.4, base + 9.5, 0)
+  const s = new Steel(5).use(PAINT, 0.5), base = CRANE_BASE, heel = at(2.15, base + 1.25, 0), head = HOOK_FROM(reach), mast = at(-2.4, base + 9.5, 0)
+  const along = head.clone().sub(heel).normalize(), over = at(-along.y, along.x, 0), foot = heel.clone().addScaledVector(along, 2.4)
   s.pipe(at(0, base - 0.4, 0), at(0, base + 0.4, 0), 2.1, DARK, { sides: 24, capped: true })
   s.block([-5.6, base + 0.4, -1.9], [1.6, base + 3.6, 1.9], ORANGE)
   s.block([0.2, base + 0.6, 1.9], [2.8, base + 3.4, 3.7], WHITE)
@@ -323,6 +400,7 @@ function craneTop(reach) {
   }
   s.lattice(foot, head, 1.9, 1.1, 30, ORANGE, { chord: 0.16, brace: 0.07, round: true, colourAt: f => f > 0.86 ? WHITE : ORANGE })
   s.pipe(at(head.x, head.y, -0.6), at(head.x, head.y, 0.6), 0.6, DARK, { sides: 20, capped: true })
+  boomHeel(s, { base, heel, foot, over })
   fitCrane(s, { base, foot, head, mast })
   return s.geometry()
 }
@@ -355,7 +433,7 @@ function lampPosts(s) {
 
 export async function buildPlatform(material) {
   const s = new Steel(), fine = new Fittings(), signs = createSigns(), group = new THREE.Group()
-  for (const part of [hull, deckBox, quarters, helideck, drillFloor, pipeRacks, machinery, lifeboats, flareBoom, lampPosts]) part(s)
+  for (const part of [hull, deckBox, quarters, helideck, drillFloor, pipeRacks, machinery, mouldBoats, flareBoom, lampPosts]) part(s)
   for (const { at: { x, z } } of CRANES) {
     s.pipe(at(x, UNDERSIDE + 1, z), at(x, CRANE_BASE - 0.4, z), 1.7, YELLOW, { sides: 24 })
     s.ladder(at(x - 2, MAIN_DECK, z), at(x - 2, CRANE_BASE, z), at(-1, 0, 0))

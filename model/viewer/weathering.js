@@ -197,6 +197,17 @@ const SURFACE = /* glsl */`
   if (is(12.0)) { float along = size.x > size.y ? uv.y : uv.x, by = size.x > size.y ? uv.x : uv.y; tint *= 0.6 + 0.7 * grime(vec2(along * 6.0, by * 0.4)).r; gloss = 0.85; }
   if (is(13.0)) { gloss = 0.8; tint *= 0.78 + 0.35 * mid.r; bump += rough(uv * 0.9).xy * 0.30 * medium; }
 
+  if (is(15.0)) {
+    gloss = 0.20 + 0.16 * near.r;
+    tint *= 0.90 + 0.16 * wide.r;
+    tint = mix(tint, vec3(dot(tint, vec3(0.3, 0.6, 0.1))) * 1.5, 0.10 * wide.a + 0.10 * max(upness, 0.0));
+    float weep = grime(vec2(vOnRig.x * 1.5, vOnRig.y * 0.10)).r * 0.6 + grime(vec2(vOnRig.x * 5.3, vOnRig.y * 0.22)).g * 0.4;
+    tint *= 1.0 - 0.34 * smoothstep(0.58, 0.92, weep) * upright;
+    tint = mix(tint, vec3(0.50), 0.13 * smoothstep(0.62, 0.95, mid.a) * (1.0 - uWet));
+    gloss += 0.22 * smoothstep(0.55, 0.9, weep) * upright;
+    bump += rough(uv * 0.23).xy * 0.035 + rough(uv * 6.0).xy * 0.012 * fine;
+  }
+
   if (painted) {
     tint *= 0.86 + 0.20 * wide.r + 0.10 * (mid.a - 0.5) + 0.05 * grainy * fine;
     tint = mix(tint, vec3(dot(tint, vec3(0.3, 0.6, 0.1))) * 1.12 + 0.012, 0.16 * wide.a + 0.12 * max(upness, 0.0));

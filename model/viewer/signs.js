@@ -23,8 +23,9 @@ const SIGNS = {
   cargo: { text: ['NORDHAV', 'OFFSHORE'], ink: '#eceae2', font: 900, tall: 100 },
   tare: { text: ['MAX GROSS 12 000 kg', 'TARE 2 340 kg', 'PAYLOAD 9 660 kg'], ink: '#eceae2', font: 600, tall: 34 },
   keep: { text: ['KEEP CLEAR'], ink: '#e8b90f', font: 900, tall: 110 },
+  persons: { text: ['50 PERSONS', 'SWL 11.4 t'], ink: '#15191b', font: 800, tall: 44 },
   weight: { text: ['12.8 t  D 21 m'], ink: '#f2f2ea', font: 900, tall: 90 },
-  ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(n => [`boat${n}`, { text: [`LIFEBOAT ${n}`], ink: '#f4f3ec', font: 900, tall: 80 }])),
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(n => [`boat${n}`, { text: [`LIFEBOAT ${n}`], ink: '#15191b', font: 900, tall: 80 }])),
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(n => [`leg${n}`, { text: [`C${n}`], ink: '#15191b', font: 900, tall: 190 }])),
   ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`draught${i + 16}`, { text: [String(i + 16)], ink: '#efeee6', font: 700, tall: 60 }])),
 }
@@ -70,6 +71,7 @@ function drawAtlas() {
 export function createSigns() {
   const { canvas, where } = drawAtlas(), position = [], normal = [], uv = [], index = []
   return {
+    aspect: id => where[id].aspect,
     put(id, centre, along, up, tall) {
       const { u0, u1, v0, v1, aspect } = where[id], n = along.clone().cross(up).normalize(), first = position.length / 3
       for (const [s, t, u, v] of [[-1, -1, u0, v0], [1, -1, u1, v0], [1, 1, u1, v1], [-1, 1, u0, v1]]) {

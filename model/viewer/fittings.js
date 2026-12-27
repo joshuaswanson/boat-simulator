@@ -1,4 +1,5 @@
-import { NAME_REACH, CONTAINERS, CRANES, CROWN, DRAUGHT, DRILL_FLOOR, FLARE, HALF_LONG, HALF_WIDE, LEGS, LIFEBOATS, MAIN_DECK, ROOF, UNDERSIDE } from './platform.js'
+import { NAME_REACH, CONTAINERS, CRANES, CROWN, DRAUGHT, DRILL_FLOOR, FLARE, HALF_LONG, HALF_WIDE, LEGS, MAIN_DECK, ROOF, UNDERSIDE, WHEEL, WHEEL_HIGH, edgePanels, mooringLines } from './platform.js'
+import { fitBoats } from './lifeboats.js'
 import { CANVAS, DECK, GLASS, GRATING, HAZARD, LAGGING, LIT, METAL, PAINT, PIPE, RUBBER, TIMBER, at, chance } from './steel.js'
 
 const YELLOW = 0xd99a12, RED = 0xa3190f, WHITE = 0xd4d6d2, GREY = 0x8f979a, DARK = 0x2e3437, ORANGE = 0xd4500f, GREEN = 0x1f6a44, BLUE = 0x1f4d78, BLACK = 0x15181a, STEEL = 0xa9adab, BRASS = 0x8b6f35, LAMP = 0xffe6bd
@@ -11,11 +12,24 @@ function wall(fine, signs, origin, along, long, tall) {
     s.beam(a, b, d1 - d0, v1 - v0, hex, { capped: true, kind })
   }
   const near = u => { const p = point(u, tall / 2); return fine.near(p.x, p.y, p.z) }
-  return { out, along, long, tall, point, slab, near, sign: (id, u, v, high, d = 0.05) => signs.put(id, point(u, v, d), along, Y, high) }
+  const taken = [], wanted = [], GAP = 0.08
+  const take = (u0, u1, v0, v1) => taken.push([u0, u1, v0, v1])
+  const isFree = (u, v, wide, high) => u - wide > 0.1 && u + wide < long - 0.1 && taken.every(([u0, u1, v0, v1]) => u + wide + GAP < u0 || u - wide - GAP > u1 || v + high + GAP < v0 || v - high - GAP > v1)
+  const hangSigns = () => {
+    for (const [id, u, v, high, d] of wanted.splice(0)) {
+      const wide = signs.aspect(id) * high / 2
+      const free = Array.from({ length: 81 }, (_, k) => u + 0.1 * Math.ceil(k / 2) * (k % 2 ? -1 : 1)).find(spot => isFree(spot, v, wide, high / 2))
+      if (free === undefined) continue
+      signs.put(id, point(free, v, d), along, Y, high)
+      take(free - wide, free + wide, v - high / 2, v + high / 2)
+    }
+  }
+  return { out, along, long, tall, point, slab, near, take, hangSigns, widthOf: (id, high) => signs.aspect(id) * high, sign: (id, u, v, high, d = 0.05) => wanted.push([id, u, v, high, d]) }
 }
 
 const WALL = {
   lamp(w, s, u, v) {
+    w.take(u - 0.12, u + 0.12, v - 0.12, v + 0.14)
     w.slab(s, u - 0.09, v - 0.1, u + 0.09, v + 0.12, 0, 0.1, GREY)
     s.pipe(w.point(u, v + 0.02, 0.08), w.point(u, v + 0.02, 0.24), 0.075, LAMP, { sides: 12, capped: true, kind: LIT })
     for (const d of [0.12, 0.18, 0.25]) s.hoop(w.point(u, v + 0.02, d), w.out, 0.1, 0.008, STEEL, { segments: 12, sides: 4 })
@@ -23,6 +37,7 @@ const WALL = {
   },
   door(w, s, u, hex = 0x6d7f86, sill = 0.25) {
     const high = 2.05
+    w.take(u - 0.7, u + 0.7, 0, sill + high + 0.24)
     for (const [a, b, c, d] of [[-0.56, sill - 0.08, -0.46, sill + high + 0.08], [0.46, sill - 0.08, 0.56, sill + high + 0.08], [-0.56, sill + high, 0.56, sill + high + 0.1], [-0.56, sill - 0.1, 0.56, sill]]) w.slab(s, u + a, b, u + c, d, 0, 0.11, GREY)
     w.slab(s, u - 0.46, sill, u + 0.46, sill + high, 0, 0.055, hex)
     for (const v of [0.35, 1, 1.7]) {
@@ -36,6 +51,7 @@ const WALL = {
     WALL.lamp(w, s, u + 0.8, sill + high + 0.05)
   },
   louvre(w, s, u, v, wide = 1.8, high = 1.2) {
+    w.take(u - wide / 2 - 0.05, u + wide / 2 + 0.05, v - high / 2 - 0.05, v + high / 2 + 0.05)
     w.slab(s, u - wide / 2, v - high / 2, u + wide / 2, v + high / 2, 0, 0.02, BLACK)
     for (const e of [-1, 1]) {
       w.slab(s, u + e * wide / 2 - 0.05, v - high / 2 - 0.05, u + e * wide / 2 + 0.05, v + high / 2 + 0.05, 0, 0.16, GREY)
@@ -47,6 +63,7 @@ const WALL = {
     }
   },
   box(w, s, u, v, hex = GREY, size = 0.5) {
+    w.take(u - size / 2, u + size / 2, 0, v + size * 0.65)
     w.slab(s, u - size / 2, v - size * 0.65, u + size / 2, v + size * 0.65, 0.03, 0.22, hex)
     w.slab(s, u - size / 2 + 0.03, v - size * 0.65 + 0.03, u + size / 2 - 0.03, v + size * 0.65 - 0.03, 0.22, 0.245, hex)
     for (const a of [-1, 1]) for (const b of [-1, 1]) s.pipe(w.point(u + a * (size / 2 - 0.06), v + b * (size * 0.65 - 0.06), 0.24), w.point(u + a * (size / 2 - 0.06), v + b * (size * 0.65 - 0.06), 0.262), 0.016, STEEL, { sides: 6, capped: true })
@@ -57,6 +74,8 @@ const WALL = {
     }
   },
   hose(w, s, u) {
+    w.take(u - 0.45, u + 0.45, 0, 1.65)
+    w.take(u + 0.7, u + 0.95, 0.5, 1.15)
     w.slab(s, u - 0.45, 0.75, u + 0.45, 1.65, 0, 0.32, RED)
     w.slab(s, u - 0.4, 0.8, u + 0.4, 1.6, 0.32, 0.345, 0xb81c12)
     w.slab(s, u + 0.28, 1.12, u + 0.32, 1.3, 0.345, 0.39, STEEL, METAL)
@@ -69,12 +88,16 @@ const WALL = {
   },
   duct(w, s, u) {
     const up = w.tall - 0.5
+    w.take(u - 0.42, u + 0.42, 0.5, w.tall)
     w.slab(s, u - 0.3, 0.5, u + 0.3, up, 0.1, 0.55, STEEL, LAGGING)
     for (let v = 0.6; v < up; v += 1.15) w.slab(s, u - 0.35, v, u + 0.35, v + 0.06, 0.06, 0.6, STEEL)
     w.slab(s, u - 0.42, up, u + 0.42, up + 0.16, 0.02, 0.68, GREY)
   },
   riser(w, s, u, hex = GREY) {
-    [[0, 0.075, hex], [0.28, 0.05, RED], [0.5, 0.035, BLUE]].forEach(([du, r, paint], k) => {
+    w.take(u - 0.2, u + 0.6, 0, w.tall - 0.6)
+    w.take(u, u + 1.95, w.tall - 1.2, w.tall - 0.6)
+    const pipes = [[0, 0.075, hex], [0.28, 0.05, RED], [0.5, 0.035, BLUE]]
+    pipes.forEach(([du, r, paint], k) => {
       s.run([w.point(u + du, 0, 0.2), w.point(u + du, w.tall - 0.7 - k * 0.2, 0.2), w.point(u + du + 1.4, w.tall - 0.7 - k * 0.2, 0.2)], r, paint, { sides: 10 })
       for (let v = 0.5; v < w.tall - 0.8; v += 1.4) w.slab(s, u + du - r - 0.05, v, u + du + r + 0.05, v + 0.05, 0, 0.21, GREY)
     })
@@ -82,13 +105,19 @@ const WALL = {
     s.flange(w.point(u, 2.3, 0.2), Y, 0.075, hex)
   },
   ring(w, s, u) {
+    w.take(u - 0.42, u + 0.42, 0.75, 1.65)
     w.slab(s, u - 0.42, 0.75, u + 0.42, 1.65, 0, 0.03, WHITE)
     for (let k = 0; k < 8; k++) s.hoop(w.point(u, 1.2, 0.1), w.out, 0.29, 0.065, k % 2 ? 0xece9e0 : ORANGE, { segments: 5, sides: 10, from: k * Math.PI / 4, sweep: Math.PI / 4, kind: CANVAS })
     s.hoop(w.point(u, 1.2, 0.1), w.out, 0.375, 0.012, 0xded9c8, { segments: 20, sides: 4, kind: CANVAS })
   },
 }
 
-function dress(w, seed, { doors = 9, names = [], low = 0, clear = [0, 0] } = {}) {
+function dress(w, seed, { doors = 9, names = [], low = 0, clear = [], banner } = {}) {
+  w.take(0, w.long, w.tall - 0.56, w.tall)
+  for (const range of clear) w.take(...range, 0, w.tall)
+  if (banner) w.sign(...banner)
+  w.hangSigns()
+  const underBanner = u => banner && Math.abs(u + 0.6 - banner[1]) < w.widthOf(banner[0], banner[3]) / 2 + 1.5
   const services = [[w.tall - 0.3, 0.03, GREY], [w.tall - 0.4, 0.022, BLACK], [w.tall - 0.48, 0.022, STEEL]]
   for (let u = 0.3; u < w.long - 0.3; u += 6) {
     const s = w.near(u + 3), end = Math.min(u + 6, w.long - 0.3)
@@ -99,7 +128,7 @@ function dress(w, seed, { doors = 9, names = [], low = 0, clear = [0, 0] } = {})
   for (let u = 1.4; u < w.long - 1.2; k++) {
     const s = w.near(u), pick = chance(seed * 7.3 + k * 3.1), step = 1.7 + 0.9 * chance(seed + k * 9.7)
     since += step
-    if (u + 1.4 > clear[0] && u - 1.4 < clear[1]) { u += step; continue }
+    if (clear.some(([from, to]) => u + 1 > from && u - 1 < to)) { u += step; continue }
     if (since > doors && !low) {
       since = 0
       WALL.door(w, s, u, [0x6d7f86, 0x7a2a20, 0x44606e][k % 3])
@@ -107,13 +136,14 @@ function dress(w, seed, { doors = 9, names = [], low = 0, clear = [0, 0] } = {})
     } else if (pick < 0.2) WALL.louvre(w, s, u, w.tall * 0.52)
     else if (pick < 0.4) for (const [i, hex] of [GREY, 0xb8bbb4].entries()) WALL.box(w, s, u - 0.3 + 0.62 * i, 1.5 + 0.12 * i, hex, 0.5 - 0.1 * i)
     else if (pick < 0.52) WALL.hose(w, s, u)
-    else if (pick < 0.68) WALL.riser(w, s, u, [GREY, YELLOW, 0x7d8a86][k % 3])
-    else if (pick < 0.8 && w.tall > 3) WALL.duct(w, s, u)
+    else if (pick < 0.68 && !underBanner(u)) WALL.riser(w, s, u, [GREY, YELLOW, 0x7d8a86][k % 3])
+    else if (pick < 0.8 && w.tall > 3 && !underBanner(u)) WALL.duct(w, s, u)
     else if (pick < 0.9) WALL.ring(w, s, u)
     else w.sign(['pressure', 'loads', 'smoking', 'hats'][k % 4], u, 1.8, 0.45)
-    if (k % 3 === 1) WALL.lamp(w, s, u + 0.8, w.tall - 0.9)
+    if (k % 3 === 1 && !underBanner(u)) WALL.lamp(w, s, u + 0.8, w.tall - 0.9)
     u += step
   }
+  w.hangSigns()
 }
 
 const PROPS = {
@@ -279,13 +309,17 @@ function legs(fine, signs) {
       for (const [r, t] of [[0.4, 0.16], [0.28, 0.12]]) s.use(RUBBER).hoop(p, Z, r, t, BLACK, { segments: 20, sides: 10 })
       s.use(METAL).slack(at(p.x, 3.4, p.z), at(p.x, p.y + 0.4, p.z), 0, 0.03, STEEL)
     }
-    s.use(PAINT, 0.8)
-    for (const turn of [0.35, 0.8, 1.25]) {
-      const a = Math.atan2(out * Math.sin(turn), Math.sign(x) * Math.cos(turn)), t = fine.near(x, MAIN_DECK, z).use(PAINT, 0.7), axis = at(-Math.sin(a), 0, Math.cos(a)), hub = spot(a, radius + 1.1, MAIN_DECK + 1)
-      t.pipe(hub.clone().addScaledVector(axis, -0.35), hub.clone().addScaledVector(axis, 0.35), 0.95, 0x5c5046, { sides: 18, capped: true, kind: METAL })
-      for (const e of [-0.45, 0.45]) t.pipe(hub.clone().addScaledVector(axis, e - 0.08), hub.clone().addScaledVector(axis, e + 0.08), 1.35, YELLOW, { sides: 24, capped: true })
-      t.pipe(spot(a, radius - 0.6, MAIN_DECK + 1), spot(a, radius - 0.6, MAIN_DECK + 2.6), 0.5, GREY, { sides: 18, capped: true })
-      t.handrail([spot(a - 0.2, radius - 2.2, MAIN_DECK + 0.05), spot(a + 0.2, radius - 2.2, MAIN_DECK + 0.05)])
+    for (const { angle: a, wheel } of mooringLines({ x, z, radius })) {
+      const t = fine.near(x, MAIN_DECK, z).use(PAINT, 0.7), axis = at(-Math.sin(a), 0, Math.cos(a)), hub = spot(a, wheel, WHEEL_HIGH), along = d => hub.clone().addScaledVector(axis, d)
+      t.pipe(along(-0.3), along(0.3), WHEEL - 0.14, 0x5c5046, { sides: 24, capped: true, kind: METAL })
+      for (const e of [-0.36, 0.36]) {
+        t.pipe(along(e - 0.05), along(e + 0.05), WHEEL + 0.16, YELLOW, { sides: 32, capped: true })
+        t.bolts(along(e + Math.sign(e) * 0.05), axis.clone().multiplyScalar(Math.sign(e)), 0.6, 0.05, 10, STEEL)
+        for (const r of [-1.7, -0.9]) t.beam(spot(a, wheel + r, MAIN_DECK).addScaledVector(axis, e * 1.5), along(e * 1.5), 0.16, 0.32, YELLOW, { capped: true })
+      }
+      t.pipe(along(-0.72), along(0.72), 0.14, STEEL, { sides: 14, capped: true, kind: METAL })
+      t.pipe(spot(a, wheel - 2.3, MAIN_DECK + 1.6), spot(a, wheel - 2.3, MAIN_DECK + 2.7), 0.42, GREY, { sides: 20, capped: true })
+      t.handrail([spot(a - 0.16, wheel - 3.7, MAIN_DECK + 0.05), spot(a + 0.16, wheel - 3.7, MAIN_DECK + 0.05)])
     }
   })
 }
@@ -327,7 +361,7 @@ function underdeck(fine) {
 function deckEdge(fine, signs) {
   for (const side of [-1, 1]) {
     const w = wall(fine, signs, at(-side * HALF_LONG, UNDERSIDE + 1.6, side * (HALF_WIDE + 0.12)), at(side, 0, 0), 2 * HALF_LONG, 3.9)
-    dress(w, side + 4, { low: 1, clear: [50 - NAME_REACH, 50 + NAME_REACH] })
+    dress(w, side + 4, { low: 1, clear: [[50 - NAME_REACH, 50 + NAME_REACH], ...edgePanels(side).map(({ x, isDoorway }) => { const u = HALF_LONG + side * x, half = isDoorway ? 1.7 : 1.35; return [u - half, u + half] })] })
     signs.put('name', at(side > 0 ? 6 : -6, UNDERSIDE + 3.5, side * (HALF_WIDE + 0.2)), at(side, 0, 0), Y, 2.7)
     for (let x = -42; x <= 42; x += 3) {
       const s = fine.near(x, MAIN_DECK, side * 37).use(PAINT, 0.6)
@@ -339,8 +373,9 @@ function deckEdge(fine, signs) {
   for (const end of [-1, 1]) dress(wall(fine, signs, at(end * (HALF_LONG + 0.12), UNDERSIDE + 1.6, end * HALF_WIDE), at(0, 0, -end), 2 * HALF_WIDE, 3.9), end + 9, { low: 1 })
   for (const [x, z] of [[-40, 33], [40, 33], [-40, -33], [40, -33]]) {
     const t = fine.near(x, MAIN_DECK, z)
-    PROPS.bollard(t, x - 4 * Math.sign(x), z + 2.4 * Math.sign(z))
-    PROPS.gooseneck(t, x - 7 * Math.sign(x), z + 2.6 * Math.sign(z))
+    const betweenBoats = x > 0 && z > 0
+    PROPS.bollard(t, betweenBoats ? 32.5 : x - 4 * Math.sign(x), z + 2.4 * Math.sign(z))
+    PROPS.gooseneck(t, betweenBoats ? 30 : x - 7 * Math.sign(x), z + 2.6 * Math.sign(z))
   }
 }
 
@@ -351,8 +386,8 @@ function modules(fine, signs) {
     const sides = [[at(left, y, front), X, long], [at(right, y, back), X.clone().negate(), long], [at(right, y, front), Z.clone().negate(), wide], [at(left, y, back), Z, wide]]
     sides.forEach(([origin, along, reach], k) => {
       const w = wall(fine, signs, origin, along, reach, tall)
-      dress(w, n * 11 + k * 3, { names: k ? [] : names.slice(1) })
-      if (reach > 10) w.sign(names[0].length > 4 && !['volts'].includes(names[0]) ? names[0] : 'keep', reach * 0.72, tall - 0.95, 0.5, 0.04)
+      if (!k) w.take(0.2, 1, 0, tall)
+      dress(w, n * 11 + k * 3, { names: k ? [] : names.slice(1), banner: reach > 10 && [names[0].length > 4 && !['volts'].includes(names[0]) ? names[0] : 'keep', reach * 0.72, tall - 0.95, 0.5, 0.04] })
       const s = w.near(1)
       if (!k) s.ladder(w.point(0.6, 0, 0.25), w.point(0.6, tall + 1, 0.25), w.out)
       for (const e of [0.35, reach - 0.35]) floodlight(w.near(e), w.point(e, tall + 0.3, 0.2), w.out.clone().add(at(0, -0.8, 0)))
@@ -448,6 +483,17 @@ function deckGear(fine, signs) {
   }
 }
 
+function mastLadder(s) {
+  const low = 4.1, tall = 14.9, halfWide = v => 0.65 - 0.4 * (v - low) / tall, spot = (v, z, off = 0.17) => at(37 + halfWide(v) + off, ROOF + v, z), top = 18.2
+  s.use(PAINT, 0.4)
+  for (const z of [-0.2, 0.2]) s.beam(spot(low, z), spot(top, z), 0.025, 0.06, GREY, { capped: true })
+  for (let v = low + 0.3; v < top; v += 0.3) s.pipe(spot(v, -0.2), spot(v, 0.2), 0.016, GREY, { sides: 6 })
+  for (let k = 1; k < 12; k++) {
+    const v = low + tall * k / 12
+    for (const e of [-1, 1]) s.beam(spot(v, 0.2 * e), spot(v, halfWide(v) * e, 0), 0.035, 0.035, GREY)
+  }
+}
+
 function quarters(fine, signs) {
   const from = 25, to = 42, half = 25
   for (let floor = 0; floor < 4; floor++) {
@@ -466,7 +512,7 @@ function quarters(fine, signs) {
     for (const side of [-1, 1]) {
       const s = fine.near(from + 6, y, side * half).use(PAINT, 0.3), w = wall(fine, signs, at(side > 0 ? from : to, y, side * (half + 0.04)), at(side, 0, 0), to - from, 3.2)
       for (const u of [0.75, 9.8]) WALL.door(w, w.near(u), side > 0 ? u : w.long - u, 0x3f6b78)
-      WALL.ring(w, w.near(15), w.long - 0.7)
+      WALL.ring(w, w.near(15), side > 0 ? w.long - 0.7 : 0.7)
       for (let k = 0; k <= 5; k++) s.beam(at(from + 0.4 + 3.2 * k, y - 1, side * half), at(from + 0.4 + 3.2 * k, y - 0.06, side * (half + 1.9)), 0.07, 0.12, GREY)
       if (floor) for (const x of [from + 0.1, to - 0.1]) s.beam(at(x, y - 3.3, side * (half + 1.95)), at(x, y, side * (half + 1.95)), 0.14, 0.14, WHITE)
     }
@@ -516,7 +562,7 @@ function quarters(fine, signs) {
     s.pipe(at(x, c - r * 0.93, z), at(x, c - r * 0.8, z), r * 0.45, GREY, { sides: 20, capped: true })
     s.bolts(at(x, y + 4.17, z), Y, 0.42, 0.03, 8, STEEL)
   }
-  for (let v = 0; v < 14; v += 0.3) s.pipe(at(37.55, y + 4.4 + v, -0.2), at(37.55, y + 4.4 + v, 0.2), 0.012, STEEL, { sides: 4 })
+  mastLadder(fine.near(37, y + 11, 0))
 }
 
 function helideck(fine, signs) {
@@ -582,7 +628,7 @@ function derrick(fine, signs) {
   for (const z of [-3.3, 3.3]) floor.pipe(at(5, f + 1.4, z - 0.15), at(5, f + 1.4, z + 0.15), 1.4, YELLOW, { sides: 32, capped: true })
   for (const z of [-4.4, 4.2]) floor.box(5, f + 1, z, 2.6, 1.9, 1.4, BLUE)
   floor.slack(at(mid + 5.4, f + 17, 2), at(mid + 0.6, f + 24, 0.4), 6, 0.09, BLACK, { segments: 20, sides: 10, kind: RUBBER })
-  for (const [x, z] of [[-11.8, -10.8], [-11.8, 10.8], [-8.6, -11]]) PROPS.drums(fine.near(x, f, z), x, z, f)
+  for (const [x, z] of [[-11.8, -6.4], [-11.8, 6.4], [-8.6, -11]]) PROPS.drums(fine.near(x, f, z), x, z, f)
   for (const [x, z] of [[-10, 8.5], [9, 0]]) PROPS.tote(fine.near(x, f, z), x, z, f)
   PROPS.gas(fine.near(-10.4, f, -8), -10.4, -8, f)
   dress(wall(fine, signs, at(10.7, f, -5.36), at(-1, 0, 0), 4.4, 3.4), 41, { doors: 3 })
@@ -607,32 +653,6 @@ function pipeEnds(fine) {
       s.use(PAINT, 0.4).hoop(at(x, y, z), X, r * 0.86, r * 0.17, z0 < 0 ? 0xb3271a : 0x2458a0, { segments: 12, sides: 6 })
     }
   }
-}
-
-function boats(fine, signs) {
-  LIFEBOATS.forEach(([x, side], n) => {
-    const z = side * (HALF_WIDE + 3.4), y = MAIN_DECK + 1.4, s = fine.near(x, y, z).use(PAINT, 0.15)
-    for (const [v, w] of [[0.02, 1.53], [-0.42, 1.47]]) for (const e of [-1, 1]) s.tube(Array.from({ length: 15 }, (_, i) => { const f = (i / 7 - 1) * 0.93, full = (1 - Math.abs(f) ** 3.2) ** 0.55; return at(x + 4.25 * f, y + v * full, z + e * w * full) }), 0.055, v ? 0xe8e6de : BLACK, { sides: 6, kind: v ? PAINT : RUBBER })
-    for (let k = 0; k < 7; k++) for (const e of [-1, 1]) s.slack(at(x - 3.1 + 0.88 * k, y - 0.05, z + e * 1.56), at(x - 2.22 + 0.88 * k, y - 0.05, z + e * 1.56), 0.2, 0.014, 0xe2dcc6, { kind: CANVAS })
-    for (const e of [-1, 1]) {
-      s.box(x + 0.7, y + 0.62, z + e * 1.38, 1.1, 0.95, 0.08, ORANGE)
-      s.box(x + 1.12, y + 0.6, z + e * 1.45, 0.08, 0.2, 0.05, STEEL, METAL)
-      signs.put(`boat${n + 1}`, at(x - 1.4, y + 0.45, z + e * 1.5), at(e, 0, 0), Y, 0.36)
-      for (const dx of [2, 2.7]) s.pipe(at(x + dx, y + 0.75, z + e * 1.2), at(x + dx, y + 0.78, z + e * 1.3), 0.15, 0x10181c, { sides: 16, capped: true, kind: GLASS })
-    }
-    for (const dx of [-2.6, 2.6]) {
-      s.pipe(at(x + dx, y + 1.1, z), at(x + dx, y + 1.75, z), 0.06, STEEL, { sides: 8, kind: METAL })
-      s.box(x + dx, y + 2.1, z, 0.22, 0.6, 0.34, YELLOW)
-      for (const e of [-0.09, 0.09]) s.pipe(at(x + dx, y + 2.3, z + e), at(x + dx, y + 4.1, z + e), 0.016, STEEL, { sides: 5, kind: METAL })
-      s.pipe(at(x + dx, y + 4.2, z - 0.12), at(x + dx, y + 4.2, z + 0.12), 0.3, DARK, { sides: 18, capped: true })
-    }
-    s.pipe(at(x - 4.1, y - 0.85, z), at(x - 4.5, y - 0.85, z), 0.07, BRASS, { kind: METAL })
-    for (let k = 0; k < 3; k++) { const a = k * 2.094; s.beam(at(x - 4.45, y - 0.85, z), at(x - 4.5, y - 0.85 + 0.3 * Math.cos(a), z + 0.3 * Math.sin(a)), 0.05, 0.17, BRASS, { capped: true, kind: METAL }) }
-    s.hoop(at(x - 4.47, y - 0.85, z), X, 0.38, 0.03, ORANGE, { segments: 18 })
-    s.use(PAINT, 0.6).box(x, MAIN_DECK - 0.4, z - side * 1.6, 8.6, 0.05, 1.1, GREY, GRATING)
-    s.pipe(at(x - 3.4, MAIN_DECK + 0.5, side * (HALF_WIDE - 1.2)), at(x - 2.2, MAIN_DECK + 0.5, side * (HALF_WIDE - 1.2)), 0.35, BLUE, { sides: 18, capped: true })
-    s.box(x - 2.8, MAIN_DECK + 0.12, side * (HALF_WIDE - 1.2), 1.8, 0.14, 1, GREY)
-  })
 }
 
 function flare(fine) {
@@ -665,7 +685,7 @@ function cranePedestals(fine, signs) {
 }
 
 export async function fitOut(fine, signs) {
-  for (const part of [legs, underdeck, deckEdge, modules, containers, deckGear, quarters, helideck, derrick, pipeEnds, boats, flare, cranePedestals]) {
+  for (const part of [legs, underdeck, deckEdge, modules, containers, deckGear, quarters, helideck, derrick, pipeEnds, fitBoats, flare, cranePedestals]) {
     part(fine, signs)
     await new Promise(resolve => setTimeout(resolve))
   }

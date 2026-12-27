@@ -187,7 +187,7 @@ export class Dinghy {
     if (this.fresh > 0) this.fresh -= dt
     else this.damage += Math.min(Math.max(jolt - HARD_KNOCK, 0) ** 1.5 / ENDURANCE, 0.9) * dt * smoothstep(weather.force, 7.5, 11) + (0.20 * this.tumbling + 0.011 * this.swamped + 0.004 * Math.min(spin.length(), 6)) * smoothstep(weather.force, 8, 12) ** 2 * dt
     if (this.leaks && this.volume > 0.55 * CAPACITY) this.sinking = Math.min(this.sinking + dt / SECONDS_TO_FOUNDER, 1)
-    if (this.sinking && this.depth < 1) this.damage += 0.05 * smoothstep(weather.force, 8, 12) * dt
+    if (this.sinking && this.depth < 1) this.damage += 0.12 * smoothstep(weather.force, 8, 12) * dt
     this.share = share
     advanceSea(motion.x * dt, motion.z * dt, dt)
     advanceBreaker(motion.x * dt, motion.z * dt, dt, weather.force, WIND, this.velocity, false, RELENTLESS)

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { createSounder } from './beneath.js'
 import { createAboard } from './aboard.js'
 import { breaker } from './breaker.js'
-import { LENGTH, MIDDLE, OAR, ROWLOCK, beamAt, buildClinker, hullHalf, damp as soaked, railAt, tables } from './clinker.js'
+import { LENGTH, MIDDLE, OAR, ROWLOCK, beamAt, buildClinker, holdsUntil, hullHalf, damp as soaked, railAt, tables } from './clinker.js'
 import { Dinghy } from './dinghy.js'
 import { createMirror } from './mirror.js'
 import { createPond } from './pond.js'
@@ -181,8 +181,9 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   function breakUp() {
     const { pieces } = clinker, planks = pieces.filter(p => p.kind === 'plank')
     for (const piece of pieces) {
-      if (piece.adrift || ship.depth > 1.6 || ship.damage < piece.strength) continue
+      if (piece.adrift || ship.depth > 1.6 || ship.damage < holdsUntil(piece)) continue
       piece.adrift = true
+      if (piece.kind === 'frame') clinker.showFrame(true)
       if (piece.kind === 'oar') ship.oars[clinker.oars.indexOf(piece.group)].lost = true
       wreckage.release(piece)
       if (ship.damage < 1) break
@@ -221,6 +222,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     renew() {
       wreckage.gather()
       for (const piece of clinker.pieces) piece.adrift = false
+      clinker.showFrame(false)
       ship.renew()
       wreckedFor = 0
     },

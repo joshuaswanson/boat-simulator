@@ -114,12 +114,16 @@ const squarish = (n, power) => Array.from({ length: n }, (_, i) => {
 const PLANK = squarish(20, 0.22), POLE = squarish(14, 1)
 const Z = [0, 0, 1], Y = [0, 1, 0], X = [1, 0, 0]
 
-function sweep(stations, colour, seed, { profile = PLANK, painted = false } = {}) {
+const chance = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v) }
+
+function sweep(stations, colour, seed, { profile = PLANK, painted = false, splinters = [0, 0] } = {}) {
   const position = [], normal = [], grain = [], index = [], n = profile.length, v3 = a => new THREE.Vector3(...a)
   let run = 0
+  const along = i => v3(stations[Math.min(i + 1, stations.length - 1)].at).sub(v3(stations[Math.max(i - 1, 0)].at)).normalize().toArray()
+  const ends = new Map([[stations[0], [along(0), -splinters[0]]], [stations.at(-1), [along(stations.length - 1), splinters[1]]]])
   const put = (st, [a, b, na, nb], direction) => {
-    const { at, u, v, w, h } = st
-    position.push(...at.map((c, k) => c + a * w * u[k] + b * h * v[k]))
+    const { at, u, v, w, h } = st, [way, torn] = ends.get(st) ?? [Z, 0], jag = torn * (chance(Math.round(a * 9) * 3.1 + Math.round(b * 9) * 7.7 + seed) - 0.35)
+    position.push(...at.map((c, k) => c + a * w * u[k] + b * h * v[k] + jag * way[k]))
     normal.push(...(direction ?? v3(u).multiplyScalar(na / Math.max(w, 1e-3)).addScaledVector(v3(v), nb / Math.max(h, 1e-3)).normalize().toArray()))
     grain.push(run, a * w + b * h * 0.6, seed, painted ? 1 : 0)
   }
@@ -142,11 +146,11 @@ function sweep(stations, colour, seed, { profile = PLANK, painted = false } = {}
 const steps = (from, to, n) => Array.from({ length: n + 1 }, (_, i) => lerp(from, to, i / n))
 const board = (from, to, n, at, w, h, colour, seed, options) => sweep(steps(from, to, n).map(x => ({ at: at(x), u: Z, v: Y, w: typeof w === 'function' ? w(x) : w, h: typeof h === 'function' ? h(x) : h })), colour, seed, options)
 
-function keel() {
+function keel(from = 0.01, to = 2.86, options) {
   const under = x => x < 1.5 ? -0.012 : lerp(-0.012, keelAt(x / LENGTH) - 0.03, smoothstep(x, 1.5, 2.3)), over = x => keelAt(x / LENGTH) + 0.004
-  return board(0.01, 2.86, 40, x => [x, (under(x) + over(x)) / 2, 0], 0.012, x => (over(x) - under(x)) / 2, OAK, 90)
+  return board(from, to, 40, x => [x, (under(x) + over(x)) / 2, 0], 0.012, x => (over(x) - under(x)) / 2, OAK, 90, options)
 }
-const keelson = () => board(0.004, 2.98, 40, x => [x, section(x, 0, p).y + 0.014, 0], x => 0.045 * (1 - 0.7 * smoothstep(x, 2.4, 2.98)), 0.012, OAK, 92)
+const keelson = (from = 0.004, to = 2.98, options) => board(from, to, 40, x => [x, section(x, 0, p).y + 0.014, 0], x => 0.045 * (1 - 0.7 * smoothstep(x, 2.4, 2.98)), 0.012, OAK, 92, options)
 function stem() {
   const line = [...steps(2.78, 3.196, 26).map(x => [x, keelAt(x / LENGTH), 0]), ...steps(0.5, 0.695, 4).map(y => [3.2 + 0.02 * (y - 0.47), y, 0])]
   return sweep(line.map((at, i) => {
@@ -154,12 +158,12 @@ function stem() {
     return { at: at.map((c, k) => c + 0.008 * v[k]), u: Z, v, w: 0.021, h: 0.03 }
   }), OAK, 91)
 }
-function rib(x, i) {
-  const around = [...steps(1, 0.03, 16).map(s => [s, -1]), ...steps(0.03, 1, 16).map(s => [s, 1])]
-  return sweep(around.map(([s, side]) => {
+const RIB_LINE = [...steps(1, 0.03, 16).map(s => [s, -1]), ...steps(0.03, 1, 16).map(s => [s, 1])]
+function rib(x, i, from = 0, to = RIB_LINE.length, options) {
+  return sweep(RIB_LINE.slice(from, to).map(([s, side]) => {
     const at = skin(x, s, -0.005, side), out = skin(x, s, 0.005, side)
     return { at, u: X, v: at.map((c, k) => (out[k] - c) * 100), w: 0.0135, h: 0.0065 }
-  }), OAK, 100 + i)
+  }), OAK, 100 + i, options)
 }
 const atHeight = (x, y) => section(x, solve(x, y, 'y'), p).z
 const SEAT = 0.315
@@ -185,7 +189,7 @@ const floorboard = i => {
   const middle = x => i * 2 * floorHalf(x) / FLOORBOARDS, half = x => floorHalf(x) / FLOORBOARDS - FLOOR_GAP / 2
   return board(0.32, 2.5, 32, x => [x, floorAt(x, Math.abs(middle(x)) + half(x)) + 0.015, middle(x)], half, 0.006, CEDAR, 122 + i)
 }
-const riser = side => sweep(steps(0.16, 2.66, 24).map(x => ({ at: [x, SEAT - 0.032, side * (atHeight(x, SEAT - 0.032) - 0.014)], u: Z, v: Y, w: 0.007, h: 0.02 })), OAK, 130 + side)
+const riser = (side, from = 0.16, to = 2.66, options) => sweep(steps(from, to, 24).map(x => ({ at: [x, SEAT - 0.032, side * (atHeight(x, SEAT - 0.032) - 0.014)], u: Z, v: Y, w: 0.007, h: 0.02 })), OAK, 130 + side, options)
 
 function transom() {
   const foot = keelAt(0) - 0.03, head = sheerAt(0), thick = 0.021
@@ -279,6 +283,10 @@ function timber() {
   return material
 }
 
+const KEEL_BREAKS = 1.42, UNBRACED = 0.36
+const standing = pieces => pieces.filter(p => !p.adrift).length / pieces.length
+export const holdsUntil = ({ strength, planks, ribs }) => strength * (planks ? UNBRACED + 0.9 * standing(planks) ** 3 : ribs ? 0.2 + 0.8 * Math.min(1.5 * standing(ribs), 1) : 1)
+
 export function buildClinker() {
   const wood = timber(), bronze = new THREE.MeshStandardMaterial({ color: 0xa9824a, metalness: 1, roughness: 0.34 }), copper = new THREE.MeshStandardMaterial({ color: 0xa5623c, metalness: 1, roughness: 0.42 })
   const group = new THREE.Group(), pieces = []
@@ -294,12 +302,36 @@ export function buildClinker() {
     pieces.push({ kind, strength, flat: new THREE.Vector3(...flat).normalize(), group: g, parent: group, home: new THREE.Vector3() })
     return g
   }
-  piece('frame', Infinity, Y, mesh(mergeGeometries([keel(), keelson(), stem(), ...RIBS.map(rib), riser(-1), riser(1)])))
+  const sound = mesh(mergeGeometries([keel(), keelson(), stem(), ...RIBS.map((x, i) => rib(x, i)), riser(-1), riser(1)])), timbers = new THREE.Group()
+  timbers.visible = false
+  group.add(sound, timbers)
+  const strut = (parent, grit, flat, braces, ...geometries) => {
+    const g = piece('frame', grit, flat, ...geometries.map(geometry => mesh(geometry)))
+    parent.add(g)
+    Object.assign(pieces.at(-1), { parent, braces })
+    return g
+  }
+  const bothSides = [-1, 1], aft = mesh(mergeGeometries([keel(0.01, KEEL_BREAKS, { splinters: [0, 0.16] }), keelson(0.004, KEEL_BREAKS - 0.09, { splinters: [0, 0.2] })]))
+  timbers.add(aft)
+  const fore = strut(timbers, 1.12, Z, { sides: bothSides, from: 0, to: LENGTH }, keel(KEEL_BREAKS, 2.86, { splinters: [0.12, 0] }), keelson(KEEL_BREAKS - 0.09, 2.98, { splinters: [0.14, 0] }))
+  strut(fore, 1.0, Z, { sides: bothSides, from: 2.2, to: LENGTH }, stem())
+  RIBS.forEach((x, i) => {
+    const port = 6 + Math.floor(6 * chance(i + 1)), starboard = RIB_LINE.length - 6 - Math.floor(6 * chance(i + 31)), floor = x > KEEL_BREAKS ? fore : timbers
+    strut(timbers, 0.78 + 0.3 * chance(i + 61), X, { sides: [-1], from: x, to: x, arm: true }, rib(x, i, 0, port + 1, { splinters: [0, 0.07] }))
+    strut(timbers, 0.78 + 0.3 * chance(i + 91), X, { sides: [1], from: x, to: x, arm: true }, rib(x, i, starboard, RIB_LINE.length, { splinters: [0.07, 0] }))
+    strut(floor, 1.0 + 0.4 * chance(i + 121), X, { sides: bothSides, from: x, to: x }, rib(x, i, port, starboard + 1, { splinters: [0.06, 0.06] }))
+  })
+  for (const side of bothSides) {
+    const snap = 1.3 + 0.3 * side * chance(side + 151)
+    strut(timbers, 0.8, Z, { sides: [side], from: 0.16, to: snap }, riser(side, 0.16, snap, { splinters: [0, 0.12] }))
+    strut(timbers, 0.86, Z, { sides: [side], from: snap, to: 2.66 }, riser(side, snap, 2.66, { splinters: [0.12, 0] }))
+  }
   for (const side of [-1, 1]) for (let j = 0; j < STRAKES; j++) {
     const joint = 1.5 + 0.37 * (j % 3 - 1)
     for (const [from, to] of [[0, joint], [joint, LENGTH - 0.004]]) {
       const heads = j ? rivets(j, side, from, to) : null
       piece('plank', 0.35 + 0.6 * Math.abs(Math.sin(j * 7.7 + side * 2.1 + from * 5)), outward((from + to) / 2, (j + 0.5) / STRAKES, side), mesh(strake(j, side, from, to)), ...(heads ? [mesh(heads, copper)] : []))
+      pieces.at(-1).spans = { side, from, to }
     }
   }
   piece('plank', 0.8, X, mesh(transom()))
@@ -319,5 +351,12 @@ export function buildClinker() {
     pieces.at(-1).home.copy(g.position)
     return g
   })
-  return { group, pieces, oars }
+  for (const p of pieces) if (p.braces) p.planks = pieces.filter(({ spans }) => spans && p.braces.sides.includes(spans.side) && spans.from <= p.braces.to && spans.to >= p.braces.from)
+  const arms = pieces.filter(p => p.braces?.arm)
+  for (const p of pieces) if (p.kind === 'plank' || p.kind === 'rail') {
+    const { side, from, to } = p.spans ?? { from: 0, to: LENGTH }
+    p.ribs = arms.filter(({ braces }) => (!side || braces.sides[0] === side) && braces.from >= from && braces.to <= to)
+  }
+  const showFrame = broken => { sound.visible = !broken; timbers.visible = broken }
+  return { group, pieces, oars, showFrame }
 }

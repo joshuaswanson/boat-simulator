@@ -1,0 +1,187 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { createSounder } from './beneath.js'
+import { breaker } from './breaker.js'
+import { createField } from './field.js'
+import { createLamps } from './lamps.js'
+import { createMirror } from './mirror.js'
+import { MotorYacht } from './motoryacht-motion.js'
+import { LINES, MAIN, PLATFORM, STERN, UPPER } from './motoryacht-plan.js'
+import { skin, worn } from './motoryacht-skin.js'
+import { createWalls } from './motoryacht-rain.js'
+import { openWater } from './open-water.js'
+import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
+import { createSplashes } from './spectacle.js'
+import { rainfall } from './weather.js'
+import { loadWheelhouse } from './wheelhouse.js'
+import { WHEELHOUSE_WIPERS, wetGlass } from './wipers.js'
+
+const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
+const KEEP_OUT = new THREE.Vector3(28.5, 11.5, 7.5)
+const INSIDE = new THREE.Box3(new THREE.Vector3(3.6, UPPER, -3.0), new THREE.Vector3(8.35, UPPER + 2.35, 3.0))
+const SCANNERS = { scanner: [new THREE.Vector3(-2.75, 11.6, 0), 2.5], sweeper: [new THREE.Vector3(-3.35, 12.46, 0), 4.4] }
+const WARM = 0xffd6a0, WHITE = 0xfff1da
+
+export const framing = {
+  scale: 3.7, makesItsOwnSpray: true, softest: 1.15,
+  outside: new THREE.Vector3(-60, 17, 62), target: new THREE.Vector3(0, 4.6, 0), nearest: 9, farthest: 330, clearance: 0.7, indoors: true,
+  closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25,
+  astern: new THREE.Vector3(-66, 17, 24), asternTarget: new THREE.Vector3(0, 4.6, 0), arrived: 0.9, riding: [16, 80],
+  shadow: { left: -30, right: 30, top: 27, bottom: -26, near: -30, far: 95 }, softness: 0.045, sunTarget: 5, room: 14,
+  seat: { eye: new THREE.Vector3(5.62, UPPER + 1.58, 0), roundTheSheet: 0, lookAhead: -0.19, steadying: 0.1 },
+}
+
+const LAMPS = [
+  ...[3.4, 3.8, 4.25].map(h => ({ x: -4.0, y: 10 + h, z: 0, size: 0.34, colour: WHITE })),
+  { x: 5.5, y: UPPER + 0.62, z: 3.16, size: 0.34, colour: 0x18ff60 }, { x: 5.5, y: UPPER + 0.62, z: -3.16, size: 0.34, colour: 0xff2a18 }, { x: -21.2, y: 3.42, z: 0, size: 0.3, colour: WHITE },
+  ...[-19, -16.4, -13.8].flatMap(x => [-1.2, 1.2].map(z => ({ x: x + 1, y: UPPER - 0.32, z, size: 0.16, colour: WARM }))),
+  ...[-9, -6, -3].flatMap(x => [-1.9, 1.9].map(z => ({ x: x + 5, y: 9.74, z, size: 0.16, colour: WARM }))),
+]
+
+function hullTable() {
+  const cell = 0.2, columns = Math.ceil(LINES.length / cell), rows = 50, top = [], DRY = 40, blank = Array(columns * rows).fill(0)
+  for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) {
+    const x = c * cell, z = Math.abs((r + 0.5 - rows / 2) * cell), step = Math.floor((x - 2.85) / 0.3)
+    const stairs = z > 2.35 && step >= 0 && step < 7, height = x < 2.95 && !stairs ? PLATFORM : stairs ? PLATFORM + (step + 1) * (MAIN - PLATFORM) / 7 : x > 37.2 ? LINES.sheer[Math.round(x / LINES.length * (LINES.columns - 1))] : DRY
+    top.push(height * 1000)
+  }
+  return { hull: { ...LINES, kind: 'yacht' }, deck: { cell, start: cell / 2, columns, rows, top, below: top, hooded: blank } }
+}
+
+async function loadPicture(renderer, name) {
+  const map = await new THREE.TextureLoader().loadAsync(`motoryacht/${name}.webp`)
+  Object.assign(map, { flipY: false, anisotropy: 4, format: THREE.RedFormat })
+  renderer.initTexture(map)
+  return map
+}
+
+export function createVessel({ renderer, scene, drift, spray, sound }) {
+  const ship = new MotorYacht(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
+  const running = { uHigh: { value: 1 }, uLit: worn.uLit, uTime: worn.uTime, uWet: worn.uWet }, turning = [], turned = new THREE.Matrix4()
+  const indoors = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(indoors.negate())
+  let wheelhouse, beacons, sounder, mirror, slam = 0, sinceSplash = 9
+  fromStern.position.x = STERN
+  model.position.x = -STERN
+  fromStern.add(model)
+  boat.add(fromStern)
+  root.add(boat)
+  washed.uDrowned.value = createField(new Float32Array(4), 1, 1, THREE.RGBAFormat)
+  washed.uWay = { value: 0 }
+  washed.uDeckLit = worn.uLit
+  const aboardWater = openWater(model)
+
+  function breakOn(spot, dt) {
+    const { x, z, rise, nx, nz, flare, isBow } = spot, c = Math.cos(ship.heading), s = Math.sin(ship.heading), outX = nx * c + nz * s, outZ = nz * c - nx * s
+    const facing = clamp(-(outX * WIND.x + outZ * WIND.y), 0, 1), curling = smoothstep(breaker.height * Math.exp(-((breaker.x - x) ** 2 + (breaker.z - z) ** 2) / 70), 1.2, 5), ploughing = isBow ? smoothstep(ship.speed, 3.2, 8) : 0
+    const storm = smoothstep(weather.force, 4, 9), hit = Math.min(smoothstep(rise, 1.7, 6.5) * storm * (isBow ? 1 : 0.10 + 0.4 * facing) + (isBow ? 0.8 : 0.5) * curling * (0.3 + 0.7 * facing), 1.3)
+    spot.burst = Math.max(spot.burst - 2.6 * dt, hit)
+    const strength = Math.max(spot.burst, 0.13 * ploughing * smoothstep(spot.x0, 14, 20))
+    if (strength < 0.05) return 0
+    const huge = 1 + 0.7 * smoothstep(weather.force, 8.5, 12) * Math.min(spot.burst, 1)
+    for (let i = 0; i < (isBow ? 260 : 70) * strength * dt + Math.random() - 0.4; i++) {
+      const power = (0.25 + 0.95 * Math.random() ** 1.5) * (0.5 + strength), r = Math.random(), along = 1.9 * (Math.random() - 0.5)
+      point.set(x + along * c + outX * 0.15, 0, z - along * s + outZ * 0.15)
+      point.y = Math.max(seenHeight(point.x, point.z), -2) + 0.1
+      const out = (1.5 + 2.6 * flare) * power * huge, up = (2.6 + 3.6 * storm * Math.min(spot.burst + 0.25, 1)) * huge * power
+      velocity.set(outX * out + 0.45 * ship.speed * c - drift.x, up, outZ * out - 0.45 * ship.speed * s - drift.y)
+      const kind = strength < 0.3 ? r < 0.12 ? 'mist' : 'drop' : r < 0.30 ? 'burst' : r < 0.30 + 0.24 * Math.min(spot.burst, 1) ? 'plume' : r < 0.62 ? 'sheet' : r < 0.70 ? 'mist' : 'drop'
+      spray.emit(point, velocity, 0.9 * huge, kind, kind === 'plume' ? 0.9 + 0.9 * huge * Math.random() : kind === 'drop' ? 1.3 : kind === 'mist' ? 1.6 : 1.1 + 0.9 * Math.random())
+    }
+    return Math.min(hit, 1)
+  }
+
+  function blowOffTheCrests(dt) {
+    const fury = smoothstep(weather.force, 8, 12)
+    for (let i = 0; i < 420 * fury * dt; i++) {
+      const a = 2 * Math.PI * Math.random(), r = 18 + 90 * Math.random(), x = r * Math.cos(a), z = r * Math.sin(a), y = seenHeight(x, z)
+      if (y < 1.7) continue
+      velocity.set(WIND.x * weather.wind * 0.6 - drift.x, 1.2 + 2 * Math.random(), WIND.y * weather.wind * 0.6 - drift.y)
+      spray.emit(point.set(x, y + 0.2, z), velocity, 2, Math.random() < 0.8 ? 'smoke' : 'plume', 1.5 + 2.4 * Math.random())
+    }
+  }
+
+  function work(t, dt) {
+    const gloom = Math.max(1 - weather.fair, squall.value)
+    worn.uLit.value = damp(worn.uLit.value, lerp(0.05, 1, gloom), 1, dt)
+    worn.uWet.value = damp(worn.uWet.value, rainfall(), rainfall() > worn.uWet.value ? 0.6 : 0.03, dt)
+    worn.uTime.value = t
+    washed.uWay.value = Math.abs(ship.speed)
+    for (const { part, still, hub, pace } of turning) part.matrix.copy(still).premultiply(turned.makeRotationY(-pace * t)).premultiply(turned.makeTranslation(hub))
+    wheelhouse.work(t, ship, gloom)
+  }
+
+  function lookFrom(camera) {
+    worn.uToYacht.value.copy(model.matrixWorld).invert()
+    camera.getWorldPosition(worn.uEye.value).applyMatrix4(worn.uToYacht.value)
+  }
+
+  return {
+    ship, washed, root, model: fromStern, aboardWater,
+    get slam() { return slam },
+    keepDry({ uToShelter, uShelter }) {
+      model.updateWorldMatrix(true, false)
+      uToShelter.value.copy(model.matrixWorld).invert().premultiply(aside)
+      uShelter.value.set(reach.x, reach.y, reach.z, 1)
+    },
+    async load() {
+      const [{ scene: yacht }, room, day, lamps] = await Promise.all([new GLTFLoader().setPath('motoryacht/').setMeshoptDecoder(MeshoptDecoder).loadAsync('motoryacht.glb'), loadWheelhouse(renderer), loadPicture(renderer, 'day'), loadPicture(renderer, 'lamps')])
+      const skins = {}, panes = []
+      wheelhouse = room
+      worn.uDay.value = day
+      worn.uLamps.value = lamps
+      yacht.updateMatrixWorld(true)
+      yacht.traverse(part => {
+        if (!part.isMesh) return
+        const { name } = part.material
+        part.material = skins[name] ??= skin(name)
+        part.castShadow = !part.material.transparent && name !== 'lamp'
+        part.receiveShadow = true
+        part.frustumCulled = false
+        if (part.material.transparent) part.renderOrder = -0.5
+        if (name === 'windscreen') panes.push(part)
+      })
+      for (const [name, [hub, pace]] of Object.entries(SCANNERS)) {
+        const part = yacht.getObjectByName(name)
+        part.updateMatrix()
+        part.matrixAutoUpdate = false
+        turning.push({ part, hub, pace, still: part.matrix.clone().premultiply(turned.makeTranslation(hub.clone().negate())) })
+      }
+      wheelhouse.room.position.y = UPPER
+      const { roofs, glass } = createWalls(yacht, panes, WHEELHOUSE_WIPERS, UPPER)
+      const wet = wetGlass(glass, worn.uWet, worn.uTime, { front: 1000, floor: 0, middle: 0 }, WHEELHOUSE_WIPERS)
+      beacons = createLamps(LAMPS, running)
+      model.add(yacht, wheelhouse.room, wet, beacons, createSplashes(roofs, running, { count: 5000, above: PLATFORM - 0.2, dry: INSIDE, smallest: 0 }))
+      sounder = createSounder(renderer, boat, model)
+      mirror = createMirror(renderer, scene, root, [wet], { sunlit: true })
+      return hullTable()
+    },
+    embark(heading) {
+      breaker.curls = true
+      ship.embark(heading)
+      ship.renew()
+    },
+    renew() { ship.renew() },
+    sound(camera) {
+      running.uHigh.value = renderer.domElement.height
+      lookFrom(camera)
+      beacons.visible = !INSIDE.containsPoint(worn.uEye.value)
+      wheelhouse.show(worn.uEye.value.distanceTo(wheelhouse.room.position) < 13)
+      sounder(camera)
+      mirror(camera, 0)
+    },
+    advance(t, dt, helm, throttle) {
+      ship.step(t, dt, helm, throttle)
+      work(t, dt)
+      blowOffTheCrests(dt)
+      let hardest = 0
+      for (const spot of ship.spots) hardest = Math.max(hardest, breakOn(spot, dt))
+      slam = Math.max(slam * Math.exp(-1.7 * dt), hardest * 0.8)
+      sinceSplash += dt
+      if (hardest > 0.55 && sinceSplash > 1.5) {
+        sinceSplash = 0
+        sound.splash(0.55 * hardest)
+      }
+    },
+  }
+}

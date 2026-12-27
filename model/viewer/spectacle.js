@@ -100,7 +100,7 @@ export function createBeams(lamps, uniforms) {
   }, 4)
 }
 
-export function createSplashes(geometry, uniforms, { count = 9000, above = MAIN_DECK, dry } = {}) {
+export function createSplashes(geometry, uniforms, { count = 9000, above = MAIN_DECK, dry, smallest = 0.5 } = {}) {
   const { array: p } = geometry.attributes.position, { array: n } = geometry.attributes.normal, { array: index } = geometry.index, flat = []
   let total = 0
   const spot = new THREE.Vector3()
@@ -108,7 +108,7 @@ export function createSplashes(geometry, uniforms, { count = 9000, above = MAIN_
     const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3]
     if (n[index[t] * 4 + 1] < 120 || p[a + 1] < above) continue
     const size = 0.5 * Math.abs((p[b] - p[a]) * (p[c + 2] - p[a + 2]) - (p[b + 2] - p[a + 2]) * (p[c] - p[a]))
-    if (size < 0.5) continue
+    if (size < smallest) continue
     flat.push([total += size, a, b, c])
   }
   const spots = new Float32Array(count * 3), seeds = Float32Array.from({ length: count }, Math.random)

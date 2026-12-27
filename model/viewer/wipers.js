@@ -4,9 +4,11 @@ import { rainfall } from './weather.js'
 const PACE = 3.4
 export const BRIDGE_WIPERS = { panes: 7, pitch: 9.6 / 7, first: -4.8, pivot: 2.29, long: 1.06, blade: 0.72, swing: 0.62 }
 export const CONTROL_ROOM_WIPERS = { panes: 13, pitch: 1.4, first: -9.1, pivot: 2.47, long: 1.28, blade: 0.86, swing: 0.44 }
+const RAKE = Math.atan2(2.2, 2.37)
+export const WHEELHOUSE_WIPERS = { panes: 3, pitch: 1.2, first: -1.8, pivot: 1.41, long: 1.18, blade: 0.84, swing: 0.44, screen: { foot: [9.6 - 1.02 * Math.tan(RAKE), 1.02, 0], rake: RAKE } }
 const phase = k => k * 0.55
 
-export function createWipers({ panes, pitch, first, pivot, long, blade: reach, swing }) {
+export function createWipers({ panes, pitch, first, pivot, long, blade: reach, swing, screen }) {
   const black = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6 })
   const arm = new THREE.BoxGeometry(0.012, long - 0.7 * reach, 0.016).translate(0, -(long - 0.7 * reach) / 2, 0), blade = new THREE.BoxGeometry(0.020, reach, 0.010).translate(-0.012, reach / 2 - long, 0), boss = new THREE.CylinderGeometry(0.026, 0.030, 0.05, 20).rotateZ(Math.PI / 2)
   const arms = Array.from({ length: panes }, (_, k) => {
@@ -15,9 +17,15 @@ export function createWipers({ panes, pitch, first, pivot, long, blade: reach, s
     wiper.add(...[arm, blade, boss].map(shape => new THREE.Mesh(shape, black)))
     return wiper
   })
-  let running = 0
+  let running = 0, mounted = arms
+  if (screen) {
+    const raked = new THREE.Group().add(...arms)
+    raked.position.fromArray(screen.foot)
+    raked.rotation.z = screen.rake
+    mounted = [raked]
+  }
   return {
-    arms,
+    mounted,
     sweep(t) {
       running = rainfall() > 0.15 ? 1 : 0
       arms.forEach((wiper, k) => { wiper.rotation.x = running ? swing * Math.sin(PACE * t + phase(k)) : swing })
@@ -29,7 +37,7 @@ export function wetGlass(geometry, wet, time, { front, floor, middle }, { pitch,
   const n = v => v.toFixed(6)
   const material = new THREE.ShaderMaterial({
     uniforms: { uWet: wet, uTime: time }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    vertexShader: 'varying vec3 vAt; varying float vAway; void main() { vAt = position; vec4 p = modelViewMatrix * vec4(position, 1.0); vAway = -p.z; gl_Position = projectionMatrix * p; }',
+    vertexShader: `${geometry.attributes.place ? 'attribute vec3 place;' : '#define place position'}\nvarying vec3 vAt; varying float vAway; void main() { vAt = place; vec4 p = modelViewMatrix * vec4(position, 1.0); vAway = -p.z; gl_Position = projectionMatrix * p; }`,
     fragmentShader: /* glsl */`
       uniform float uWet, uTime;
       varying vec3 vAt;

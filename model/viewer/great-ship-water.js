@@ -1,22 +1,5 @@
-export const greatShipGlsl = trail => /* glsl */`
-  uniform float uWay;
-  const float DECK_LOW = 16.4, STEM = 317.0;
-  float square(float v) { return v * v; }
-  float besideHull(vec2 b, float y) { return abs(b.y) - halfBreadth(vec3(clamp(b.x, 6.5, STEM + 2.0), y, 0.0)); }
-  float kelvin(float s, float z) {
-    float aft = max(s, 1.0), cusp = 0.31 * aft, wide = 5.0 + 0.055 * aft, deep = max(uWay * uWay, 9.0) / 9.81;
-    float divergent = cos((s * 0.80 + z * 0.60) / (deep * 0.64)) * exp(-square((z - cusp) / wide)), transverse = 0.42 * cos(s / deep) * (1.0 - smoothstep(0.7 * cusp, cusp + wide, z));
-    return (divergent * 1.25 + transverse * smoothstep(300.0, 360.0, s)) * smoothstep(10.0, 60.0, s) * exp(-s / 480.0);
-  }
-  float heaped(vec2 b) {
-    float s = STEM - b.x, d = max(besideHull(b, 1.0), 0.0);
-    if (s < -14.0 || s > 1100.0 || abs(b.y) > 420.0) return 0.0;
-    float long_ = max(5.6 * uWay * uWay, 12.0), rise = smoothstep(-6.0, 9.0, s), aft = max(s - 7.0, 0.0), alongside = 1.0 - smoothstep(300.0, 420.0, s);
-    float along = cos(6.2832 * aft / long_) * exp(-aft / 95.0) * rise * exp(-d / (5.0 + 0.08 * aft));
-    float drawn = -0.28 * exp(-d / 12.0) * smoothstep(20.0, 90.0, s) * smoothstep(330.0, 250.0, s);
-    float hump = 0.55 * exp(-square((s - 352.0) / 15.0)) * exp(-square(b.y / 11.0));
-    return 0.021 * min(uWay * uWay, 90.0) * ((along + drawn) * alongside + hump) + 0.0052 * min(uWay * uWay, 110.0) * kelvin(s, abs(b.y));
-  }
+const CARRIER_SEEN = /* glsl */`
+  const float DECK_LOW = 16.4;
   bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
     vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way;
     seen = vec3(0.0);
@@ -43,20 +26,117 @@ export const greatShipGlsl = trail => /* glsl */`
     vec3 e = p + v * t2;
     if (t2 > 0.0 && e.y > DECK_LOW && e.y < 20.0 && e.x > 14.0 && e.x < 326.0) { seen = grey * 0.75; return true; }
     return false;
+  }`
+
+const YACHT_SEEN = /* glsl */`
+  void clip(vec3 p, vec3 v, vec3 out_, float at, inout float enters, inout float leaves) {
+    float away = at - dot(p, out_), rate = dot(v, out_), t = away / (abs(rate) < 1e-5 ? 1e-5 : rate);
+    if (rate < 0.0) enters = max(enters, t); else leaves = min(leaves, t);
   }
-  float shipFoam(vec3 b, vec2 at, float web, vec4 trail_[${trail}], float far, out float milky) {
-    float s = STEM - b.x, d = besideHull(b.xz, 1.0), beside = smoothstep(3.0, 9.0, b.x), way = clamp(uWay / 9.0, 0.0, 1.5), foam = 0.0;
-    vec2 flow = vec2(b.x + uTime * uWay, b.z);
+  bool meetsHouse(vec3 p, vec3 v, vec3 low, vec3 high, vec4 ends, out float t, out vec3 hit) {
+    float leaves = 1e4, wide = high.z;
+    t = -1e4;
+    clip(p, v, vec3(0.0, 1.0, 0.0), high.y, t, leaves);
+    clip(p, v, vec3(0.0, -1.0, 0.0), -low.y, t, leaves);
+    clip(p, v, vec3(1.0, ends.y, 0.0), high.x + ends.y * low.y, t, leaves);
+    clip(p, v, vec3(-1.0, ends.x, 0.0), -low.x + ends.x * low.y, t, leaves);
+    for (float side = -1.0; side < 2.0; side += 2.0) {
+      clip(p, v, vec3(0.0, 0.0, side), wide, t, leaves);
+      clip(p, v, vec3(1.0, ends.y, side), high.x + ends.y * low.y + wide - ends.w, t, leaves);
+      clip(p, v, vec3(-1.0, ends.x, side), -low.x + ends.x * low.y + wide - ends.z, t, leaves);
+    }
+    hit = p + v * t;
+    return t > 0.0 && t < leaves;
+  }
+  bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
+    vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way + 1e-5, hit;
+    float side = p.z > 0.0 ? 1.0 : -1.0, t, sunny = 0.62 + 0.75 * max(normalize(mat3(uToBoat) * uLight).z * side, 0.0);
+    vec3 white = mix(vec3(0.30, 0.325, 0.34), vec3(0.62, 0.65, 0.67), uFair) * sunny, black = vec3(0.03, 0.036, 0.042);
+    seen = vec3(0.0);
+    if (-v.z * side > 0.02) {
+      t = max((p.z * side - 4.5) / (-v.z * side), 0.0);
+      for (int i = 0; i < 5; i++) {
+        vec3 h = p + v * t;
+        t = max(t + (h.z * side - max(halfBreadth(vec3(clamp(h.x, 0.1, uHull.x - 0.1), clamp(h.y, 0.0, uHull.z), 0.0)), 0.0)) / (-v.z * side) * 0.9, 0.0);
+      }
+      vec3 h = p + v * t;
+      float breadth = halfBreadth(vec3(h.x, clamp(h.y, 0.0, uHull.z), 0.0));
+      if (h.x > 0.0 && h.x < uHull.x && h.y < rail(h.x) + 0.05 && breadth > 0.03 && abs(h.z * side - breadth) < 0.35) {
+        float panes = step(3.0, h.y) * step(h.y, 4.1) * step(25.2, h.x) * step(h.x, 34.7);
+        seen = mix(mix(vec3(0.02, 0.03, 0.06), white, smoothstep(0.26, 0.36, h.y)), black, panes);
+        return true;
+      }
+    }
+    if (meetsHouse(p, v, vec3(7.6, 4.75, -4.4), vec3(36.6, 5.95, 4.4), vec4(0.0, 0.0, 1.6, 2.4), t, hit)) { seen = white; return true; }
+    if (meetsHouse(p, v, vec3(12.8, 2.3, -3.4), vec3(25.0, 4.8, 3.4), vec4(0.0, 0.0, 0.5, 0.1), t, hit) || meetsHouse(p, v, vec3(14.8, 5.0, -3.2), vec3(34.4, 7.4, 3.2), vec4(0.2, 0.93, 0.5, 1.3), t, hit)) {
+      float up = hit.y > 4.9 ? hit.y - 5.05 : hit.y - 2.0;
+      seen = mix(white, black, smoothstep(0.62, 0.70, up) * (1.0 - smoothstep(2.08, 2.16, up)));
+      return true;
+    }
+    if (meetsHouse(p, v, vec3(12.3, 7.35, -3.8), vec3(33.2, 7.7, 3.8), vec4(0.0, 0.0, 1.3, 2.2), t, hit) || meetsHouse(p, v, vec3(23.0, 7.6, -3.5), vec3(30.8, 8.5, 3.5), vec4(0.0, 0.6, 0.1, 1.9), t, hit)
+      || meetsHouse(p, v, vec3(18.2, 9.76, -2.7), vec3(27.7, 10.05, 2.7), vec4(0.0, 0.0, 1.0, 1.0), t, hit) || meetsHouse(p, v, vec3(18.4, 7.6, -2.74), vec3(20.5, 9.8, 2.74), vec4(-0.4, -0.6, 0.0, 0.0), t, hit)
+      || meetsHouse(p, v, vec3(20.3, 10.0, -0.75), vec3(23.3, 13.1, 0.75), vec4(0.1, 0.78, 0.0, 0.0), t, hit) || meetsHouse(p, v, vec3(20.9, 11.2, -2.2), vec3(22.0, 12.4, 2.2), vec4(0.0, 0.0, 0.3, 0.3), t, hit)) { seen = white * mix(0.8, 0.45, step(0.5, -normalize(v).y)); return true; }
+    return false;
+  }`
+
+const NO_GLOW = 'vec3 shipGlow(vec3 b, float foam) { return vec3(0.0); }'
+const YACHT_GLOW = /* glsl */`
+  uniform float uDeckLit;
+  vec3 shipGlow(vec3 b, float foam) {
+    float aft = max(-0.4 - b.x, 0.0), spread = 0.0;
+    for (int i = -2; i <= 2; i++) { vec2 d = vec2(aft - 0.6, (b.z - 1.35 * float(i)) * 1.5); spread += exp(-dot(d, d) / (0.8 + 0.9 * aft)) * exp(-aft / 4.5); }
+    vec3 lit = vec3(0.004, 0.115, 0.165) * spread * step(b.x, 0.3) * (0.55 + 0.9 * foam);
+    float beside = max(besideHull(b.xz / SIZE, 1.0) * SIZE, 0.0), along = smoothstep(-3.0, 4.0, b.x) * smoothstep(38.0, 30.0, b.x);
+    return uDeckLit * (lit + vec3(1.0, 0.74, 0.44) * along * exp(-beside / 3.2) * (0.012 + 0.10 * foam));
+  }`
+
+const SCALED = { size: 1, longer: 1, taller: 1, alongside: 1, wake: 14.5, jets: 6.5, step: 1, clearBeneath: '' }
+export const GREAT_SHIPS = {
+  carrier: { ...SCALED, seen: CARRIER_SEEN, glow: NO_GLOW },
+  yacht: { ...SCALED, size: 0.1451, longer: 2.2, taller: 2.1, alongside: 1.3, wake: 21, jets: 10.5, step: 0.3, clearBeneath: 'collar *= smoothstep(-5.0, -0.8, d); foam *= smoothstep(-5.0, -0.8, d);', seen: YACHT_SEEN, glow: YACHT_GLOW },
+}
+const n = v => v.toFixed(5)
+
+export const greatShipGlsl = (trail, ship) => /* glsl */`
+  uniform float uWay;
+  const float STEM = 317.0, SIZE = ${n(ship.size)};
+  #define FROUDE (uWay * ${n(ship.size ** -0.5)})
+  float square(float v) { return v * v; }
+  float besideHull(vec2 b, float y) { return abs(b.y) - halfBreadth(vec3(clamp(b.x, 6.5, STEM + 2.0), y, 0.0) * SIZE) / SIZE; }
+  float kelvin(float s, float z) {
+    float aft = max(s, 1.0), cusp = 0.31 * aft, wide = 5.0 + 0.055 * aft, deep = max(FROUDE * FROUDE, 9.0) / 9.81;
+    float divergent = cos((s * 0.80 + z * 0.60) / (deep * 0.64)) * exp(-square((z - cusp) / wide)), transverse = 0.42 * cos(s / deep) * (1.0 - smoothstep(0.7 * cusp, cusp + wide, z));
+    return (divergent * 1.25 + transverse * smoothstep(300.0, 360.0, s)) * smoothstep(10.0, 60.0, s) * exp(-s / 480.0);
+  }
+  float heaped(vec2 at) {
+    vec2 b = at / SIZE;
+    float s = STEM - b.x, d = max(besideHull(b, 1.0), 0.0);
+    if (s < -14.0 || s > 1100.0 || abs(b.y) > 420.0) return 0.0;
+    float long_ = max(5.6 * FROUDE * FROUDE, 12.0), rise = smoothstep(-6.0, 9.0, s), aft = max(s - 7.0, 0.0), alongside = 1.0 - smoothstep(300.0, 420.0, s);
+    float along = cos(6.2832 * aft / long_) * exp(-aft / 95.0) * rise * exp(-d / (5.0 + 0.08 * aft));
+    float drawn = -0.28 * exp(-d / 12.0) * smoothstep(20.0, 90.0, s) * smoothstep(330.0, 250.0, s);
+    float hump = 0.55 * exp(-square((s - 352.0) / 15.0)) * exp(-square(b.y / 11.0));
+    return ${n(ship.size * ship.taller)} * (0.021 * min(FROUDE * FROUDE, 90.0) * ((along + drawn) * alongside + hump) + 0.0052 * min(FROUDE * FROUDE, 110.0) * kelvin(s, abs(b.y)));
+  }
+  ${ship.seen}
+  ${ship.glow}
+  vec2 heapedGrade(vec2 at, float heap) { return vec2(heaped(at + vec2(${n(ship.step)}, 0.0)) - heap, heaped(at + vec2(0.0, ${n(ship.step)})) - heap) / ${n(ship.step)}; }
+  float shipFoam(vec3 from_, vec2 at, float web, vec4 trail_[${trail}], float far, out float milky) {
+    vec3 b = from_ / SIZE;
+    float s = STEM - b.x, d = besideHull(b.xz, 1.0), beside = smoothstep(3.0, 9.0, b.x), way = clamp(FROUDE / 9.0, 0.0, 1.5), foam = 0.0;
+    vec2 flow = vec2(b.x + uTime * FROUDE, b.z);
     milky = 0.0;
     float rough_ = vnoise(flow * vec2(0.16, 0.30)) * 0.6 + vnoise(flow * vec2(0.45, 0.9)) * 0.4;
     if (s > -5.0 && s < 330.0 && d < 60.0) {
-      float aft = max(s, 0.0), wide = (1.2 + 7.5 * smoothstep(-2.0, 22.0, s) * exp(-aft / 65.0) + 1.5 * smoothstep(60.0, 260.0, s) + 2.4 * uSlam * exp(-aft / 80.0)) * (0.35 + 0.75 * way) * (0.12 + 1.9 * square(vnoise(flow * vec2(0.21, 0.35) + 3.0) * 0.6 + vnoise(flow * vec2(0.9, 1.7)) * 0.4 + 0.12));
+      float aft = max(s, 0.0), wide = ${n(ship.alongside)} * (1.2 + 7.5 * smoothstep(-2.0, 22.0, s) * exp(-aft / 65.0) + 1.5 * smoothstep(60.0, 260.0, s) + 2.4 * uSlam * exp(-aft / 80.0)) * (0.35 + 0.75 * way) * (0.12 + 1.9 * square(vnoise(flow * vec2(0.21, 0.35) + 3.0) * 0.6 + vnoise(flow * vec2(0.9, 1.7)) * 0.4 + 0.12));
       float collar = (1.0 - smoothstep(0.25 * wide, wide, d)) * smoothstep(-4.0, 1.0, s) * smoothstep(0.02, 0.4, way) * beside;
       foam = collar * smoothstep(0.36, 0.86, web + 0.42 * collar + 0.3 * (rough_ - 0.5)) * 0.9;
+      ${ship.clearBeneath}
       milky = 0.8 * collar;
       float arm = d - 0.19 * max(s - 8.0, 0.0), sheet = exp(-arm * arm / (5.0 + 0.10 * aft)) * smoothstep(6.0, 26.0, s) * exp(-aft / 110.0) * way;
       foam = max(foam, sheet * smoothstep(0.42, 0.72, web + 0.30 * sheet + 0.35 * (rough_ - 0.5)));
       float scattered = (1.0 - smoothstep(3.0, 9.0 + 0.09 * aft, d)) * smoothstep(20.0, 90.0, s) * way * beside;
+      ${ship.clearBeneath && 'scattered *= smoothstep(-5.0, -0.8, d); sheet *= smoothstep(-5.0, -0.8, d);'}
       foam = max(foam, 0.75 * scattered * smoothstep(0.60, 0.86, web + 0.55 * (rough_ - 0.42)));
     }
     if (all(greaterThan(at, uWakeBounds.xy)) && all(lessThan(at, uWakeBounds.zw))) {
@@ -73,13 +153,18 @@ export const greatShipGlsl = trail => /* glsl */`
           lon = dot(still, dir);
         }
       }
+      nearest /= SIZE;
+      aside /= SIZE;
+      lon /= SIZE;
+      still /= SIZE;
+      aft /= ${n(ship.size * ship.longer)};
       float astern = smoothstep(10.0, 5.0, b.x) * min(power, 1.15) * (1.0 - smoothstep(420.0, 590.0, aft));
       float bank = aside > 0.0 ? 7.3 : 61.7, wander = vnoise(vec2(lon * 0.036, bank)) * 0.6 + vnoise(vec2(lon * 0.13, bank)) * 0.4 - 0.5;
-      float body = 14.5 + 0.052 * aft + (3.0 + 9.0 * smoothstep(0.0, 160.0, aft)) * wander, across = nearest / body;
+      float body = ${n(ship.wake)} + 0.052 * aft + (3.0 + 9.0 * smoothstep(0.0, 160.0, aft)) * wander, across = nearest / body;
       float roil = vnoise(still * 0.10) * 0.45 + vnoise(still * 0.27 + 5.0) * 0.33 + vnoise(still * 0.71 + 9.0) * 0.22;
       float streaks = vnoise(vec2(lon * 0.030, aside * 0.42 + 2.5 * roil)) * 0.6 + vnoise(vec2(lon * 0.085, aside * 1.10 + 3.0 * roil)) * 0.4;
       float inside = 1.0 - smoothstep(0.72, 1.06, across + 0.35 * (roil - 0.5)), fresh = exp(-aft / 62.0), old = exp(-aft / 260.0);
-      float jets = exp(-square((nearest - 6.5) / 5.5)) * fresh, rim = exp(-square((across - 0.93) / 0.13)) * old;
+      float jets = exp(-square((nearest - ${n(ship.jets)}) / 5.5)) * fresh, rim = exp(-square((across - 0.93) / 0.13)) * old;
       float cover = astern * inside * (0.95 * fresh + 0.55 * jets + old * (0.16 + 1.0 * smoothstep(0.38, 0.74, streaks))) + 0.62 * astern * rim * smoothstep(0.30, 0.66, roil * 0.6 + streaks * 0.4);
       cover = clamp(cover, 0.0, 1.0);
       float fine = mix(web, 0.36, smoothstep(110.0, 420.0, far)), torn = smoothstep(0.80 - 0.78 * cover, 1.12 - 0.62 * cover, fine + 0.62 * (roil - 0.30));

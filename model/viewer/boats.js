@@ -1,12 +1,14 @@
 import * as carrier from './carrier.js'
+import * as motoryacht from './motoryacht.js'
 import * as oilrig from './oilrig.js'
 import * as rowboat from './rowboat.js'
 import * as yacht from './yacht.js'
 
 export const BOATS = {
-  yacht: { title: 'Sailboat', ...yacht },
   rowboat: { title: 'Rowboat', ...rowboat },
-  carrier: { title: 'Aircraft carrier', ...carrier },
+  yacht: { title: 'Sailboat', ...yacht },
+  motoryacht: { title: 'Motor yacht', ...motoryacht },
   oilrig: { title: 'Oil rig', ...oilrig },
+  carrier: { title: 'Aircraft carrier', ...carrier },
 }
 export const FIRST = 'yacht'

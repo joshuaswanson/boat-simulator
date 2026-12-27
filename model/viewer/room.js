@@ -103,10 +103,10 @@ async function load(renderer, path, { colour = false, tiled = false, single = fa
 const skin = (renderer, name, options) => skins.get(name) ?? skins.set(name, load(renderer, `bridge/${name}`, { tiled: true, ...options })).get(name)
 
 export async function loadRoom(renderer, spec) {
-  const { folder, screens, moving, finishes = {}, lamplight = 1 } = spec, textures = {}, keep = async (name, map) => { textures[name] = await map }
+  const { folder, screens, moving, finishes = {}, lamplight = 1, daylight = 1 } = spec, textures = {}, keep = async (name, map) => { textures[name] = await map }
   const [{ scene: model }] = await Promise.all([
     new GLTFLoader().setPath(`${folder}/`).setMeshoptDecoder(MeshoptDecoder).loadAsync(`${folder}.glb`),
-    ...[...new Set(Object.values(FINISH).map(([name]) => name).filter(name => name && name !== 'decals'))].flatMap(name => [keep(`${name}-colour`, skin(renderer, `${name}-colour`, { colour: true })), keep(`${name}-relief`, skin(renderer, `${name}-relief`))]),
+    ...[...new Set(Object.values({ ...FINISH, ...finishes }).map(([name]) => name).filter(name => name && name !== 'decals'))].flatMap(name => [keep(`${name}-colour`, skin(renderer, `${name}-colour`, { colour: true })), keep(`${name}-relief`, skin(renderer, `${name}-relief`))]),
     keep('decals', load(renderer, `${folder}/decals`, { colour: true })), ...['day', 'lamps'].map(name => keep(name, load(renderer, `${folder}/${name}`, { single: true }))),
   ])
   const shared = { uDay: { value: textures.day }, uLamps: { value: textures.lamps }, uDaylight: { value: new THREE.Vector3() }, uLamplight: { value: new THREE.Vector3() }, uToRoom: { value: new THREE.Matrix4() }, uGlass: { value: 1 } }
@@ -126,7 +126,7 @@ export async function loadRoom(renderer, spec) {
   })
   for (const map of Object.values(screens.maps)) renderer.initTexture(map)
   const room = new THREE.Group()
-  room.add(model, ...wipers.arms)
+  room.add(model, ...wipers.mounted)
   return {
     room,
     show(aboard) {
@@ -135,7 +135,7 @@ export async function loadRoom(renderer, spec) {
     work(t, ship, gloom) {
       const { fair } = weather, lightning = flash.value.z
       shared.uToRoom.value.copy(room.matrixWorld).invert()
-      shared.uDaylight.value.set(0.92 + 0.1 * fair, 1.0 + 0.06 * fair, 1.06 + 0.06 * fair).multiplyScalar(BRIGHTEST * (38 + 24 * fair) * (1 - 0.3 * squall.value) + 40 * lightning)
+      shared.uDaylight.value.set(0.92 + 0.1 * fair, 1.0 + 0.06 * fair, 1.06 + 0.06 * fair).multiplyScalar(BRIGHTEST * daylight * (38 + 24 * fair) * (1 - 0.3 * squall.value) + 40 * lightning)
       shared.uLamplight.value.set(1.0, 0.95, 0.86).multiplyScalar(BRIGHTEST * lamplight * (13 + 12 * gloom))
       shared.uGlass.value = 0.55
       for (const { part, hub, turn, offHub } of levers) part.matrix.copy(offHub).premultiply(turn(ship, turned)).premultiply(turned.makeTranslation(hub))

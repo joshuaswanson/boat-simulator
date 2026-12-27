@@ -4,7 +4,7 @@ import { nearby, weather } from './sea.js'
 const MIRRORED = 3, SHARPNESS = 0.6
 const { smoothstep } = THREE.MathUtils
 
-export function createMirror(renderer, scene, root, hidden) {
+export function createMirror(renderer, scene, root, hidden, { sunlit = false } = {}) {
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 }), frame = new THREE.Vector2(), clear = new THREE.Color(), dry = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 0)]
   scene.traverse(o => { if (o.isLight) o.layers.enable(MIRRORED) })
   return (camera, level) => {
@@ -14,6 +14,9 @@ export function createMirror(renderer, scene, root, hidden) {
     renderer.getDrawingBufferSize(frame).multiplyScalar(SHARPNESS).floor()
     if (target.width !== frame.x || target.height !== frame.y) target.setSize(frame.x, frame.y)
     root.traverse(o => { if (o.isMesh && !hidden.includes(o)) o.layers.enable(MIRRORED) })
+    const shaded = []
+    if (sunlit) root.traverse(o => { if (o.isMesh && o.receiveShadow) shaded.push(o) })
+    for (const o of shaded) o.receiveShadow = false
     const layers = camera.layers.mask, shadows = renderer.shadowMap.autoUpdate, alpha = renderer.getClearAlpha(), { fog } = scene
     renderer.getClearColor(clear)
     root.scale.y = -1
@@ -33,6 +36,7 @@ export function createMirror(renderer, scene, root, hidden) {
     renderer.shadowMap.autoUpdate = shadows
     scene.fog = fog
     camera.layers.mask = layers
+    for (const o of shaded) o.receiveShadow = true
     root.scale.y = 1
     root.position.y = 0
     root.updateMatrixWorld(true)

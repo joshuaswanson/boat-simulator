@@ -5,6 +5,8 @@
     "pack": "node pack.mjs ../viewer/la-vie-en-rose-storm.glb",
     "bridge": "node solid.mjs /tmp/lv1/bridge-raw.glb ../viewer/bridge/bridge.glb",
     "control-room": "node solid.mjs /tmp/lv1/control-room-raw.glb ../viewer/control-room/control-room.glb",
+    "motoryacht": "node solid.mjs /tmp/lv1/motoryacht-raw.glb ../viewer/motoryacht/motoryacht.glb",
+    "wheelhouse": "node solid.mjs /tmp/lv1/wheelhouse-raw.glb ../viewer/wheelhouse/wheelhouse.glb",
     "airwing": "for craft in hornet hornet-spread hawkeye seahawk tractor phalanx cart crane covers; do node solid.mjs /tmp/lv1/$craft-raw.glb ../viewer/airwing/$craft.glb; done"
   },
   "dependencies": {

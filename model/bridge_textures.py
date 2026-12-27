@@ -1,9 +1,10 @@
 """Draws the carrier bridge's tiling surfaces and its atlas of labels, papers and dials. Run: uv run --no-project --with pillow --with numpy bridge_textures.py"""
-import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter
+
+from room_atlas import Atlas, font
 
 OUT = Path(__file__).parent / "viewer" / "bridge"
 rng = np.random.default_rng(7)
@@ -98,87 +99,23 @@ surface("leather", 0.72 + 0.28 * crease - 0.08 * scuffs, 0.55 - 0.16 * crease + 
 surface("plastic", 0.92 + 0.08 * noise(S, 200, 2), 0.50 + 0.12 * broad + 0.2 * scuffs, noise(S, 256, 1), 1.1)
 surface("metal", 0.86 + 0.14 * brushed, 0.24 + 0.22 * brushed + 0.25 * scuffs, brushed, 0.9)
 
-ATLAS = 2048
-atlas = Image.new("RGB", (ATLAS, ATLAS), (128, 128, 128))
-where, cursor = {}, [6, 6, 0]
-fonts = {w: next(i for i in range(12) if ImageFont.truetype("/System/Library/Fonts/HelveticaNeue.ttc", 10, index=i).getname()[1] == w) for w in ("Regular", "Bold", "Condensed Bold")}
-font = lambda size, weight="Bold": ImageFont.truetype("/System/Library/Fonts/HelveticaNeue.ttc", int(size), index=fonts[weight])
-
-
-def place(name, picture):
-    w, h = picture.size
-    if cursor[0] + w + 6 > ATLAS:
-        cursor[:] = [6, cursor[1] + cursor[2] + 8, 0]
-    atlas.paste(picture, (cursor[0], cursor[1]))
-    where[name] = [cursor[0] / ATLAS, 1 - (cursor[1] + h) / ATLAS, (cursor[0] + w) / ATLAS, 1 - cursor[1] / ATLAS]
-    cursor[0] += w + 8
-    cursor[2] = max(cursor[2], h)
-
-
-def engraved(name, text, back=(18, 18, 19), ink=(226, 226, 220), size=26):
-    lines = text.split("\n")
-    f = font(size, "Condensed Bold")
-    w, h = int(max(f.getlength(t) for t in lines)) + 28, int(len(lines) * size * 1.12) + 16
-    p = Image.new("RGB", (w, h), back)
-    g = ImageDraw.Draw(p)
-    for i, t in enumerate(lines):
-        g.text((w / 2, 8 + size * 1.12 * (i + 0.5)), t, font=f, fill=ink, anchor="mm")
-    place(name, p)
-
-
+atlas = Atlas(rng)
 LABELS = ["1JV", "21MC", "SOUND POWERED\nTELEPHONE", "COLLISION\nALARM", "GENERAL ALARM", "CHEMICAL ALARM", "FLIGHT CRASH", "NAV LIGHTS", "MASTHEAD", "STERN LT", "WHISTLE", "ANCHOR LT", "DECK EDGE", "440V 60HZ", "115V 60HZ", "JB 4-61-2", "JB 4-61-7", "PILOTHOUSE\n09-157-0-C", "WINDOW HEAT", "WIPER NO 3", "GYRO REPEATER", "RUDDER ANGLE", "STEERING\nCONTROL", "DIMMER", "RED LIGHTING", "SPEAKER 3", "FAN", "IC PANEL 2", "TEST", "RESET"]
 for i, text in enumerate(LABELS):
-    engraved(f"label{i}", text, *([(226, 224, 214), (20, 20, 20)] if i % 5 == 3 else [(150, 22, 16), (240, 238, 230)] if "ALARM" in text or "CRASH" in text else []))
+    atlas.engraved(f"label{i}", text, *([(226, 224, 214), (20, 20, 20)] if i % 5 == 3 else [(150, 22, 16), (240, 238, 230)] if "ALARM" in text or "CRASH" in text else []))
 
 
-def paper(name, w, h, title, rows, columns=4, tint=(232, 230, 220)):
-    p = Image.new("RGB", (w, h), tint)
-    g = ImageDraw.Draw(p)
-    g.text((w / 2, h * 0.055), title, font=font(h * 0.036), fill=(25, 25, 28), anchor="mm")
-    top = h * 0.11
-    for r in range(rows + 1):
-        yy = top + (h * 0.84) * r / rows
-        g.line([(w * 0.06, yy), (w * 0.94, yy)], fill=(90, 92, 96), width=2)
-        if r == rows:
-            continue
-        for c in range(columns):
-            xx = w * (0.075 + 0.88 * c / columns)
-            if rng.random() < 0.84:
-                g.text((xx, yy + h * 0.42 / rows), "".join(rng.choice(list("ABCDEFGHIKLMNOPRSTUVW 0123456789"), rng.integers(3, 9))), font=font(min(h * 0.44 / rows, 17), "Regular"), fill=(40, 42, 52) if rng.random() < 0.8 else (30, 50, 130), anchor="lm")
-    for c in range(columns + 1):
-        g.line([(w * (0.06 + 0.88 * c / columns), top), (w * (0.06 + 0.88 * c / columns), h * 0.95)], fill=(90, 92, 96), width=2)
-    place(name, p)
+atlas.paper("watchbill", 340, 440, "WATCH BILL", 18)
+atlas.paper("frequencies", 300, 390, "BRIDGE TO BRIDGE", 14, 3)
+atlas.paper("checklist", 300, 390, "HEAVY WEATHER CHECK LIST", 16, 2, (236, 226, 178))
+atlas.paper("sheet", 320, 420, "SHIP CHARACTERISTICS", 20, 2)
 
 
-paper("watchbill", 340, 440, "WATCH BILL", 18)
-paper("frequencies", 300, 390, "BRIDGE TO BRIDGE", 14, 3)
-paper("checklist", 300, 390, "HEAVY WEATHER CHECK LIST", 16, 2, (236, 226, 178))
-paper("sheet", 320, 420, "SHIP CHARACTERISTICS", 20, 2)
-
-
-def dial(name, title, marks, sweep, needle, size=300, back=(14, 15, 16), ink=(230, 230, 222), minor=5):
-    big = size * 3
-    p = Image.new("RGB", (big, big), back)
-    g = ImageDraw.Draw(p)
-    spot = lambda t, r: (big / 2 + r * big * np.sin(t), big / 2 - r * big * np.cos(t))
-    n = (len(marks) - 1) * minor
-    for k in range(n + 1):
-        t = np.radians(sweep[0] + (sweep[1] - sweep[0]) * k / n)
-        g.line([spot(t, 0.455), spot(t, 0.40 if k % minor == 0 else 0.43)], fill=ink, width=9 if k % minor == 0 else 4)
-        if k % minor == 0:
-            g.text(spot(t, 0.335), marks[k // minor], font=font(big * 0.066), fill=ink, anchor="mm")
-    g.text((big / 2, big * 0.64), title, font=font(big * 0.045), fill=ink, anchor="mm")
-    t = np.radians(needle)
-    g.polygon([spot(t, 0.41), spot(t + 1.57, 0.016), spot(t + 3.14, 0.09), spot(t - 1.57, 0.016)], fill=(236, 120, 30))
-    g.ellipse([big * 0.465, big * 0.465, big * 0.535, big * 0.535], fill=(60, 60, 62))
-    place(name, p.resize((size, size), Image.LANCZOS))
-
-
-dial("dial0", "RUDDER ANGLE", ["35", "20", "10", "0", "10", "20", "35"], (-120, 120), 0)
-dial("dial1", "SHAFT RPM", ["0", "40", "80", "120", "160", "200"], (-130, 130), -20)
-dial("dial2", "WIND KNOTS", ["0", "20", "40", "60", "80", "100"], (-130, 130), -72)
-dial("dial3", "SPEED KNOTS", ["0", "10", "20", "30", "40"], (-130, 130), -10)
-dial("clock", "ZULU", ["24", "2", "4", "6", "8", "10", "12", "14", "16", "18", "20", "22", "24"], (0, 360), 214, 300, (228, 228, 220), (20, 20, 22))
+atlas.dial("dial0", "RUDDER ANGLE", ["35", "20", "10", "0", "10", "20", "35"], (-120, 120), 0)
+atlas.dial("dial1", "SHAFT RPM", ["0", "40", "80", "120", "160", "200"], (-130, 130), -20)
+atlas.dial("dial2", "WIND KNOTS", ["0", "20", "40", "60", "80", "100"], (-130, 130), -72)
+atlas.dial("dial3", "SPEED KNOTS", ["0", "10", "20", "30", "40"], (-130, 130), -10)
+atlas.dial("clock", "ZULU", ["24", "2", "4", "6", "8", "10", "12", "14", "16", "18", "20", "22", "24"], (0, 360), 214, 300, (228, 228, 220), (20, 20, 22))
 
 W, H = 1000, 700
 land = noise(1024, 3, 6)[:H, :W] + np.linspace(-0.10, 0.22, W)
@@ -207,6 +144,5 @@ g.line(track, fill=(40, 42, 60), width=3)
 for px, py in track:
     g.ellipse([px - 7, py - 7, px + 7, py + 7], outline=(40, 42, 60), width=2)
 g.rectangle([0, 0, W - 1, H - 1], outline=(60, 62, 70), width=9)
-place("chart", chart)
-atlas.save(OUT / "decals.webp", quality=94, method=6)
-(Path(__file__).parent / "bridge_decals.json").write_text(json.dumps({"labels": len(LABELS), "where": where}))
+atlas.place("chart", chart)
+atlas.save(OUT / "decals.webp", Path(__file__).parent / "bridge_decals.json", len(LABELS))

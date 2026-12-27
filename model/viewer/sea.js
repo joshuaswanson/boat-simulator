@@ -593,6 +593,9 @@ export function createSea(hull, deck, light, washed) {
           bool landsOnHull = beyond > 0.0 && beyond < 8.0;
           vec3 seen = landsOnHull ? texture2D(uBeneath, bent).rgb : still;
           float run = landsOnHull ? mix(path, min(beyond, 4.0), smoothstep(0.0, 0.3, path)) : path;
+          #ifdef SMALL
+          run = run * 2.4 + 0.12 * smoothstep(0.0, 0.05, path);
+          #endif
           vec3 through = seenThrough(run, min(uGale * 0.5, 1.0)) * (1.0 - fresnel) * (1.0 - clamp(foam, 0.0, 0.95));
           gl_FragColor.rgb = mix(still, mix(gl_FragColor.rgb, seen, through), smoothstep(0.0, 0.03, path));
         }

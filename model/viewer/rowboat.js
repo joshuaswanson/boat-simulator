@@ -106,7 +106,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
 
   function splash(dt) {
     sinceSplash += dt
-    const whole = ship.intact > 0.5, hit = ship.splashing
+    const whole = ship.intact > 0.5, hit = ship.splashing * lerp(0.25, 1, smoothstep(weather.force, 4, 9))
     slam = Math.max(slam * Math.exp(-2.5 * dt), clamp(hit, 0, 1))
     lap(dt)
     if (ship.sinking) bubbleUp()

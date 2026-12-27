@@ -5,7 +5,7 @@ import { TRAIL, WIND, advanceSea, waterFlow, waterHeight, weather } from './sea.
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const G = 9.81, WATER = 1025, AIR = 1.22
-const MASS = 105, INERTIA = new THREE.Vector3(17, 70, 66), HEART = 0.27
+const MASS = 210, INERTIA = new THREE.Vector3(26, 105, 99), HEART = 0.27
 const TIMBER_VOLUME = 0.155
 const STEP = 1 / 120
 const STROKE = 2.5, DRIVE = 0.42, PULL = 62, BLADE_LEVER = 1.15
@@ -17,7 +17,7 @@ const RAIL_POINTS = 11
 const BAILING = 0.016
 const HARD_KNOCK = 9
 const TOSSES_PER_SECOND = 0.62
-const ENDURANCE = 60
+const ENDURANCE = 36
 const SECONDS_TO_FOUNDER = 6, SEA_FLOOR = 14
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 

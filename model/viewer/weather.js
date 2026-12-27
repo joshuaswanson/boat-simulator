@@ -78,6 +78,7 @@ export function createSpray(drift, capacity = 22000) {
           reach = size * (1.0 + min(length(v.xy) * 0.07, 0.8));
         }
         p.xy += across * position.x * width + heading * position.y * reach;
+        if (kind > 1.5) p.xyz *= max(1.0 - 1.3 * size / length(p.xyz), 0.4);
         vUv = position.xy;
         vLook = look.yzw;
         gl_Position = look.y >= 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * p;

@@ -13,8 +13,8 @@ import { createPad } from './pad.js'
 import { createWaterline } from './waterline.js'
 import { createLens } from './lens.js'
 import { createSound } from './sound.js'
-import * as rowboat from './rowboat.js'
-import * as yacht from './yacht.js'
+import { BOATS, FIRST } from './boats.js'
+import { createPicker } from './picker.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 const LIGHT = new THREE.Vector3(0.62, 0.42, -0.66).normalize()
@@ -101,11 +101,11 @@ const HELM = { KeyA: 1, ArrowLeft: 1, KeyD: -1, ArrowRight: -1 }, THROTTLE = { K
 const held = new Set(), steering = document.querySelectorAll('#steering button'), views = document.querySelectorAll('#view button')
 const pad = createPad(document.getElementById('pad'))
 const drift = new THREE.Vector2(3, 0), spray = createSpray(drift), sound = createSound(document.getElementById('sound'))
-const fleet = Object.fromEntries(Object.entries({ yacht, rowboat }).map(([name, { createVessel, framing }]) => {
+const fleet = Object.fromEntries(Object.entries(BOATS).map(([name, { createVessel, framing }]) => {
   const vessel = createVessel({ renderer, scene, light: LIGHT, drift, spray, sound })
   return [name, { framing, vessel, helm: createHelmView(renderer.domElement, vessel.ship, framing.seat) }]
 }))
-let { framing, vessel, helm, sea } = fleet.yacht, { ship } = vessel, boat = ship.group
+let { framing, vessel, helm, sea } = fleet[FIRST], { ship } = vessel, boat = ship.group
 const aboutShip = { velocity: drift, get heading() { return ship.heading } }
 function frameBoat() {
   aimSun()
@@ -180,9 +180,7 @@ addEventListener('keydown', e => {
   e.preventDefault()
   setPaused(!paused)
 })
-const boats = document.querySelectorAll('#boats button')
-const showBoat = () => boats.forEach(b => b.setAttribute('aria-pressed', String(fleet[b.value].vessel === vessel)))
-showBoat()
+const picker = createPicker(BOATS, FIRST, name => changeBoat(name))
 let justChanged = false
 function changeBoat(name) {
   if (fleet[name].vessel === vessel) return
@@ -205,9 +203,8 @@ function changeBoat(name) {
   if (auto) ship.holdCourse()
   setAboard(aboard)
   helm.zoom = zoom
-  showBoat()
+  picker.show(name)
 }
-boats.forEach(b => b.addEventListener('click', () => { changeBoat(b.value); b.blur() }))
 const again = document.getElementById('again')
 again.addEventListener('click', () => { vessel.renew(); again.blur() })
 const lightning = createLightning(sound.thunder)
@@ -355,9 +352,11 @@ function dive(aboardWater) {
 }
 
 async function start() {
-  const lines = { yacht: await vessel.load(share => { fill(0.95 * share) }), rowboat: await fleet.rowboat.vessel.load() }
-  for (const [name, { hull, deck }] of Object.entries(lines)) fleet[name].sea = createSea(hull, deck, LIGHT, fleet[name].vessel.washed, fleet[name].vessel.aboardWater.surface)
-  ;({ sea } = fleet.yacht)
+  await Promise.all(Object.entries(fleet).map(async ([name, member]) => {
+    const { hull, deck } = await member.vessel.load(name === FIRST ? share => { fill(0.95 * share) } : () => {})
+    member.sea = createSea(hull, deck, LIGHT, member.vessel.washed, member.vessel.aboardWater.surface)
+  }))
+  ;({ sea } = fleet[FIRST])
   scene.add(sea.mesh)
   const shark = createShark(renderer, scene)
   const dolphins = createDolphins(renderer, scene, aboutShip, splashOf, sound.splash)
@@ -372,7 +371,7 @@ async function start() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) castOff = 1
     approach(0)
   })
-  for (const waiting of [fleet.rowboat.vessel.root, fleet.rowboat.sea.mesh]) renderer.compileAsync(waiting, camera, scene)
+  for (const waiting of Object.values(fleet)) if (waiting.vessel !== vessel) for (const part of [waiting.vessel.root, waiting.sea.mesh]) renderer.compileAsync(part, camera, scene)
   const advance = dt => {
     t += dt
     changeWeather(t, dt)

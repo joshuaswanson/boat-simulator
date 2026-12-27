@@ -533,11 +533,13 @@ export function createSea(hull, deck, light, washed, aboard) {
           if (beam < 0.0 ? over < 0.0 : over < 0.0 && clearOf > -0.004) discard;
           if ((!upright || over > 0.0 || beam < 0.0 || clearOf > -0.02 * uGirth) && vBody.z > -0.012) discard;
         #else
-        bool pouring = upright && vPour > 0.9;
+        bool pouring = upright && vPour > 0.9, holed = false;
         #ifdef SMALL
+          float away = -(viewMatrix * vec4(vPos, 1.0)).z;
+          holed = soundingAt(gl_FragCoord.xy / vec2(textureSize(uBeneath, 0))) - away > uHull.x;
           if (upright && over > 0.0 && vPour < 0.0 && !fromTheDeep && abs(b.z) < halfBreadth(vec3(b.x, rail(b.x), b.z)) - 0.01) discard;
         #endif
-        if (hb > 0.02 && gap < -0.02 * uGirth && !fromTheDeep) {
+        if (hb > 0.02 && gap < -0.02 * uGirth && !fromTheDeep && !holed) {
           float drowned = upright ? texture2D(uDrowned, deckAt).a : 1.0;
           if (b.y < solid - 0.02 || over < 0.0 && drowned < 0.5 && !pouring) discard;
           held = pouring ? 1.0 : smoothstep(0.2, 0.7, drowned);

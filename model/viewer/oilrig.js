@@ -1,17 +1,21 @@
 import * as THREE from 'three'
 import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
+import { showDetail } from './detail.js'
 import { createField } from './field.js'
+import { createLamps } from './lamps.js'
+import { openWater } from './open-water.js'
 import { LOOKOUT, FLARE, LEGS, UNDERSIDE, buildPlatform } from './platform.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { Semisub } from './semisub.js'
 import { bakeLight } from './occlusion.js'
 import { createBeams, createDrains, createSplashes, createWindsock } from './spectacle.js'
 import { rainfall } from './weather.js'
-import { depthFirst, paintedSigns, weatheredSteel, worn } from './weathering.js'
+import { createWear, depthFirst, paintedSigns, weatheredSteel } from './weathering.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
-const UP = new THREE.Vector3(0, 1, 0), REACH = 0.12, SMALL_THINGS_SHOW_WITHIN = 0.16, FITTINGS_CAST_WITHIN = 55
+const UP = new THREE.Vector3(0, 1, 0)
+const LIT_SPACE = { from: new THREE.Vector3(-74, -24, -58), span: new THREE.Vector3(144, 114, 104) }, worn = createWear(LIT_SPACE)
 const KEEP_OUT = new THREE.Vector3(58, 21, 46)
 
 export const framing = {
@@ -20,44 +24,6 @@ export const framing = {
   astern: new THREE.Vector3(-168, 52, 62), asternTarget: new THREE.Vector3(0, 27, 0), arrived: 1.5, riding: [40, 120],
   shadow: { left: -88, right: 88, top: 84, bottom: -84, near: -130, far: 190 }, softness: 0.11, sunTarget: 22, room: 58,
   seat: { eye: LOOKOUT.clone().setZ(-LOOKOUT.z), roundTheSheet: 0, lookAhead: -0.13, steadying: 0.2 },
-}
-
-function createLamps(lamps, uniforms) {
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(lamps.flatMap(({ x, y, z }) => [x, y, z]), 3))
-  geometry.setAttribute('tint', new THREE.Float32BufferAttribute(lamps.flatMap(({ colour }) => new THREE.Color(colour).toArray()), 3))
-  geometry.setAttribute('size', new THREE.Float32BufferAttribute(lamps.map(({ size }) => size), 1))
-  const points = new THREE.Points(geometry, new THREE.ShaderMaterial({
-    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */`
-      attribute vec3 tint;
-      attribute float size;
-      uniform float uHigh, uLit;
-      varying vec3 vTint;
-      varying float vCore;
-      void main() {
-        vec4 p = viewMatrix * modelMatrix * vec4(position, 1.0);
-        float metre = projectionMatrix[1][1] * uHigh * 0.5 / max(-p.z, 0.1), wide = size * (1.3 + 3.2 * uLit) * metre;
-        gl_PointSize = clamp(wide, 3.0, 180.0);
-        vCore = clamp(0.16 * size * metre / gl_PointSize * 2.0, 0.05, 0.5);
-        vTint = tint * exp(p.z / 520.0);
-        p.xyz *= 1.0 - 0.6 / max(length(p.xyz), 1.0);
-        gl_Position = projectionMatrix * p;
-      }`,
-    fragmentShader: /* glsl */`
-      uniform float uLit;
-      varying vec3 vTint;
-      varying float vCore;
-      void main() {
-        float r = length(gl_PointCoord - 0.5) * 2.0;
-        if (r > 1.0) discard;
-        float halo = pow(1.0 - r, 3.0) * 0.32 * uLit, core = 1.0 - smoothstep(vCore, vCore * 1.8, r);
-        gl_FragColor = vec4(vTint * halo + mix(vTint, vec3(1.0), 0.6) * core * (0.35 + 0.65 * uLit), 1.0);
-      }`,
-  }))
-  points.frustumCulled = false
-  points.renderOrder = 4
-  return points
 }
 
 function createFlame(uniforms) {
@@ -116,15 +82,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   Object.assign(washed, { uLeg: { value: ship.legs.map(() => new THREE.Vector4()) }, uSet: { value: new THREE.Vector2(1, 0) }, uBlaze: { value: new THREE.Vector4() }, uDeckLit: worn.uLit })
   worn.uRun.value = ship.legs.map(({ x0, z0 }) => new THREE.Vector4(x0, z0, 0, 0))
 
-  const over = new THREE.Vector4()
-  const aboardWater = {
-    flow: { volume: 0, stir: 0 }, meshes: [],
-    planeAt({ x, y, z }, _, out) {
-      const sea = seenHeight(x, z)
-      return out.set((seenHeight(x + REACH, z) - sea) / REACH, -1, (seenHeight(x, z + REACH) - sea) / REACH, sea - y)
-    },
-    depthOver(eye) { return clamp(this.planeAt(eye, model, over).w, -1, 9) },
-  }
+  const aboardWater = openWater(model)
 
   function breakOn(leg, dt) {
     const { x, z, radius, rise, level } = leg, curling = smoothstep(breaker.height * Math.exp(-((breaker.x - x) ** 2 + (breaker.z - z) ** 2) / 90), 1.5, 5)
@@ -206,9 +164,9 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     ship, washed, root: boat, model, aboardWater,
     get slam() { return slam },
     async load() {
-      platform = await buildPlatform(weatheredSteel())
+      platform = await buildPlatform(weatheredSteel(worn))
       model.add(platform.group)
-      const flame = createFlame(burning), lamps = createLamps(platform.lamps, lighting), { geometry, map } = platform.signs.build(renderer), signs = new THREE.Mesh(geometry, paintedSigns(map))
+      const flame = createFlame(burning), lamps = createLamps(platform.lamps, lighting), { geometry, map } = platform.signs.build(renderer), signs = new THREE.Mesh(geometry, paintedSigns(map, worn))
       const front = new THREE.Mesh(platform.frame, depthFirst())
       front.frustumCulled = false
       front.renderOrder = -2
@@ -219,7 +177,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       flame.position.copy(FLARE)
       windsock = createWindsock(platform.sockAt)
       model.add(flame, lamps, signs, windsock.root, createDrains(running), createBeams(platform.lamps.filter(lamp => lamp.towards), running), createSplashes(platform.frame, running))
-      bakeLight(platform.frame, platform.lamps.filter(({ colour }) => (colour & 255) > 0x80 && colour >> 16 === 255), ({ open, lamplight }) => {
+      bakeLight({ position: platform.frame.attributes.position.array, index: platform.frame.index.array }, platform.lamps.filter(({ colour }) => (colour & 255) > 0x80 && colour >> 16 === 255), LIT_SPACE, ({ open, lamplight }) => {
         worn.uOpen.value = open
         worn.uLamplight.value = lamplight
       })
@@ -235,12 +193,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     sound(camera) {
       lighting.uHigh.value = renderer.domElement.height
       worn.uToRig.value.copy(boat.matrixWorld).invert()
-      const metresPerPixel = 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height
-      for (const fitting of platform.fittings) {
-        const { boundingSphere, userData, index } = fitting.geometry, away = Math.max(point.copy(boundingSphere.center).applyMatrix4(boat.matrixWorld).distanceTo(camera.position) - boundingSphere.radius, 0)
-        fitting.geometry.setDrawRange(0, away * metresPerPixel < SMALL_THINGS_SHOW_WITHIN && away < 120 ? index.count : userData.bulk)
-        fitting.castShadow = away < FITTINGS_CAST_WITHIN
-      }
+      showDetail(platform.fittings, camera, renderer.domElement.height)
       sounder(camera)
     },
     advance(t, dt, helm, throttle) {

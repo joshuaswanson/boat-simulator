@@ -1,7 +1,5 @@
 import * as THREE from 'three'
 
-export const FROM = new THREE.Vector3(-74, -24, -58), SPAN = new THREE.Vector3(144, 114, 104)
-
 function volume(data, [x, y, z]) {
   const texture = new THREE.Data3DTexture(data, x, y, z)
   texture.minFilter = texture.magFilter = THREE.LinearFilter
@@ -12,11 +10,11 @@ function volume(data, [x, y, z]) {
 
 export const everywhere = (...value) => volume(new Uint8Array(value), [1, 1, 1])
 
-export function bakeLight(geometry, lamps, onBaked) {
-  const worker = new Worker(new URL('./occlusion-worker.js', import.meta.url)), span = SPAN.toArray()
+export function bakeLight({ position, index }, lamps, { from, span }, onBaked) {
+  const worker = new Worker(new URL('./occlusion-worker.js', import.meta.url))
   worker.onmessage = ({ data: { open, lamplight } }) => {
     worker.terminate()
-    onBaked({ open: volume(open, span), lamplight: volume(lamplight, span) })
+    onBaked({ open: volume(open, span.toArray()), lamplight: volume(lamplight, span.toArray()) })
   }
-  worker.postMessage({ position: geometry.attributes.position.array, index: geometry.index.array, lamps: lamps.map(({ x, y, z, size }) => ({ x, y, z, size })), from: FROM.toArray(), span })
+  worker.postMessage({ position, index, lamps: lamps.map(({ x, y, z, size }) => ({ x, y, z, size })), from: from.toArray(), span: span.toArray() })
 }

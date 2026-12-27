@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createMurk, createSea, createSky, flash, seenHeight, squall, submerged, updateSquall, setForce, weather } from './sea.js'
-import { createSpray, createSpindrift, createRain } from './weather.js'
+import { createSpray, createSpindrift, createRain, shelter } from './weather.js'
 import { createLightning } from './lightning.js'
 import { createHelmView } from './helm.js'
 import { immersed } from './beneath.js'
@@ -436,6 +436,7 @@ async function start() {
     if (aboard) helm.update(dt, !paused)
     const listener = aboard ? helm.camera : camera, depth = aboard ? aboardWater.depthOver(helm.camera.position, model) : sunk
     if (!paused) sound.update(t, { ship, slam: vessel.slam, pool: aboardWater.flow, camera: listener, aboard, depth })
+    shelter.value = aboard && framing.indoors || 0
     if (aboard) {
       shark.hide()
       murk.update(-1)
@@ -444,7 +445,7 @@ async function start() {
       spray.points.visible = rain.lines.visible = true
       under.style.opacity = 0
       waterline.update(t, depth, helm.camera, model, aboardWater)
-      lens.update(paused ? 0 : dt, depth, helm.camera, rain)
+      lens.update(paused ? 0 : dt, depth, helm.camera, framing.indoors ? undefined : rain)
       spray.resize(renderer.domElement.height, helm.camera.fov)
       vessel.sound(helm.camera)
       return renderer.render(scene, helm.camera)

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { BENEATH_GLSL, beneath, immersed, lookBeneath } from './beneath.js'
 import { createField } from './field.js'
+import { greatShipGlsl } from './great-ship-water.js'
 import { BREAKER_GLSL, breaker, breakerAt, thrownForward } from './breaker.js'
 
 export const WIND = new THREE.Vector2(-0.64, 0.77).normalize()
@@ -15,6 +16,17 @@ const WAVES = [
   const c = Math.cos(turn), s = Math.sin(turn), k = 2 * Math.PI / length
   return { x: WIND.x * c - WIND.y * s, z: WIND.x * s + WIND.y * c, length, height: amplitude, k, amplitude, phase: i * 2.4 + k * 9 }
 })
+
+const SWELL = [[268, 1, 0.16], [193, 0.62, -0.30]].map(([length, share, turn], i) => {
+  const c = Math.cos(turn), s = Math.sin(turn)
+  return { x: WIND.x * c - WIND.y * s, z: WIND.x * s + WIND.y * c, k: 2 * Math.PI / length, share, amplitude: 0, phase: 1.3 + 2.1 * i }
+})
+const SWELL_HEIGHT = [[1, 0.03], [4, 0.14], [7, 0.55], [9, 1.3], [11, 2.7], [12, 3.7]]
+export const swell = { runs: false }
+
+export function swellAt(x, z) {
+  return swell.runs ? SWELL.reduce((y, w) => y + w.amplitude * Math.cos(w.k * (w.x * x + w.z * z) + w.phase), 0) : 0
+}
 
 export const origin = new THREE.Vector2()
 export const weather = { force: 7, gale: 1, fair: 0, hurricane: 0, wind: 15.5, steepness: 0.82, uniforms: { uGale: { value: 1 }, uFair: { value: 0 }, uHurricane: { value: 0 } } }
@@ -34,6 +46,7 @@ export function setForce(force) {
     w.amplitude = w.height * height
     fold += w.k * w.amplitude
   }
+  for (const w of SWELL) w.amplitude = w.share * table(SWELL_HEIGHT, force)
   Object.assign(weather, {
     force, steepness: Math.min(0.82, 0.92 / fold), wind: 0.836 * force ** 1.5,
     gale: THREE.MathUtils.clamp((force - 3) / 4, 0, 2), fair: 1 - THREE.MathUtils.smoothstep(force, 2.5, 6.3),
@@ -47,7 +60,7 @@ export function setForce(force) {
 export function advanceSea(dx, dz, dt) {
   origin.x += dx
   origin.y += dz
-  for (const w of WAVES) w.phase = (w.phase + w.k * (w.x * dx + w.z * dz) - Math.sqrt(G * w.k) * dt) % (2 * Math.PI)
+  for (const w of [...WAVES, ...SWELL]) w.phase = (w.phase + w.k * (w.x * dx + w.z * dz) - Math.sqrt(G * w.k) * dt) % (2 * Math.PI)
 }
 
 export function waterHeight(x, z, shortest = 5) {
@@ -68,8 +81,11 @@ export function waterHeight(x, z, shortest = 5) {
     px = x - dx
     pz = z - dz
   }
-  return y + breakerAt(x, z)
+  return y + breakerAt(x, z) + swellAt(x, z)
 }
+
+const FINELY_MESHED = 135
+const meshSpacing = away => swell.runs ? Math.max(2, (away - FINELY_MESHED) * 0.03) : Math.max(away * 0.03, 1e-3)
 
 export function seenHeight(x, z, secondsAhead = 0) {
   const thrown = thrownForward(x, z)
@@ -78,7 +94,7 @@ export function seenHeight(x, z, secondsAhead = 0) {
   const { smoothstep } = THREE.MathUtils
   let px = x, pz = z, y = 0
   for (let pass = 0; pass < 4; pass++) {
-    const spacing = Math.max(Math.hypot(px, pz) * 0.03, 1e-3)
+    const spacing = meshSpacing(Math.hypot(px, pz))
     let dx = 0, dz = 0
     y = 0
     for (const w of WAVES) {
@@ -90,7 +106,7 @@ export function seenHeight(x, z, secondsAhead = 0) {
     px = x - dx
     pz = z - dz
   }
-  return y + breakerAt(x, z)
+  return y + breakerAt(x, z) + swellAt(x, z)
 }
 
 export function crestSurge(x, z, surge) {
@@ -266,10 +282,17 @@ function foamLace() {
   })
 }
 
-function ringGrid(rings, spokes, outer) {
+function farReachingRings() {
+  const radii = [2]
+  while (radii.at(-1) < 2600) radii.push(radii.at(-1) + Math.max(1.8, (radii.at(-1) - FINELY_MESHED) * 0.027))
+  return ringGrid(radii.length, 640, i => radii[i])
+}
+
+const growingRings = (rings, outer) => i => 0.4 * (outer / 0.4) ** (i / (rings - 1))
+function ringGrid(rings, spokes, radius) {
   const position = new Float32Array((rings * spokes + 1) * 3), index = []
   for (let i = 0; i < rings; i++) {
-    const r = 0.4 * (outer / 0.4) ** (i / (rings - 1))
+    const r = radius(i)
     for (let j = 0; j < spokes; j++) {
       const a = 2 * Math.PI * (j + (i % 2) / 2) / spokes, o = (i * spokes + j + 1) * 3
       position[o] = r * Math.cos(a)
@@ -430,11 +453,12 @@ function decks(deck) {
 
 export const lace = { value: foamLace() }
 
-let ripples, rings
+let ripples, rings, farRings
 export function createSea(hull, deck, light, washed, aboard) {
   ripples ??= rippleSlopes()
-  rings ??= ringGrid(330, 420, 2600)
-  const small = hull.length < 6
+  rings ??= ringGrid(330, 420, growingRings(330, 2600))
+  const small = hull.length < 6, vast = hull.length > 100
+  if (vast) farRings ??= farReachingRings()
   const half = createField(Float32Array.from(hull.half), hull.columns, hull.rows, THREE.RedFormat)
   const sheer = createField(Float32Array.from(hull.sheer), hull.columns, 1, THREE.RedFormat)
   const uniforms = {
@@ -444,9 +468,10 @@ export function createSea(hull, deck, light, washed, aboard) {
     uWave: { value: WAVES.map(w => new THREE.Vector4(w.x, w.z, w.k, w.amplitude)) },
     uBreaker: { value: new THREE.Vector4() }, uBreakerSize: { value: new THREE.Vector3(0, 6, 0) },
     uPhase: { value: WAVES.map(() => 0) }, uDrift: { value: origin }, uSheer: { value: sheer },
-    uWakeBounds: { value: new THREE.Vector4() }, uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector4()) },
+    uWakeBounds: { value: new THREE.Vector4() }, uRolling: { value: SWELL.map(() => new THREE.Vector4()) }, uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector4()) },
   }
   const legs = hull.legs ? { LEGS: hull.legs } : {}, LEGS_GLSL = legsGlsl(hull.legs ?? 1)
+  const greatShip = greatShipGlsl(TRAIL)
   const water = defines => new THREE.ShaderMaterial({
     uniforms, side: THREE.DoubleSide, transparent: true, defines,
     vertexShader: /* glsl */`
@@ -480,6 +505,15 @@ export function createSea(hull, deck, light, washed, aboard) {
       float vnoise(vec2 p) { return 0.5; }
       ${LEGS_GLSL}
       #endif
+      #ifdef VAST
+      uniform vec4 uRolling[${SWELL.length}];
+      uniform vec3 uLight;
+      uniform float uFair, uTime, uSlam;
+      uniform vec4 uWakeBounds;
+      uniform vec2 uDrift;
+      float vnoise(vec2 p) { return 0.5; }
+      ${greatShip}
+      #endif
       #ifdef ABOARD
       attribute vec3 body;
       varying vec3 vBody;
@@ -496,7 +530,11 @@ export function createSea(hull, deck, light, washed, aboard) {
       #else
       void main() {
         vec3 p = position;
+        #ifdef VAST
+        float reach = length(p.xz), spacing = max(2.0, (reach - ${FINELY_MESHED.toFixed(1)}) * 0.03);
+        #else
         float reach = length(p.xz), spacing = reach * 0.03;
+        #endif
         vec3 slope = vec3(0.0);
         float fold = 0.0, trail = 0.0;
         vRest = p.xz;
@@ -538,6 +576,19 @@ export function createSea(hull, deck, light, washed, aboard) {
         vec2 leaning;
         p.y += piledUp(p.xz, leaning);
         slope.xz += leaning;
+        #endif
+        #ifdef VAST
+        vec2 level = (uToBoat * vec4(p, 1.0)).xz;
+        float heap = heaped(level);
+        vec3 rolling = vec3(0.0);
+        for (int i = 0; i < ${SWELL.length}; i++) {
+          float at = dot(uRolling[i].xy, p.xz) + uRolling[i].w;
+          rolling += vec3(-uRolling[i].xy * sin(at), cos(at)) * uRolling[i].z;
+        }
+        vec2 leans = vec2(heaped(level + vec2(1.0, 0.0)) - heap, heaped(level + vec2(0.0, 1.0)) - heap);
+        p.y += heap + rolling.z;
+        slope.xz -= rolling.xy;
+        slope.xz -= vec2(leans.x * uToBoat[0].x + leans.y * uToBoat[0].z, leans.x * uToBoat[2].x + leans.y * uToBoat[2].z);
         #endif
         vPour = 1.0;
         vec3 b = (uToBoat * vec4(p, 1.0)).xyz;
@@ -592,6 +643,9 @@ export function createSea(hull, deck, light, washed, aboard) {
       #ifdef LEGS
       ${LEGS_GLSL}
       #endif
+      #ifdef VAST
+      ${greatShip}
+      #endif
       centroid varying vec3 vPos;
       varying vec3 vSlope;
       varying vec2 vRest;
@@ -609,6 +663,10 @@ export function createSea(hull, deck, light, washed, aboard) {
         vec3 b = (uToBoat * vec4(vPos, 1.0)).xyz;
         bool upright = uToBoat[1].y > ${UPRIGHT};
         float over = b.y - rail(b.x), hb = uFoundered || !upright && over > ABOVE_THE_CABIN || uGirth < 0.9 && (!upright || over > 0.12 || b.y < -0.15) ? -1.0 : halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = abs(b.z) - hb;
+        #ifdef VAST
+        if (upright && b.y > uHull.y && b.y < uHull.z && b.x > 5.7 && abs(b.z) < halfBreadth(b) - 0.35) discard;
+        hb = -1.0;
+        #endif
         vec2 deckAt = (b.xz - uSolidSpan.xy) * uSolidSpan.zw;
         float held = 1.0, solid = uToBoat[1].y > 0.8 ? texture2D(uSolid, deckAt).r : texture2D(uSolid, deckAt).g, clear = 1.0 - smoothstep(-0.08, 0.14, over);
         if (!upright) clear = 1.0 - smoothstep(0.4 * ABOVE_THE_CABIN, ABOVE_THE_CABIN, over);
@@ -716,6 +774,15 @@ export function createSea(hull, deck, light, washed, aboard) {
             if (meetsRig(vPos, uLight, blocked)) shaded = 1.0;
           }
         #endif
+        #ifdef VAST
+          vec3 plating;
+          float shaded = 0.0;
+          if (far < 900.0) {
+            if (meetsShip(vPos, normalize(r), plating)) mirror = plating;
+            vec3 blocked;
+            if (meetsShip(vPos, uLight, blocked)) shaded = 1.0;
+          }
+        #endif
         float crest = smoothstep(0.2, 2.6, vPos.y / max(uGale, 1.0));
         vec3 deep = mix(vec3(0.010, 0.030, 0.038), vec3(0.022, 0.072, 0.074), crest);
         deep = mix(deep, vec3(0.008, 0.050, 0.078), uFair * 0.8);
@@ -723,7 +790,7 @@ export function createSea(hull, deck, light, washed, aboard) {
         deep += vec3(0.02, 0.115, 0.095) * crest * crest * (0.35 + 1.4 * through) * (1.0 - facing * 0.5);
         vec3 c = mix(deep, mirror, fresnel);
         float glint = pow(max(dot(normalize(uLight + toEye), n), 0.0), 220.0);
-        #ifdef LEGS
+        #if defined(LEGS) || defined(VAST)
           glint *= 1.0 - shaded;
           c *= 1.0 - 0.30 * shaded * uFair;
         #endif
@@ -753,6 +820,11 @@ export function createSea(hull, deck, light, washed, aboard) {
         const bool aboard = true;
         breaking = spent = 0.0;
         foam = 0.0;
+        #elif defined(VAST)
+        const bool aboard = true;
+        float milky, washing = shipFoam(b, vPos.xz, lace, uTrail, far, milky);
+        c = mix(c, vec3(0.075, 0.215, 0.215) * (0.55 + 0.45 * uFair), 0.62 * milky * (1.0 - 0.7 * fresnel));
+        foam = max(foam, washing);
         #else
         bool aboard = hb > 0.02 && gap < -0.02 * uGirth;
         #endif
@@ -806,6 +878,9 @@ export function createSea(hull, deck, light, washed, aboard) {
           }
           clearAir *= 1.0 + 1.6 * uPour;
         #endif
+        #ifdef VAST
+          clearAir *= 2.0 + 3.0 * uPour;
+        #endif
         float haze = 1.0 - exp(-pow(far / clearAir, 1.35));
         c = mix(c, skyBase(vec3(-toEye.x, 0.0, -toEye.z)), haze);
         gl_FragColor = vec4(c, held);
@@ -837,19 +912,21 @@ export function createSea(hull, deck, light, washed, aboard) {
       }`,
   })
   if (aboard) aboard.material = water({ SMALL: 1, ABOARD: 1 })
-  const mesh = new THREE.Mesh(rings, water({ ...small && { SMALL: 1 }, ...legs }))
-  mesh.frustumCulled = false
-  mesh.renderOrder = -1
-  mesh.onBeforeRender = lookBeneath
+  const surface = new THREE.Mesh(vast ? farRings : rings, water({ ...small && { SMALL: 1 }, ...vast && { VAST: 1 }, ...legs }))
+  surface.frustumCulled = false
+  surface.renderOrder = -1
+  surface.onBeforeRender = lookBeneath
   return {
-    mesh,
+    mesh: surface,
     update(t, boat, slam, trail) {
+      swell.runs = vast
+      if (vast) SWELL.forEach((w, i) => { uniforms.uRolling.value[i].set(w.x * w.k, w.z * w.k, w.amplitude, w.phase) })
       uniforms.uGale.value = weather.gale
       uniforms.uFair.value = weather.fair
       uniforms.uSteepness.value = weather.steepness
       uniforms.uTime.value = t
       trail.forEach((p, i) => uniforms.uTrail.value[i].copy(p))
-      const xs = trail.map(p => p.x), zs = trail.map(p => p.y), margin = 9
+      const xs = trail.map(p => p.x), zs = trail.map(p => p.y), margin = vast ? 45 : 9
       uniforms.uWakeBounds.value.set(Math.min(...xs) - margin, Math.min(...zs) - margin, Math.max(...xs) + margin, Math.max(...zs) + margin)
       WAVES.forEach((w, i) => {
         uniforms.uPhase.value[i] = w.phase

@@ -1,4 +1,5 @@
 import { HALF_WIDE, MAIN_DECK } from './platform.js'
+import { loft, steps } from './loft.js'
 import { CANVAS, DECK, GELCOAT, GRATING, METAL, PAINT, RUBBER, at } from './steel.js'
 
 const ORANGE = 0xf0600e, DOOR = 0xe2560a, YELLOW = 0xd99a12, GREY = 0x8f979a, DARK = 0x2e3437, BLACK = 0x15181a, STEEL = 0xa9adab, BRASS = 0x8b6f35, WHITE = 0xe9e8e0, TAPE = 0xf4f5f0, TINTED = 0x0b1013, ROPE = 0xe2dcc6, BLUE = 0x1f4d78
@@ -37,31 +38,6 @@ const towerFace = (end, side) => Object.assign((u, high) => {
   const lean = towerAt(0, high), slim = 1 - 0.13 * high, rounded = (1 - Math.abs(u) ** 5.5) ** (1 / 5.5)
   return end ? at(TOWER.x + end * TOWER.long * slim * rounded, lean.y, u * TOWER.wide * slim) : at(TOWER.x + u * TOWER.long * slim, lean.y, side * TOWER.wide * slim * rounded)
 }, { core: at(TOWER.x, HEADROOM, 0) })
-const steps = (from, to, count) => Array.from({ length: count + 1 }, (_, i) => from + (to - from) * i / count)
-
-function loft(s, place, rows, hex, { kind = GELCOAT, about = at(0, 0, 0), slight = false } = {}) {
-  const across = (list, i) => list[Math.min(i + 1, list.length - 1)].clone().sub(list[Math.max(i - 1, 0)])
-  const normals = rows.map((row, k) => row.map((_, i) => across(row, i).cross(across(rows.map(r => r[i]), k)).normalize()))
-  const outward = rows.reduce((sum, row, k) => sum + row.reduce((t, p, i) => t + normals[k][i].dot(p.clone().sub(about)), 0), 0) > 0
-  if (!outward) {
-    rows = rows.toReversed()
-    normals.reverse().forEach(row => row.forEach(n => n.negate()))
-  }
-  const color = [hex >> 16 & 255, hex >> 8 & 255, hex & 255], first = s.count, wide = rows[0].length, index = slight ? s.slightIndex : s.index
-  s.start(false)
-  rows.forEach((row, k) => {
-    let along = 0
-    row.forEach((p, i) => {
-      if (i) along += p.distanceTo(row[i - 1])
-      s.corner(p.clone().add(place), normals[k][i], color, kind, p.x, along, 0, 0)
-    })
-  })
-  for (let k = 0; k < rows.length - 1; k++) for (let i = 0; i < wide - 1; i++) {
-    const p = first + k * wide + i, q = p + 1, r = p + wide
-    index.push(p, q, r + 1, p, r + 1, r)
-  }
-}
-
 const coreOf = (surface, p) => surface.core ?? at(p.x * 0.8, 0.2, 0)
 const outOf = (surface, u, v) => {
   const d = 0.004, p = surface(u, v), n = surface(u + d, v).sub(surface(u - d, v)).cross(surface(u, v + d).sub(surface(u, v - d))).normalize()

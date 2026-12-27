@@ -2,8 +2,8 @@ import * as THREE from 'three'
 
 const SIZE = 2048
 export const NAME = 'ATLANTIC ROSE'
-const plate = (text, back, ink, head) => ({ text, back, ink, head })
-const SIGNS = {
+export const plate = (text, back, ink, head) => ({ text, back, ink, head })
+export const PLATFORM_SIGNS = {
   name: { text: [NAME], ink: '#12263a', font: 900, tall: 230 },
   roof: { text: [NAME], ink: '#f2f2ea', font: 900, tall: 170 },
   smoking: plate(['NO SMOKING'], '#e9e9e4', '#111', ['#b01810', 'DANGER']),
@@ -30,12 +30,24 @@ const SIGNS = {
   ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`draught${i + 16}`, { text: [String(i + 16)], ink: '#efeee6', font: 700, tall: 60 }])),
 }
 
-function drawAtlas() {
+function drawAtlas(texts) {
   const canvas = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE }), g = canvas.getContext('2d'), where = {}
   let x = 8, y = 8, row = 0
   g.textBaseline = 'middle'
   g.textAlign = 'center'
-  for (const [id, { text, back, ink, head, font = 800, tall = 44 }] of Object.entries(SIGNS)) {
+  for (const [id, { text, draw, size, back, ink, head, font = 800, tall = 44 }] of Object.entries(texts)) {
+    if (draw) {
+      const [wide, high] = size
+      if (x + wide + 8 > SIZE) { x = 8; y += row + 10; row = 0 }
+      g.save()
+      g.translate(x, y)
+      draw(g, wide, high)
+      g.restore()
+      where[id] = { u0: x / SIZE, u1: (x + wide) / SIZE, v0: 1 - (y + high) / SIZE, v1: 1 - y / SIZE, aspect: wide / high }
+      x += wide + 10
+      row = Math.max(row, high)
+      continue
+    }
     const face = size => `${font} ${size}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`
     g.font = face(tall)
     const pad = back ? 22 : 6, header = head ? 62 : 0, wide = Math.ceil(Math.max(...text.map(t => g.measureText(t).width)) + 2 * pad), high = Math.ceil(text.length * tall * 1.12 + 2 * pad + header)
@@ -68,8 +80,8 @@ function drawAtlas() {
   return { canvas, where }
 }
 
-export function createSigns() {
-  const { canvas, where } = drawAtlas(), position = [], normal = [], uv = [], index = []
+export function createSigns(texts) {
+  const { canvas, where } = drawAtlas(texts), position = [], normal = [], uv = [], index = []
   return {
     aspect: id => where[id].aspect,
     put(id, centre, along, up, tall) {

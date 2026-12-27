@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { fitOut, fitCrane } from './fittings.js'
 import { BOAT_DOORS, mouldBoats } from './lifeboats.js'
-import { createSigns } from './signs.js'
+import { PLATFORM_SIGNS, createSigns } from './signs.js'
 import { CLAD, DECK as NONSKID, Fittings, GLASS, GRATING, HELIDECK, LAGGING, METAL, NET, PAINT, PIPE as TUBULAR, RUBBER, Steel, at, chance } from './steel.js'
 
 const YELLOW = 0xd99a12, RED = 0x6e2018, WHITE = 0xd4d6d2, GREY = 0x8f979a, DARK = 0x3d4548, ORANGE = 0xd4500f, GREEN = 0x1f5a40, DECK = 0x4c5a56, PIPE = 0x6d6a66, BLUE = 0x1f4d78, GLAZING = 0x10181c
@@ -432,7 +432,7 @@ function lampPosts(s) {
 }
 
 export async function buildPlatform(material) {
-  const s = new Steel(), fine = new Fittings(), signs = createSigns(), group = new THREE.Group()
+  const s = new Steel(), fine = new Fittings(), signs = createSigns(PLATFORM_SIGNS), group = new THREE.Group()
   for (const part of [hull, deckBox, quarters, helideck, drillFloor, pipeRacks, machinery, mouldBoats, flareBoom, lampPosts]) part(s)
   for (const { at: { x, z } } of CRANES) {
     s.pipe(at(x, UNDERSIDE + 1, z), at(x, CRANE_BASE - 0.4, z), 1.7, YELLOW, { sides: 24 })

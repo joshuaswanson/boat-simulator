@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { FROM, SPAN, everywhere } from './occlusion.js'
+import { everywhere } from './occlusion.js'
 import { flash, squall, weather } from './sea.js'
 
 const N = 512
@@ -63,12 +63,12 @@ function surfaces() {
   }
 }
 
-const shared = {
-  ...surfaces(), uOpen: { value: everywhere(128, 128, 128, 255) }, uLamplight: { value: everywhere(128, 128, 128, 0) }, uToRig: { value: new THREE.Matrix4() },
+const skins = surfaces()
+export const createWear = ({ from, span }) => ({
+  ...skins, uFrom: { value: from }, uSpan: { value: span }, uOpen: { value: everywhere(128, 128, 128, 255) }, uLamplight: { value: everywhere(128, 128, 128, 0) }, uToRig: { value: new THREE.Matrix4() },
   uWet: { value: 0 }, uLit: { value: 0 }, uTime: { value: 0 }, uFlame: { value: new THREE.Vector4() }, uRun: { value: [] },
   uFlash: flash, uPour: squall, uGale: weather.uniforms.uGale, uFair: weather.uniforms.uFair,
-}
-export const worn = shared
+})
 
 const VERTEX_HEAD = /* glsl */`#include <common>
   attribute vec4 paint, trait, skin;
@@ -83,16 +83,21 @@ const LIGHT_HEAD = /* glsl */`
   uniform vec4 uFlame;
   uniform vec3 uFlash;
   varying vec3 vOnRig, vFaces;
-  const vec3 FROM = vec3(${FROM.toArray().map(x => x.toFixed(1)).join(', ')}), SPAN = vec3(${SPAN.toArray().map(x => x.toFixed(1)).join(', ')});
+  uniform vec3 uFrom, uSpan;
   const vec3 LAMP = vec3(1.0, 0.74, 0.44), FIRE = vec3(1.0, 0.42, 0.12);`
 
 const LIGHT_BODY = /* glsl */`
   vec3 onRig = normalize(mat3(uToRig) * inverseTransformDirection(normal, viewMatrix)), flatRig = normalize(mat3(uToRig) * inverseTransformDirection(nonPerturbedNormal, viewMatrix));
-  vec3 cell = (vOnRig + flatRig * 0.95 - FROM) / SPAN;
+  vec3 cell = (vOnRig + flatRig * 0.95 - uFrom) / uSpan;
   vec4 open = texture(uOpen, cell), glow = texture(uLamplight, cell);
   float openness = clamp(open.w + 2.0 * dot((open.xyz - 0.5) / 1.6, onRig), 0.0, 1.0);
   if (any(lessThan(cell, vec3(0.0))) || any(greaterThan(cell, vec3(1.0)))) { openness = 1.0; glow = vec4(0.5, 0.5, 0.5, 0.0); }
   float shut = 0.10 + 0.90 * pow(openness, 1.35);
+  #ifdef PILOTHOUSE
+  vec3 within = step(vec3(-47.02, 33.0, 23.29), vOnRig) * step(vOnRig, vec3(-40.06, 35.7, 33.71));
+  float fromPanes = max(min(-40.0 - vOnRig.x, min(vOnRig.z - 23.2, 33.8 - vOnRig.z)), 0.0);
+  shut = mix(shut, 0.30 + 0.34 * exp(-fromPanes / 1.6), within.x * within.y * within.z);
+  #endif
   reflectedLight.indirectDiffuse *= shut;
   reflectedLight.indirectSpecular *= shut * mix(1.0, openness, 0.6);
   vec3 toLamp = normalize(glow.xyz - 0.5 + 1e-4), seenFrom = normalize(mat3(uToRig) * inverseTransformDirection(normalize(vViewPosition), viewMatrix));
@@ -111,7 +116,7 @@ const LIGHT_BODY = /* glsl */`
 
 const HAZE = /* glsl */`
   #ifdef RIG_HAZE
-  float away = length(vViewPosition), veil = 1.0 - exp(-pow(away / (mix(1500.0 - 330.0 * uGale, 4200.0, uFair) * (1.0 - 0.62 * uPour)), 1.25));
+  float away = length(vViewPosition), veil = 1.0 - exp(-pow(away / (mix(1500.0 - 330.0 * uGale, 4200.0, uFair) * (1.0 - 0.62 * uPour) * SEEN_FOR), 1.25));
   vec3 grey = mix(mix(vec3(0.30, 0.335, 0.36) * (1.0 - 0.38 * smoothstep(1.0, 2.0, uGale)), vec3(0.205, 0.228, 0.242), uPour * 0.7), vec3(0.56, 0.66, 0.74), uFair) + vec3(0.05, 0.06, 0.088) * uFlash.z;
   outgoingLight = mix(outgoingLight, grey, veil);
   #endif
@@ -119,7 +124,12 @@ const HAZE = /* glsl */`
 
 const PATTERNS = /* glsl */`
   uniform sampler2D uGrime, uRough;
+  #ifdef NAVAL
+  uniform sampler2D uMarks;
+  uniform float uSoak;
+  #else
   uniform vec4 uRun[8];
+  #endif
   varying vec4 vPaint, vTrait, vSkin;
   float scatter(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   vec4 grime(vec2 p) { return texture2D(uGrime, p); }
@@ -144,7 +154,7 @@ const SURFACE = /* glsl */`
   vec3 base = pow(vPaint.rgb / 255.0, vec3(2.2)), tint = base;
   vec2 bump = vec2(0.0);
   float gloss = 0.52, metal = 0.0, rust = 0.0, puddled = 0.0;
-  bool glazed = is(1.0), painted = is(0.0) || is(8.0) || is(4.0) || is(9.0) || is(11.0);
+  bool glazed = is(1.0), painted = is(0.0) || is(8.0) || is(4.0) || is(9.0) || is(11.0) || is(19.0);
   float grainy = near.b - 0.5;
 
   if (is(2.0)) { vec2 mesh = abs(fract(vOnRig.xz * 2.2) - 0.5); if (max(mesh.x, mesh.y) < 0.42) discard; }
@@ -208,11 +218,67 @@ const SURFACE = /* glsl */`
     bump += rough(uv * 0.23).xy * 0.035 + rough(uv * 6.0).xy * 0.012 * fine;
   }
 
+  #ifdef NAVAL
+  if (is(16.0)) { tint = vec3(0.020, 0.023, 0.024); metal = 0.35; gloss = 0.05; }
+  if (is(17.0)) {
+    float girth = (m.y + 0.22 * sin(m.y * 2.3 + vTrait.x * 9.0)) / 0.92, row = floor(girth), span = 0.7 + 1.9 * scatter(vec2(row, vTrait.x * 17.0));
+    vec2 panel = vec2(m.x / span + 7.0 * scatter(vec2(row, 3.0)), girth), at = fract(panel);
+    vec2 off = min(at, 1.0 - at) * vec2(span, 0.92);
+    float line = min(off.x, off.y), shown = 1.0 - smoothstep(0.006, 0.05, px);
+    float soiled = grime(vec2(m.x * 0.11, m.y * 1.3) + vTrait.x).a * 0.6 + mid.r * 0.4;
+    tint *= 0.94 + 0.07 * scatter(floor(panel) + vTrait.x * 31.0) + 0.08 * (near.r - 0.5);
+    tint *= 1.0 - 0.38 * exp(-line * line / 4.0e-5) * shown - 0.09 * exp(-line / 0.06) * shown;
+    tint = mix(tint, tint * vec3(0.52, 0.50, 0.46), 0.55 * smoothstep(0.50, 0.95, soiled));
+    vec2 rivet = fract(vec2(m.x, m.y) / 0.055) - 0.5;
+    tint *= 1.0 - 0.14 * step(line, 0.034) * step(0.016, line) * (1.0 - smoothstep(0.12, 0.22, length(rivet))) * (1.0 - smoothstep(0.003, 0.014, px));
+    gloss = 0.42 + 0.16 * near.r + 0.1 * soiled;
+    bump += rough(uv * 0.5).xy * 0.03 + rough(uv * 5.0).xy * 0.02 * fine;
+  }
+  if (is(18.0)) {
+    vec2 p = vOnRig.xz, strip = vec2(p.x + 128.0, p.y + 0.9);
+    strip = vec2(dot(strip, vec2(0.9901, -0.1406)), dot(strip, vec2(0.1406, 0.9901)));
+    vec3 paintOn = texture2D(uMarks, (p + vec2(168.0, 44.0)) / vec2(336.0, 88.0)).rgb;
+    float iron = min(paintOn.r, paintOn.b), black = min(paintOn.g, paintOn.b), white = paintOn.r - iron, yellow = paintOn.g - black, red = paintOn.b - iron - black;
+    vec2 patchAt = p / vec2(18.7, 9.3) + 0.35 * vec2(scatter(floor(p.yy / 9.3)), 0.0);
+    float relaid = scatter(floor(patchAt)), traffic = smoothstep(0.35, 0.8, wide.r * 0.6 + wide.a * 0.4);
+    tint *= (0.80 + 0.36 * relaid * relaid) * (0.78 + 0.34 * mid.r + 0.22 * grainy * fine);
+    tint = mix(tint, vec3(0.105, 0.088, 0.070), 0.34 * traffic * (0.5 + 0.7 * near.a));
+    float tread = grime(vec2(strip.x * 0.0042, strip.y * 0.36)).a * 0.55 + grime(vec2(strip.x * 0.011, strip.y * 1.35) + 0.4).r * 0.45;
+    float landed = exp(-strip.y * strip.y / 56.0) * smoothstep(-30.0, 12.0, strip.x) * (1.0 - smoothstep(60.0, 190.0, strip.x));
+    float skid = smoothstep(0.62 - 0.22 * landed, 0.92 - 0.12 * landed, tread) * landed;
+    float roamed = smoothstep(0.80, 0.98, grime(p * vec2(0.013, 0.16) + 0.2).a) * 0.4;
+    float worn_ = smoothstep(0.44, 0.80, tiny.g * 0.35 + near.g * 0.40 + mid.g * 0.35 + 0.22 * traffic + 0.35 * skid), keeps = 1.0 - 0.72 * worn_;
+    tint = mix(tint, vec3(0.020), clamp(0.72 * skid + roamed, 0.0, 0.85));
+    tint = mix(tint, vec3(0.16, 0.155, 0.145) * (0.7 + 0.5 * near.r), iron * 0.9);
+    tint = mix(tint, vec3(0.028, 0.024, 0.021) * (0.7 + 0.6 * near.r), black * 0.92);
+    tint = mix(tint, vec3(0.62, 0.61, 0.57) * (0.72 + 0.34 * mid.r), white * keeps * (1.0 - 0.45 * skid));
+    tint = mix(tint, vec3(0.60, 0.33, 0.035) * (0.72 + 0.34 * mid.r), yellow * keeps * (1.0 - 0.45 * skid));
+    tint = mix(tint, vec3(0.42, 0.045, 0.022) * (0.72 + 0.34 * mid.r), red * keeps);
+    vec2 ring = fract((p + vec2(0.0, 0.9 * floor(p.x / 1.83))) / 1.83) - 0.5;
+    float cup = length(ring) * 1.83, seenCup = 1.0 - smoothstep(0.012, 0.05, px);
+    tint = mix(tint, vec3(0.012), (1.0 - smoothstep(0.075, 0.085, cup)) * seenCup * (1.0 - iron) * 0.9);
+    tint = mix(tint, vec3(0.13, 0.115, 0.10), smoothstep(0.075, 0.085, cup) * (1.0 - smoothstep(0.105, 0.115, cup)) * seenCup * (1.0 - iron) * 0.7);
+    tint = mix(tint, vec3(0.13, 0.115, 0.10), step(min(abs(ring.x), abs(ring.y)) * 1.83, 0.012) * step(cup, 0.08) * seenCup * (1.0 - iron) * 0.8);
+    float oil = 0.7 * smoothstep(0.88, 0.96, grime(uv * 0.09 + 0.17).r) * smoothstep(0.2, 0.5, mid.g + 0.2);
+    tint *= 1.0 - 0.5 * oil;
+    bump += (rough(uv * 7.0).xy * 0.62 + rough(uv * 2.3).xy * 0.22) * fine * (1.0 - 0.8 * iron);
+    gloss = mix(0.86, 0.42, iron);
+    metal = 0.5 * iron;
+    puddled = smoothstep(0.58 - 0.30 * uWet, 0.74 - 0.30 * uWet, wide.a * 0.65 + mid.a * 0.35) * smoothstep(0.15, 0.55, uWet) * 0.85;
+  }
+  if (is(19.0)) {
+    float drawnLine = vOnRig.y + 0.02 * (near.r - 0.5);
+    tint = mix(mix(vec3(0.20, 0.026, 0.016), vec3(0.016, 0.017, 0.018), smoothstep(-0.95, -0.91, drawnLine)), tint, smoothstep(1.02, 1.06, drawnLine));
+    float scum = (1.0 - smoothstep(0.6, 3.4, vOnRig.y + 2.2 * (mid.a - 0.5))) * smoothstep(0.25, 0.8, near.r * 0.5 + mid.g * 0.5);
+    tint = mix(tint, vec3(0.075, 0.074, 0.050), 0.5 * scum);
+  }
+  #endif
+
   if (painted) {
     tint *= 0.86 + 0.20 * wide.r + 0.10 * (mid.a - 0.5) + 0.05 * grainy * fine;
     tint = mix(tint, vec3(dot(tint, vec3(0.3, 0.6, 0.1))) * 1.12 + 0.012, 0.16 * wide.a + 0.12 * max(upness, 0.0));
     float seam = 0.0, fall = 0.0;
-    if (broad > 0.5 && is(0.0)) {
+    if (broad > 0.5 && (is(0.0) || is(19.0))) {
       float course = floor(m.y / 2.4), slide = m.x + course * 2.1;
       vec2 plate = vec2(fract(slide / 5.8) * 5.8, fract(m.y / 2.4) * 2.4), id = vec2(floor(slide / 5.8), course) + vTrait.x * 40.0;
       vec2 off = min(plate, vec2(5.8, 2.4) - plate);
@@ -254,6 +320,15 @@ const SURFACE = /* glsl */`
   if (is(10.0)) tint = vec3(0.7);
 
   float film = 0.0;
+  #ifdef NAVAL
+  float dunked = 0.0;
+  if (is(19.0)) {
+    float under = uSoak - vOnRig.y + 5.0 * (wide.r - 0.5) + 2.5 * (mid.a - 0.5), slide = uTime * 2.3;
+    dunked = smoothstep(-1.0, 1.5, under);
+    float strands = grime(vec2(uv.x * 0.21, (m.y + slide) * 0.03)).a * 0.42 + grime(vec2(uv.x * 0.9, (m.y + slide * 1.4) * 0.07)).g * 0.33 + grime(vec2(uv.x * 3.1, (m.y + slide * 1.8) * 0.17)).r * 0.25;
+    film = smoothstep(0.66, 0.92, strands + 0.10 * smoothstep(0.0, 4.0, under)) * dunked * smoothstep(2.0, 9.0, uSoak) * 0.85;
+  }
+  #else
   if (vOnRig.y < 13.4 && !glazed && !is(3.0)) {
     float ragged = (mid.r - 0.5) * 1.5 + (near.r - 0.5) * 0.7, tide = vOnRig.y + ragged;
     float weed = 1.0 - smoothstep(0.1, 2.1, tide), shells = (1.0 - smoothstep(-1.9, -0.4, tide)) * smoothstep(0.45, 0.7, near.g * 0.6 + tiny.g * 0.4);
@@ -268,7 +343,12 @@ const SURFACE = /* glsl */`
       film = max(film, smoothstep(0.72 - 0.42 * uRun[i].w, 0.98 - 0.32 * uRun[i].w, strands) * smoothstep(0.0, 1.6, under + 1.6 * (strands - 0.5)) * uRun[i].w);
     }
   }
-  float splashed = 1.0 - smoothstep(1.5, 5.0 + 6.0 * uWet, vOnRig.y + 2.0 * (mid.r - 0.5)), wet = clamp(max(splashed, uWet * (0.62 + 0.5 * mid.r)), 0.0, 1.0) * (glazed ? 0.0 : 1.0);
+  #endif
+  float splashed = 1.0 - smoothstep(1.5, 5.0 + 6.0 * uWet, vOnRig.y + 2.0 * (mid.r - 0.5));
+  #ifdef NAVAL
+  splashed = max(splashed, dunked);
+  #endif
+  float wet = clamp(max(splashed, uWet * (0.62 + 0.5 * mid.r)), 0.0, 1.0) * (glazed ? 0.0 : 1.0);
   tint *= 1.0 - 0.32 * wet * (1.0 - metal);
   if (uWet > 0.05 && upright > 0.2 && medium > 0.0) {
     vec2 fallen = vec2(uv.x * 1.6, (m.y + uTime * 0.9) * 0.10);
@@ -327,11 +407,11 @@ const inject = (shader, vertex, fragment) => {
   for (const [from, to] of fragment) shader.fragmentShader = shader.fragmentShader.replace(from, to)
 }
 
-export function weatheredSteel() {
+export function weatheredSteel(worn, defines) {
   const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })
-  material.defines = { RIG_HAZE: 1 }
+  material.defines = { RIG_HAZE: 1, SEEN_FOR: '1.0', ...defines }
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, shared)
+    Object.assign(shader.uniforms, worn)
     inject(shader, [
       ['#include <common>', VERTEX_HEAD],
       ['#include <begin_vertex>', '#include <begin_vertex>\nvOnRig = (uToRig * modelMatrix * vec4(position, 1.0)).xyz;\nvFaces = mat3(uToRig) * mat3(modelMatrix) * normal;\nvPaint = paint;\nvTrait = trait;\nvSkin = skin / 200.0;'],
@@ -360,11 +440,28 @@ export const depthFirst = () => new THREE.ShaderMaterial({
   fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }',
 })
 
-export function paintedSigns(map) {
-  const material = new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
-  material.defines = { RIG_HAZE: 1 }
+export function clearCanopies(worn, defines) {
+  const material = new THREE.MeshStandardMaterial({ color: 0x2b2b22, transparent: true, opacity: 0.46, roughness: 0.04, metalness: 0.75, depthWrite: false })
+  material.defines = { RIG_HAZE: 1, SEEN_FOR: '1.0', ...defines }
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, shared)
+    Object.assign(shader.uniforms, worn)
+    inject(shader, [
+      ['#include <common>', '#include <common>\nuniform mat4 uToRig;\nvarying vec3 vOnRig, vFaces;'],
+      ['#include <begin_vertex>', '#include <begin_vertex>\nvOnRig = (uToRig * modelMatrix * vec4(position, 1.0)).xyz;\nvFaces = normal;'],
+    ], [
+      ['#include <common>', `#include <common>\n${LIGHT_HEAD}`],
+      ['#include <aomap_fragment>', LIGHT_BODY],
+      ['#include <opaque_fragment>', HAZE],
+    ])
+  }
+  return material
+}
+
+export function paintedSigns(map, worn, defines) {
+  const material = new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
+  material.defines = { RIG_HAZE: 1, SEEN_FOR: '1.0', ...defines }
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, worn)
     inject(shader, [
       ['#include <common>', '#include <common>\nuniform mat4 uToRig;\nvarying vec3 vOnRig, vFaces;'],
       ['#include <begin_vertex>', '#include <begin_vertex>\nvOnRig = (uToRig * modelMatrix * vec4(position, 1.0)).xyz;\nvFaces = normal;'],

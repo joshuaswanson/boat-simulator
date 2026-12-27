@@ -55,13 +55,13 @@ export function createSpray(drift, capacity = 22000) {
     geometry.setAttribute(name, a)
     return a
   })
-  const uniforms = { uTorn: { value: tornWater() }, uPixel: { value: 0.001 } }
+  const uniforms = { uTorn: { value: tornWater() }, uPixel: { value: 0.001 }, uShelter: shelter }
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       attribute vec3 centre, velocity;
       attribute vec4 look;
-      uniform float uPixel;
+      uniform float uPixel, uShelter;
       varying vec2 vUv;
       varying vec3 vLook;
       varying float vFade;
@@ -71,7 +71,7 @@ export function createSpray(drift, capacity = 22000) {
         float kind = look.z, size = look.x, distance = max(-p.z, 0.1);
         vec2 heading = length(v.xy) > 0.01 ? normalize(v.xy) : vec2(0.0, 1.0), across = vec2(-heading.y, heading.x);
         float width = size, reach = size;
-        vFade = smoothstep(0.4, 2.5, distance);
+        vFade = smoothstep(0.4 + uShelter, 2.5 + 2.0 * uShelter, distance);
         if (kind < 0.5) {
           width = max(size, uPixel * distance * 0.6);
           vFade *= clamp(size / width * 1.6, 0.0, 1.0);
@@ -200,6 +200,7 @@ export function createSpindrift(spray, drift) {
   }
 }
 
+export const shelter = { value: 0 }
 export const rainfall = () => THREE.MathUtils.clamp((weather.gale - 0.6) * 1.2, 0, 1)
 
 export function createRain(drift, count = 30000) {
@@ -214,13 +215,13 @@ export function createRain(drift, count = 30000) {
   geometry.setAttribute('position', new THREE.BufferAttribute(seed, 3))
   geometry.setAttribute('tail', new THREE.BufferAttribute(end, 1))
   geometry.setAttribute('order', new THREE.BufferAttribute(order, 1))
-  const uniforms = { uAmount: { value: 0 }, uPour: squall, uFallen: { value: new THREE.Vector3() }, uFall: { value: new THREE.Vector3(0, -9.5, 0) } }
+  const uniforms = { uAmount: { value: 0 }, uPour: squall, uFallen: { value: new THREE.Vector3() }, uFall: { value: new THREE.Vector3(0, -9.5, 0) }, uShelter: shelter }
   const lines = new THREE.LineSegments(geometry, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
-    vertexShader: `attribute float tail; uniform vec3 uFall, uFallen; attribute float order; uniform float uAmount, uPour; varying float vAlpha;
+    vertexShader: `attribute float tail; uniform vec3 uFall, uFallen; attribute float order; uniform float uAmount, uPour, uShelter; varying float vAlpha;
       void main() { vec3 box = vec3(34.0, 22.0, 34.0);
         vec3 p = mod(position * box + uFallen - cameraPosition, box) - box * 0.5;
-        vAlpha = (1.0 - smoothstep(9.0, 17.0, length(p))) * smoothstep(0.8, 3.0, length(p)) * (1.0 - tail) * step(order, uAmount);
+        vAlpha = (1.0 - smoothstep(9.0, 17.0, length(p))) * smoothstep(0.8 + uShelter, 3.0 + uShelter, length(p)) * (1.0 - tail) * step(order, uAmount);
         gl_Position = projectionMatrix * viewMatrix * vec4(p + cameraPosition - uFall * tail * (0.035 + 0.02 * uPour), 1.0); }`,
     fragmentShader: `varying float vAlpha; uniform float uPour; void main() { gl_FragColor = vec4(vec3(0.72, 0.76, 0.79), vAlpha * (0.30 + 0.12 * uPour)); }`,
   }))

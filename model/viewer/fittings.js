@@ -5,7 +5,7 @@ import { CANVAS, DECK, GLASS, GRATING, HAZARD, LAGGING, LIT, METAL, PAINT, PIPE,
 const YELLOW = 0xd99a12, RED = 0xa3190f, WHITE = 0xd4d6d2, GREY = 0x8f979a, DARK = 0x2e3437, ORANGE = 0xd4500f, GREEN = 0x1f6a44, BLUE = 0x1f4d78, BLACK = 0x15181a, STEEL = 0xa9adab, BRASS = 0x8b6f35, LAMP = 0xffe6bd
 const X = at(1, 0, 0), Y = at(0, 1, 0), Z = at(0, 0, 1)
 
-function wall(fine, signs, origin, along, long, tall) {
+export function wall(fine, signs, origin, along, long, tall) {
   const out = along.clone().cross(Y).normalize(), point = (u, v, d = 0) => origin.clone().addScaledVector(along, u).addScaledVector(Y, v).addScaledVector(out, d)
   const slab = (s, u0, v0, u1, v1, d0, d1, hex, kind) => {
     const a = point(u0, (v0 + v1) / 2, (d0 + d1) / 2), b = point(u1, (v0 + v1) / 2, (d0 + d1) / 2)
@@ -27,7 +27,7 @@ function wall(fine, signs, origin, along, long, tall) {
   return { out, along, long, tall, point, slab, near, take, hangSigns, widthOf: (id, high) => signs.aspect(id) * high, sign: (id, u, v, high, d = 0.05) => wanted.push([id, u, v, high, d]) }
 }
 
-const WALL = {
+export const WALL = {
   lamp(w, s, u, v) {
     w.take(u - 0.12, u + 0.12, v - 0.12, v + 0.14)
     w.slab(s, u - 0.09, v - 0.1, u + 0.09, v + 0.12, 0, 0.1, GREY)
@@ -280,7 +280,7 @@ function manifold(s, x, z, long, pipes = 5) {
   for (const f of [0.2, 0.8]) for (let k = 0; k <= pipes; k += pipes) s.beam(at(x + long * f, y, z + 0.72 * k - 0.36), at(x + long * f, y + 0.7, z + 0.72 * k - 0.36), 0.12, 0.12, GREY)
 }
 
-function floodlight(s, p, aim, hex = DARK) {
+export function floodlight(s, p, aim, hex = DARK) {
   const to = p.clone().add(aim.clone().setLength(0.22))
   s.use(PAINT, 0.4).pipe(p, to, 0.13, hex, { sides: 14, end: 0.27, capped: true })
   s.pipe(to, to.clone().add(aim.clone().setLength(0.015)), 0.24, LAMP, { sides: 16, capped: true, kind: LIT })

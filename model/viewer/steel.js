@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 const A = new THREE.Vector3(), ALONG = new THREE.Vector3(), SIDE = new THREE.Vector3(), OVER = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(1, 0, 0)
-export const PAINT = 0, GLASS = 1, NET = 2, GRATING = 3, DECK = 4, METAL = 5, LAGGING = 6, RUBBER = 7, CLAD = 8, HELIDECK = 9, LIT = 10, HAZARD = 11, TIMBER = 12, CANVAS = 13, PIPE = 14, GELCOAT = 15
+export const PAINT = 0, GLASS = 1, NET = 2, GRATING = 3, DECK = 4, METAL = 5, LAGGING = 6, RUBBER = 7, CLAD = 8, HELIDECK = 9, LIT = 10, HAZARD = 11, TIMBER = 12, CANVAS = 13, PIPE = 14, GELCOAT = 15, CANOPY = 16, AIRFRAME = 17, FLIGHT = 18, HULL = 19
 const BROAD = 2.5, STEPS_PER_METRE = 200
 const RAIL = 0xd8a414, SLIGHT = 0.045
 const shades = new Map()

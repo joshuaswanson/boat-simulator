@@ -6,6 +6,7 @@ const AIR = 0, FLUID = 1, SEA = 2
 const FINE = CELL / 1.5, MX = NX * 1.5 + 1, MY = NY * 1.5 + 1, MZ = NZ * 1.5 + 1, NODES = MX * MY * MZ, MROW = MX, MSLICE = MX * MY
 const REACH = 0.078, SURFACE = 0.38
 const POCKET = 14
+const TEARS = 0.36, MOST_TORN = 7000
 const HEART = [1.5, 0.27, 0]
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v
@@ -329,14 +330,31 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
     const i = clamp((x - X0) / CELL - 0.5, 0, NX - 1.001), j = clamp((y - Y0) / CELL - 0.5, 0, NY - 1.001), k = clamp((z - Z0) / CELL - 0.5, 0, NZ - 1.001), p = i | 0, q = j | 0, r = k | 0, a = i - p, b = j - q, c = k - r, o = p + NX * (q + NY * r)
     return depth[o] + a * (depth[o + 1] - depth[o]) + b * (depth[o + ROW] - depth[o]) + c * (depth[o + SLICE] - depth[o])
   }
+  const crowd = new Float32Array(CELLS), torn = new Float32Array(MOST_TORN * 6)
+  function crowding() {
+    crowd.fill(0)
+    for (let c = SLICE + ROW + 1; c < CELLS - SLICE - ROW - 1; c++) {
+      if (!count[c]) continue
+      let drops = 0, open = 0
+      for (let k = -SLICE; k <= SLICE; k += SLICE) for (let j = -ROW; j <= ROW; j += ROW) for (let i = -1; i <= 1; i++) { const o = c + i + j + k; drops += count[o]; open += held[o] === held[c] ? space[o] : 0 }
+      crowd[c] = drops / (PER_CELL * open)
+    }
+  }
   function surface(level) {
     ink.fill(0)
     foam.fill(0)
     sink()
-    let moving = 0
+    crowding()
+    let moving = 0, tears = 0
     for (let p = 0; p < n; p++) {
+      const pace = Math.hypot(vx[p], vy[p], vz[p]), c = home[p], full = c < 0 ? 0 : depth[c] > 0 && !held[c] ? 1 : crowd[c]
+      if (full < TEARS * smooth(pace, 0.6, 3) + 0.4 * smooth(pace, 2, 4.5)) {
+        if (tears < MOST_TORN) torn.set([px[p], py[p], pz[p], vx[p], vy[p], vz[p]], 6 * tears++)
+        continue
+      }
       if (home[p] < 0 || !deep[home[p]]) splat(px[p], py[p], pz[p], share, white[p])
-      moving += Math.min(Math.hypot(vx[p], vy[p], vz[p]), 2)
+      if (inside[p] || c >= 0 && !(depth[c] > 0)) white[p] = Math.max(white[p], 0.95 * smooth(pace, 1.3, 3.2))
+      moving += Math.min(pace, 2)
     }
     const calm = n ? 1 - smooth(moving / n, 0.3, 1.4) : 0, still = level && calm > 0 ? 0.35 + 0.65 * calm : 0
     for (let o = 0; o < NODES; o++) { const w = ink[o]; pale[o] = w > 1e-5 ? foam[o] / w : 0; ink[o] = w / volumeOf[o] - SURFACE }
@@ -391,7 +409,7 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
       if (full !== ink[o + MROW] > 0) quad(vertexAt[o - 1 - MSLICE], vertexAt[o - 1], vertexAt[o - MSLICE], vertexAt[o], !full)
       if (full !== ink[o + MSLICE] > 0) quad(vertexAt[o - 1 - MROW], vertexAt[o - MROW], vertexAt[o - 1], vertexAt[o], !full)
     }
-    return { spot: spot.slice(0, corners * 3), facing: facing.slice(0, corners * 3), body: body.slice(0, corners * 3), triangles: triangles.slice(0, faces) }
+    return { spot: spot.slice(0, corners * 3), facing: facing.slice(0, corners * 3), body: body.slice(0, corners * 3), triangles: triangles.slice(0, faces), torn: torn.slice(0, tears * 6) }
   }
 
   return {
@@ -438,9 +456,7 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
       for (let p = 0; p < n; p++) if (inside[p] && home[p] >= 0 && station[home[p]] >= 0) load[station[home[p]]] += DROP
       let energy = 0, m = 0
       for (let p = 0; p < n; p += 3) if (inside[p]) { energy += vx[p] ** 2 + vy[p] ** 2 + vz[p] ** 2; m++ }
-      const loose = []
-      for (let p = 0; p < n && loose.length < 6 * 40; p++) if (home[p] < 0 || count[home[p]] < 3 && kind[home[p]] === FLUID) if (random() < 0.12) loose.push(px[p], py[p], pz[p], vx[p], vy[p], vz[p])
-      return { loose, load: load.slice(), volume: volume(), stir: m ? Math.sqrt(energy / m) : 0, fell: report.fell, pocket }
+      return { load: load.slice(), volume: volume(), stir: m ? Math.sqrt(energy / m) : 0, fell: report.fell, pocket }
     },
     settled([a, b, c], volume) {
       const pull = Math.hypot(a, b, c), up = [-a / pull, -b / pull, -c / pull]

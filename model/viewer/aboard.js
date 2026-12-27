@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { lookBeneath } from './beneath.js'
-import { LENGTH, beamAt, railAt } from './clinker.js'
+import { createTorn } from './torn.js'
+import { LENGTH, MIDDLE, beamAt, railAt } from './clinker.js'
 import { createField, updateField } from './field.js'
-import { seenHeight } from './sea.js'
+import { RAIL_STATIONS, seenHeight } from './sea.js'
 
 const { clamp } = THREE.MathUtils
 const REACH = 0.12, MOST_CORNERS = 40000
@@ -25,7 +26,20 @@ export function createAboard(dinghy, washed) {
   const drowned = createField(new Float32Array(4), 1, 1, THREE.RGBAFormat)
   washed.uDrowned.value = drowned
   const flow = { volume: 0, stir: 0 }, local = new THREE.Vector3(), scratch = new THREE.Vector4()
+  const torn = createTorn(), frame = new THREE.Matrix4(), shift = new THREE.Matrix4().makeTranslation(-MIDDLE, 0, 0), heads = washed.uOverRail.value
   let shown = null
+
+  const headAt = (x, z) => {
+    local.set(x, railAt(x), z).applyMatrix4(frame)
+    return seenHeight(local.x, local.z) - local.y
+  }
+  function lookOverRail() {
+    frame.multiplyMatrices(dinghy.group.matrixWorld, shift)
+    heads.forEach((head, i) => {
+      const x = clamp(LENGTH * i / (RAIL_STATIONS - 1), 0.01, LENGTH - 0.01), half = beamAt(x)
+      head.set(headAt(x, -half), headAt(x, half), headAt(0.01, 0))
+    })
+  }
 
   const refill = (attribute, values) => {
     attribute.array.set(values)
@@ -35,8 +49,10 @@ export function createAboard(dinghy, washed) {
   }
 
   return {
-    flow, surface: mesh, meshes: [mesh],
-    update() {
+    flow, surface: mesh, meshes: [mesh, torn.mesh],
+    update(dt) {
+      lookOverRail()
+      torn.update(dt, hold.surface?.torn)
       flow.volume = hold.volume
       flow.stir = hold.stir
       mesh.visible = Boolean(hold.surface)

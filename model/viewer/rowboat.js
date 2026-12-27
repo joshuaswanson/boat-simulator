@@ -156,20 +156,13 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   }
 
   function spill() {
-    const { hold } = ship, { fell, loose } = hold, few = Math.max(1, Math.ceil(fell.length / 4 / 10))
+    const { hold } = ship, { fell } = hold, few = Math.max(1, Math.ceil(fell.length / 4 / 10))
     for (let i = 0; i < fell.length; i += 4 * few) {
       model.localToWorld(point.fromArray(fell, i))
       pond.touch(point.x, point.z, point.x, point.z, 0.07, -0.004 * Math.min(fell[i + 3], 3), 0.22)
       if (fell[i + 3] > 2.6 && Math.random() < 0.15) spray.emit(point, velocity.set((Math.random() - 0.5) - drift.x, 0.8 + Math.random(), (Math.random() - 0.5) - drift.y), 0.6, 'drop', 0.4)
     }
-    for (let i = 0; i < loose.length; i += 6) {
-      model.localToWorld(point.fromArray(loose, i))
-      velocity.fromArray(loose, i + 3)
-      if (velocity.length() < 1.6 || Math.random() > 0.3) continue
-      spray.emit(point, velocity.applyQuaternion(boat.quaternion), 0.1, 'drop', 0.3 + 0.2 * Math.random())
-    }
     hold.fell = []
-    hold.loose = []
   }
 
   function plunge(dt) {

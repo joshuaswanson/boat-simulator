@@ -174,7 +174,7 @@ export function createSpindrift(spray, drift) {
       if (Math.hypot(x, z) > 70) continue
       p.set(x, waterHeight(x, z, 5) + 0.1, z)
       v.set(breaker.dx * 11 - drift.x, 1.5 + 2.5 * Math.random(), breaker.dz * 11 - drift.y)
-      for (let j = 0; j < 3; j++) spray.emit(p, v, 2.2, j ? 'mist' : 'sheet')
+      for (let j = 0; j < 3; j++) spray.emit(p, v, 2.2, j ? 'mist' : breaker.curl > 0.5 ? 'drop' : 'sheet')
     }
     for (let i = 0; i < 26 + 70 * weather.hurricane; i++) {
       const a = Math.random() * 2 * Math.PI, r = 16 + 40 * Math.random()

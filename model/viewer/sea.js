@@ -93,6 +93,24 @@ export function seenHeight(x, z, secondsAhead = 0) {
   return y + breakerAt(x, z)
 }
 
+export function crestSurge(x, z, surge) {
+  const { smoothstep } = THREE.MathUtils
+  let fold = 0, strongest = 0, pace = 0
+  surge.set(0, 0, 0)
+  for (const w of WAVES) {
+    const steep = w.k * w.amplitude * Math.cos(w.k * (w.x * x + w.z * z) + w.phase)
+    fold += steep
+    if (steep <= 0 || w.length < 5) continue
+    surge.x += w.x * steep
+    surge.z += w.z * steep
+    pace += Math.sqrt(G / w.k) * steep
+    strongest += steep
+  }
+  const breaking = smoothstep(fold, 0.6, 0.98)
+  if (breaking) surge.setLength(breaking * pace / strongest)
+  return breaking
+}
+
 export function waterFlow(x, z, flow) {
   flow.set(0, 0, 0)
   for (const w of WAVES) {
@@ -325,7 +343,19 @@ const FROTH_GLSL = /* glsl */`
     return clamp(film * smoothstep(0.02, 0.35, ragged) * 0.85 + 0.22 * ragged * ragged, 0.0, 1.0);
   }`
 
-export const createWash = () => ({ uSwell: { value: null }, uSwellAt: { value: new THREE.Vector4() }, uDrowned: { value: null } })
+export const RAIL_STATIONS = 17
+const HULL_GLSL = /* glsl */`
+  uniform sampler2D uSheer, uHalf;
+  uniform vec3 uHull;
+  uniform mat4 uToBoat;
+  float rail(float x) { return texture2D(uSheer, vec2(x / uHull.x, 0.5)).r - 0.05; }
+  float halfBreadth(vec3 b) {
+    vec2 uv = vec2(b.x / uHull.x, (b.y - uHull.y) / (uHull.z - uHull.y));
+    if (uv.x < 0.0 || uv.x > 1.0) return -1.0;
+    return texture2D(uHalf, clamp(uv, 0.01, 0.99)).r;
+  }`
+
+export const createWash = () => ({ uSwell: { value: null }, uSwellAt: { value: new THREE.Vector4() }, uDrowned: { value: null }, uOverRail: { value: Array.from({ length: RAIL_STATIONS }, () => new THREE.Vector3(-1, -1, -1)) } })
 
 function decks(deck) {
   return createField(Float32Array.from({ length: deck.top.length * 2 }, (_, i) => (i % 2 && deck.hooded[i >> 1] ? deck.below : deck.top)[i >> 1] / 1000), deck.columns, deck.rows, THREE.RGFormat)
@@ -354,7 +384,11 @@ export function createSea(hull, deck, light, washed, aboard) {
     vertexShader: /* glsl */`
       #ifdef SMALL
       ${NEARBY_GLSL}
+      ${HULL_GLSL}
       uniform vec2 uDrift;
+      uniform vec3 uOverRail[${RAIL_STATIONS}];
+      varying float vPour;
+      float fallen(float from, float head) { return head > 0.004 ? from * from / (4.0 * head) : 1e3; }
       #endif
       #define N ${WAVES.length}
       uniform vec4 uWave[N];
@@ -379,6 +413,7 @@ export function createSea(hull, deck, light, washed, aboard) {
         vSlope = mat3(modelMatrix) * normal;
         vBody = body;
         vFold = vTrail = 0.0;
+        vPour = 0.0;
         gl_Position = projectionMatrix * viewMatrix * world;
       }
       #else
@@ -421,6 +456,24 @@ export function createSea(hull, deck, light, washed, aboard) {
         }
         #ifdef SMALL
         if (reach < 7.0) p.y += pondAt(p.xz + uDrift).r;
+        vPour = 1.0;
+        vec3 b = (uToBoat * vec4(p, 1.0)).xyz;
+        if (uToBoat[1].y > ${UPRIGHT} && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x) {
+          float beam = halfBreadth(vec3(b.x, rail(b.x), 0.0)), station = b.x / uHull.x * ${(16).toFixed(1)};
+          if (abs(b.z) < beam) {
+            vec3 head = mix(uOverRail[int(station)], uOverRail[min(int(station) + 1, ${16})], fract(station));
+            vec3 from = vec3(beam + b.z, beam - b.z, b.x), falls = vec3(fallen(from.x, head.x), fallen(from.y, head.y), fallen(from.z, uOverRail[0].z));
+            vec3 nearness = 1.0 / (falls * falls + 1e-4);
+            float fall = 1.0 / sqrt(nearness.x + nearness.y + nearness.z);
+            if (fall < 2.0) {
+              vec3 pull = pow(fall / (falls + 0.01), vec3(3.0)) * min(2.0 * falls / max(from, vec3(0.02)), vec3(3.0));
+              float upright = smoothstep(0.45, 0.8, uToBoat[1].y), steep = length(vec2(pull.z, pull.x - pull.y)) * upright;
+              p.y -= fall * upright;
+              slope += upright * (vec3(pull.z, 0.0, pull.x - pull.y) * mat3(uToBoat)) * vec3(1.0, 0.0, 1.0);
+              fold += 1.25 * smoothstep(0.35, 1.6, steep);
+            } else vPour = -1.0;
+          }
+        }
         #endif
         vPos = p;
         vSlope = slope;
@@ -441,17 +494,15 @@ export function createSea(hull, deck, light, washed, aboard) {
       uniform bool uImmersed;
       uniform float uHurricane;
       ${MURK_GLSL}
-      uniform sampler2D uRipples, uLace, uHalf;
-      uniform sampler2D uSheer, uSolid, uDrowned;
-      uniform vec3 uHull;
+      uniform sampler2D uRipples, uLace, uSolid, uDrowned;
+      ${HULL_GLSL}
       uniform vec4 uSolidSpan;
-      uniform mat4 uToBoat;
-      float rail(float x) { return texture2D(uSheer, vec2(x / uHull.x, 0.5)).r - 0.05; }
       uniform vec4 uTrail[${TRAIL}];
       uniform vec4 uWakeBounds;
       uniform vec2 uDrift;
       uniform float uSlam, uGirth;
       #ifdef SMALL
+      varying float vPour;
       ${FROTH_GLSL}
       #endif
       centroid varying vec3 vPos;
@@ -463,11 +514,9 @@ export function createSea(hull, deck, light, washed, aboard) {
       varying vec3 vBody;
       #endif
 
-      float halfBreadth(vec3 b) {
-        vec2 uv = vec2(b.x / uHull.x, (b.y - uHull.y) / (uHull.z - uHull.y));
-        if (uv.x < 0.0 || uv.x > 1.0) return -1.0;
-        return texture2D(uHalf, clamp(uv, 0.01, 0.99)).r;
-      }
+      #ifdef ABOARD
+      vec2 tilt(vec2 at) { return (texture2D(uRipples, at / 1.9 - uTime * vec2(0.09, 0.06)).xy - 0.502) * 1.5 + (texture2D(uRipples, at.yx / 1.3 + uTime * vec2(0.07, 0.11)).yx - 0.502) * 1.2; }
+      #endif
       void main() {
         vec3 b = (uToBoat * vec4(vPos, 1.0)).xyz;
         bool upright = uToBoat[1].y > ${UPRIGHT};
@@ -479,12 +528,17 @@ export function createSea(hull, deck, light, washed, aboard) {
         #ifdef ABOARD
           float beam = halfBreadth(over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), clearOf = abs(b.z) - beam;
           if (beam < 0.0 ? over < 0.0 : over < 0.0 && clearOf > -0.004) discard;
-          if ((!upright || over > 0.12 || beam < 0.0 || clearOf > -0.02 * uGirth) && vBody.z > -0.012) discard;
+          if ((!upright || over > 0.0 || beam < 0.0 || clearOf > -0.02 * uGirth) && vBody.z > -0.012) discard;
         #else
+        bool pouring = false;
+        #ifdef SMALL
+          pouring = upright && vPour > 0.9;
+          if (upright && over > 0.0 && vPour < 0.0 && !fromTheDeep && abs(b.z) < halfBreadth(vec3(b.x, rail(b.x), b.z)) - 0.01) discard;
+        #endif
         if (hb > 0.02 && gap < -0.02 * uGirth && !fromTheDeep) {
           float drowned = upright ? texture2D(uDrowned, deckAt).a : 1.0;
-          if (b.y < solid - 0.02 || over < 0.0 && drowned < 0.5) discard;
-          held = smoothstep(0.2, 0.7, drowned);
+          if (b.y < solid - 0.02 || over < 0.0 && drowned < 0.5 && !pouring) discard;
+          held = pouring ? 1.0 : smoothstep(0.2, 0.7, drowned);
           if (held < 0.01) discard;
         }
         #endif
@@ -501,11 +555,11 @@ export function createSea(hull, deck, light, washed, aboard) {
         ripple *= mix(0.55, 1.25, gust) * mix(0.42, 1.0, min(uGale, 1.0));
         #ifdef ABOARD
           vec2 place = b.xz + 0.7 * b.yy;
-          ripple = (texture2D(uRipples, place / 0.9 - uTime * 0.21).xy - 0.502) * 0.30 + (texture2D(uRipples, place.yx / 0.37 + uTime * 0.33).yx - 0.502) * 0.18;
+          ripple = (texture2D(uRipples, place / 1.3 - uTime * vec2(0.17, 0.11)).xy - 0.502) * 0.62 + (texture2D(uRipples, place.yx / 0.61 + uTime * vec2(0.19, 0.27)).yx - 0.502) * 0.48 + (texture2D(uRipples, place / 0.23 - uTime * vec2(0.41, -0.33)).xy - 0.502) * 0.30;
         #else
           float detail = 1.0 - smoothstep(4.0, 16.0, far);
           vec2 fineRipple = (texture2D(uRipples, world / 1.07 - wind * uTime * 0.21).xy - 0.502) * 0.55 + (texture2D(uRipples, world.yx / 0.43 + wind.yx * uTime * 0.33).yx - 0.502) * 0.38;
-          ripple += fineRipple * detail * (0.22 + 0.9 * gust) * mix(0.45, 1.3, min(uGale, 1.0));
+          ripple += fineRipple * detail * (0.22 + 0.9 * gust) * mix(0.85, 1.3, min(uGale, 1.0));
         #endif
         #if defined(SMALL) && !defined(ABOARD)
           vec2 place = vPos.xz + uDrift;
@@ -628,7 +682,9 @@ export function createSea(hull, deck, light, washed, aboard) {
         foam = max(foam, rain.z);
         foam = max(foam, lap * smoothstep(0.30, 0.62, lace * 0.75 + 0.32 * lap) * min(uGale, 1.0) * 0.85 * step(0.9, uGirth));
         #ifdef ABOARD
-          foam = max(foam, fizz(place, vBody.x * 0.95, far) * 0.92);
+          vec3 faces = pow(abs(mat3(uToBoat) * normalize(vSlope)), vec3(4.0));
+          faces /= faces.x + faces.y + faces.z;
+          foam = max(foam, (faces.x * fizz(b.zy, vBody.x * 0.95, far) + faces.y * fizz(b.xz, vBody.x * 0.95, far) + faces.z * fizz(b.xy, vBody.x * 0.95, far)) * 0.92);
         #elif defined(SMALL)
           float churned = clamp(pond.b, 0.0, 1.2), froth = churned > 0.01 ? fizz(place, churned, far) : 0.0;
           c += vec3(0.012, 0.055, 0.052) * min(churned, 1.0) * (1.0 - fresnel);
@@ -651,7 +707,11 @@ export function createSea(hull, deck, light, washed, aboard) {
           vec3 seen = landsOnHull ? texture2D(uBeneath, bent).rgb : still;
           float run = landsOnHull ? mix(path, min(beyond, 4.0), smoothstep(0.0, 0.3, path)) : path;
           #ifdef ABOARD
-          run = run * 1.5;
+          run = run * 0.55;
+          float focus = clamp(vBody.y, 0.0, 0.35) * 0.30 + 0.012, lit = smoothstep(0.10, 0.42, dot(seen, vec3(0.3333)));
+          vec2 here = tilt(place), across = (tilt(place + vec2(0.03, 0.0)) - here) / 0.03, along_ = (tilt(place + vec2(0.0, 0.03)) - here) / 0.03;
+          float squeezed = abs((1.0 + focus * across.x) * (1.0 + focus * along_.y) - focus * focus * across.y * along_.x);
+          seen *= mix(1.0, clamp(0.78 / (squeezed + 0.22), 0.72, 2.3), (0.25 + 0.75 * uFair) * lit * smoothstep(0.004, 0.06, path) * float(landsOnHull));
           #elif defined(SMALL)
           run = run * 2.4 + 0.12 * smoothstep(0.0, 0.05, path);
           #endif

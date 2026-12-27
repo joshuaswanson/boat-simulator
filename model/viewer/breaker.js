@@ -12,6 +12,7 @@ function between(rows, x) {
 }
 
 export const breaker = { x: 0, z: 0, dx: 1, dz: 0, height: 0, full: 0, front: 6, travelled: Infinity, curls: false, curl: 0 }
+const OCCASIONAL = { lasts: 110, oftener: 1 }
 const PITCH = 1.15, THROW = 3, SECONDS_TO_CURL = 2.5
 
 export function raise(height, turn, aside, wind, velocity) {
@@ -22,14 +23,14 @@ export function raise(height, turn, aside, wind, velocity) {
   })
 }
 
-export function advanceBreaker(dx, dz, dt, force, wind, velocity, unready) {
+export function advanceBreaker(dx, dz, dt, force, wind, velocity, unready, { lasts, oftener } = OCCASIONAL) {
   const b = breaker
   b.travelled += PACE * dt
   b.curl = Math.min(Math.max(b.curl + (b.curls ? dt : -dt) / SECONDS_TO_CURL, 0), 1)
   b.x += b.dx * PACE * dt - dx
   b.z += b.dz * PACE * dt - dz
-  b.height = b.full * smooth(b.travelled, 0, 70) * (1 - smooth(b.travelled, SIGHTED + 40, SIGHTED + 110))
-  if (b.travelled < SIGHTED + 110 || unready || force <= 8.5 || Math.random() > dt / between(EVERY, force)) return
+  b.height = b.full * smooth(b.travelled, 0, 70) * (1 - smooth(b.travelled, SIGHTED + 4 * lasts / 11, SIGHTED + lasts))
+  if (b.travelled < SIGHTED + lasts || unready || force <= 8.5 || Math.random() > oftener * dt / between(EVERY, force)) return
   const low = between(LOWEST, force), tall = between(TALLEST, force)
   raise(low + (tall - low) * Math.random() ** 2, (Math.random() < 0.5 ? -1 : 1) * (0.1 + 0.9 * Math.random()), 20 * (Math.random() - 0.5), wind, velocity)
 }

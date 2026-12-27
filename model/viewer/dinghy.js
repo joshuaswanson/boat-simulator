@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { advanceBreaker, breaker, breakerAt } from './breaker.js'
 import { LENGTH, MIDDLE, ROWLOCK, beamAt, floorAt, railAt } from './clinker.js'
 import { Hold } from './hold.js'
-import { TRAIL, WIND, advanceSea, waterFlow, waterHeight, weather } from './sea.js'
+import { TRAIL, WIND, advanceSea, crestSurge, waterFlow, waterHeight, weather } from './sea.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const G = 9.81, WATER = 1025, AIR = 1.22
@@ -16,8 +16,9 @@ const BREAKER_PACE = 10.5
 const CELL = 0.36, SPAN = 4
 const BAILING = 0.016
 const HARD_KNOCK = 9
-const TOSSES_PER_SECOND = 0.62
-const ENDURANCE = 36
+const ENDURANCE = 24
+const ROLLER_SPIN = 6, CREST_SPIN = 2.6
+const RELENTLESS = { lasts: 40, oftener: 18 }
 const SECONDS_TO_FOUNDER = 6, SEA_FLOOR = 14
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -52,7 +53,8 @@ export class Dinghy {
     this.turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)
     this.spin = new THREE.Vector3()
     this.motion = new THREE.Vector3()
-    this.y = this.y === undefined ? 0.2 : waterHeight(0, 0) + 0.2
+    this.y = waterHeight(0, 0) + 0.05
+    waterFlow(0, 0, this.motion)
     this.hold.empty()
     this.steady.set(0, 0, 0)
     this.knock = this.damage = this.clock = this.buried = this.speed = this.over = 0
@@ -65,7 +67,6 @@ export class Dinghy {
     this.fresh = 1.5
     this.mass = MASS
     this.timber = TIMBER_VOLUME
-    this.rest = 0
     this.holdCourse()
   }
 
@@ -96,6 +97,8 @@ export class Dinghy {
     this.tumbling = tumbling
     this.flow.x += b.dx * BREAKER_PACE * 0.95 * tumbling
     this.flow.z += b.dz * BREAKER_PACE * 0.95 * tumbling
+    this.crest = crestSurge(0, 0, SURGE)
+    this.flow.addScaledVector(SURGE, 1 - tumbling)
     this.flow.multiplyScalar(Math.exp(-0.6 * Math.max(this.depth - 0.5, 0)))
   }
 
@@ -134,6 +137,8 @@ export class Dinghy {
     let wetted = 0
     RELATIVE.copy(motion).sub(this.flow).applyQuaternion(BACK)
     TURNING.copy(spin).applyQuaternion(BACK)
+    ROLLER.set(breaker.dz, 0, -breaker.dx).multiplyScalar(ROLLER_SPIN * this.tumbling).add(SAIL.set(WIND.y, 0, -WIND.x).multiplyScalar(CREST_SPIN * this.crest)).applyQuaternion(BACK)
+    CHURN.copy(TURNING).sub(ROLLER)
     for (let i = 0; i < CELLS.length; i++) {
       const c = CELLS[i], at = AT.set(c.x, c.y - HEART, c.z).applyQuaternion(turn), sunk = clamp((this.levelAt(at.x, at.z) - this.y - at.y) / c.tall + 0.5, 0, 1)
       const water = Math.min(load[i] / c.volume, 1)
@@ -144,7 +149,7 @@ export class Dinghy {
       if (!sunk) continue
       wetted += sunk * c.volume
       const share = sunk * c.volume / CAPACITY, x = c.x, y = c.y - HEART, z = c.z
-      const vx = RELATIVE.x + TURNING.y * z - TURNING.z * y, vy = RELATIVE.y + TURNING.z * x - TURNING.x * z, vz = RELATIVE.z + TURNING.x * y - TURNING.y * x
+      const vx = RELATIVE.x + CHURN.y * z - CHURN.z * y, vy = RELATIVE.y + CHURN.z * x - CHURN.x * z, vz = RELATIVE.z + CHURN.x * y - CHURN.y * x
       const drag = DRAG.set(-vx * (SKIN.x + GRIP.x * Math.abs(vx)), -vy * (SKIN.y * 5 + GRIP.y * Math.abs(vy)), -vz * (SKIN.z * 2 + GRIP.z * Math.abs(vz))).multiplyScalar(share)
       const twist = TWIST.set(x, y, z).cross(drag)
       force.add(drag.applyQuaternion(turn))
@@ -180,27 +185,12 @@ export class Dinghy {
     const jolt = this.push.y + (this.push.x ** 2 + this.push.z ** 2) ** 0.5 * 0.6
     this.knock = Math.max(this.knock * Math.exp(-7 * dt), clamp((jolt - HARD_KNOCK) / 14, 0, 1.5))
     if (this.fresh > 0) this.fresh -= dt
-    else this.damage += Math.min(Math.max(jolt - HARD_KNOCK, 0) ** 1.5 / ENDURANCE, 0.9) * dt * smoothstep(weather.force, 7.5, 11) + (0.10 * this.tumbling + 0.011 * this.swamped + 0.004 * Math.min(spin.length(), 6)) * smoothstep(weather.force, 8, 12) ** 2 * dt
+    else this.damage += Math.min(Math.max(jolt - HARD_KNOCK, 0) ** 1.5 / ENDURANCE, 0.9) * dt * smoothstep(weather.force, 7.5, 11) + (0.20 * this.tumbling + 0.011 * this.swamped + 0.004 * Math.min(spin.length(), 6)) * smoothstep(weather.force, 8, 12) ** 2 * dt
     if (this.leaks && this.volume > 0.55 * CAPACITY) this.sinking = Math.min(this.sinking + dt / SECONDS_TO_FOUNDER, 1)
     if (this.sinking && this.depth < 1) this.damage += 0.05 * smoothstep(weather.force, 8, 12) * dt
     this.share = share
-    this.toss(up, dt)
     advanceSea(motion.x * dt, motion.z * dt, dt)
-    advanceBreaker(motion.x * dt, motion.z * dt, dt, weather.force, WIND, this.velocity, false)
-  }
-
-  toss(up, dt) {
-    this.slap *= Math.exp(-3 * dt)
-    this.rest = Math.max(this.rest - dt, 0)
-    const rough = smoothstep(weather.force, 8.6, 12)
-    if (this.rest || this.sinking > 0.1 || this.share < 0.02 || Math.random() > TOSSES_PER_SECOND * rough * (0.35 + smoothstep(this.rise, 0, 3)) * dt) return
-    const power = rough * (0.45 + 0.55 * Math.random()), over = Math.random() < 0.5 ? -1 : 1, laden = 1 - 0.45 * this.volume / CAPACITY
-    this.rest = 1.1
-    this.slap = power
-    this.motion.y = Math.max(this.motion.y, this.rise) + 6.2 * power * laden
-    this.motion.x += WIND.x * 4.5 * power * laden
-    this.motion.z += WIND.y * 4.5 * power * laden
-    this.spin.addScaledVector(AT.set(over * (2 + 4.5 * Math.random()), 2.5 * (Math.random() - 0.5), (up.y > 0 ? 1 : -1) * 4.5 * (Math.random() - 0.35)).applyQuaternion(this.turn), power * laden)
+    advanceBreaker(motion.x * dt, motion.z * dt, dt, weather.force, WIND, this.velocity, false, RELENTLESS)
   }
 
   lose(planks) {
@@ -248,6 +238,6 @@ export class Dinghy {
     this.airborne = this.share < 0.004
   }
 }
-const FORCE = new THREE.Vector3(), TORQUE = new THREE.Vector3(), UP = new THREE.Vector3(), BACK = new THREE.Quaternion(), AT = new THREE.Vector3()
+const SURGE = new THREE.Vector3(), ROLLER = new THREE.Vector3(), CHURN = new THREE.Vector3(), FORCE = new THREE.Vector3(), TORQUE = new THREE.Vector3(), UP = new THREE.Vector3(), BACK = new THREE.Quaternion(), AT = new THREE.Vector3()
 const RELATIVE = new THREE.Vector3(), TURNING = new THREE.Vector3(), DRAG = new THREE.Vector3(), TWIST = new THREE.Vector3(), ARM = new THREE.Vector3(), PUSH = new THREE.Vector3(), SAIL = new THREE.Vector3(), SPIN = new THREE.Quaternion()
 Dinghy.prototype.push = new THREE.Vector3()

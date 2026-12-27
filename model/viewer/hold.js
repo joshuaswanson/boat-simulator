@@ -45,7 +45,6 @@ export class Hold {
     this.surface = null
     this.fresh = true
     this.fell = []
-    this.loose = []
     this.rain = this.leak = this.bail = 0
   }
 
@@ -81,14 +80,13 @@ export class Hold {
     })
   }
 
-  receive({ load, volume, stir, fell, loose, surface }, dt) {
+  receive({ load, volume, stir, fell, surface }, dt) {
     const was = this.volume
     this.load.set(load)
     this.volume = Math.min(volume, this.capacity)
     this.shipped = damp(this.shipped, Math.max(this.volume - was, 0) / Math.max(dt, 1e-3), 8, dt)
     this.stir = damp(this.stir, clamp(stir * 0.8, 0, 1), 6, dt)
     this.fell = fell
-    this.loose = loose
     this.surface = surface
   }
 

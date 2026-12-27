@@ -8,7 +8,9 @@ import { bakeLight } from './occlusion.js'
 import { openWater } from './open-water.js'
 import { BEAM, DECK, DRAUGHT, EYE, GALLERY, HALF, breadth } from './flattop-plan.js'
 import { Flattop } from './flattop-motion.js'
+import { BRIDGE } from './flattop-island.js'
 import { buildFlattop } from './flattop-build.js'
+import { loadBridge } from './bridge.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { createSplashes } from './spectacle.js'
 import { rainfall } from './weather.js'
@@ -16,13 +18,13 @@ import { clearCanopies, createWear, depthFirst, paintedSigns, weatheredSteel } f
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const KEEP_OUT = new THREE.Vector3(186, 19, 55), ISLAND_WAY = new THREE.Vector3(-57, 22, 29).normalize(), LIT_SPACE = { from: new THREE.Vector3(-172, -6, -46), span: new THREE.Vector3(344, 78, 92) }
-const NAVAL = { NAVAL: 1, PILOTHOUSE: 1, SEEN_FOR: '2.4' }
+const NAVAL = { NAVAL: 1, SEEN_FOR: '2.4' }
 
 const closest = way => Math.max(((way.x / KEEP_OUT.x) ** 4 + (way.y / KEEP_OUT.y) ** 4 + (way.z / KEEP_OUT.z) ** 4) ** -0.25, 108 * smoothstep(way.dot(ISLAND_WAY), 0.74, 0.9))
 
 export const framing = {
   scale: 12, makesItsOwnSpray: true, softest: 1.15,
-  outside: new THREE.Vector3(236, 62, 232), target: new THREE.Vector3(0, 19, 0), nearest: 20, indoors: 3.4, closest, farthest: 900, clearance: 1.6,
+  outside: new THREE.Vector3(236, 62, 232), target: new THREE.Vector3(0, 19, 0), nearest: 20, indoors: true, closest, farthest: 900, clearance: 1.6,
   astern: new THREE.Vector3(-300, 74, 92), asternTarget: new THREE.Vector3(0, 19, 0), arrived: 3, riding: [80, 260],
   shadow: { left: -186, right: 186, top: 128, bottom: -92, near: -230, far: 330 }, softness: 0.16, sunTarget: 14, room: 52,
   seat: { eye: EYE.clone().setZ(-EYE.z), roundTheSheet: 0, lookAhead: -0.10, steadying: 0 },
@@ -39,7 +41,8 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   const ship = new Flattop(drift), boat = ship.group, model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const worn = Object.assign(createWear(LIT_SPACE), { uMarks: { value: null }, uSoak: { value: 0 } }), lighting = { uHigh: { value: 1 }, uLit: worn.uLit }
   const running = { ...lighting, uGrime: worn.uGrime, uTime: worn.uTime, uWet: worn.uWet, uGale: worn.uGale }
-  let built, sounder, slam = 0, sinceSplash = 9
+  const room = BRIDGE.inside.getCenter(new THREE.Vector3()), reach = BRIDGE.inside.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(room.clone().negate())
+  let built, bridge, sounder, slam = 0, sinceSplash = 9
   fromStern.position.x = -HALF
   model.position.x = HALF
   fromStern.add(model)
@@ -91,22 +94,31 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     worn.uSoak.value = clamp(ship.soaked, 0.6, 13)
     washed.uWay.value = Math.abs(ship.speed)
     built.work(t, dt, ship)
+    bridge.work(t, ship, gloom)
   }
 
   return {
     ship, washed, root: boat, model: fromStern, aboardWater,
     get slam() { return slam },
+    keepDry({ uToShelter, uShelter }) {
+      uToShelter.value.copy(model.matrixWorld).invert().premultiply(aside)
+      uShelter.value.set(reach.x, reach.y, reach.z, 1)
+    },
     async load() {
+      const fitting = loadBridge(renderer)
       built = await buildFlattop({ steel: weatheredSteel(worn, NAVAL), glazing: clearCanopies(worn, NAVAL), painted: map => paintedSigns(map, worn, NAVAL) }, renderer, worn)
       worn.uMarks.value = built.marks
       model.add(built.group)
+      bridge = await fitting
+      bridge.room.position.copy(BRIDGE.origin)
+      model.add(bridge.room)
       const { geometry, map } = built.signs.build(renderer), signs = new THREE.Mesh(geometry, paintedSigns(map, worn, NAVAL)), front = new THREE.Mesh(built.frame, depthFirst())
       front.frustumCulled = false
       front.renderOrder = -2
       front.userData.slight = true
       signs.receiveShadow = true
       signs.renderOrder = -1
-      model.add(front, signs, createLamps(built.lamps, lighting), createSplashes(built.frame, running, { count: 14000, above: DECK - 0.5 }))
+      model.add(front, signs, createLamps(built.lamps, lighting), createSplashes(built.frame, running, { count: 14000, above: DECK - 0.5, dry: BRIDGE.inside }))
       bakeLight(built.solids, built.lamps.filter(({ colour }) => (colour & 255) > 0x80 && colour >> 16 === 255), LIT_SPACE, ({ open, lamplight }) => {
         worn.uOpen.value = open
         worn.uLamplight.value = lamplight
@@ -123,6 +135,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     sound(camera) {
       lighting.uHigh.value = renderer.domElement.height
       worn.uToRig.value.copy(boat.matrixWorld).invert()
+      bridge.show(camera.getWorldPosition(point).distanceTo(bridge.room.getWorldPosition(velocity)) < 14)
       showDetail(built.fittings, camera, renderer.domElement.height)
       sounder(camera)
     },

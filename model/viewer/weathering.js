@@ -93,11 +93,6 @@ const LIGHT_BODY = /* glsl */`
   float openness = clamp(open.w + 2.0 * dot((open.xyz - 0.5) / 1.6, onRig), 0.0, 1.0);
   if (any(lessThan(cell, vec3(0.0))) || any(greaterThan(cell, vec3(1.0)))) { openness = 1.0; glow = vec4(0.5, 0.5, 0.5, 0.0); }
   float shut = 0.10 + 0.90 * pow(openness, 1.35);
-  #ifdef PILOTHOUSE
-  vec3 within = step(vec3(-47.02, 33.0, 23.29), vOnRig) * step(vOnRig, vec3(-40.06, 35.7, 33.71));
-  float fromPanes = max(min(-40.0 - vOnRig.x, min(vOnRig.z - 23.2, 33.8 - vOnRig.z)), 0.0);
-  shut = mix(shut, 0.30 + 0.34 * exp(-fromPanes / 1.6), within.x * within.y * within.z);
-  #endif
   reflectedLight.indirectDiffuse *= shut;
   reflectedLight.indirectSpecular *= shut * mix(1.0, openness, 0.6);
   vec3 toLamp = normalize(glow.xyz - 0.5 + 1e-4), seenFrom = normalize(mat3(uToRig) * inverseTransformDirection(normalize(vViewPosition), viewMatrix));

@@ -52,7 +52,7 @@ export async function buildFlattop({ steel: material, glazing, painted }, render
     group, frame, solids: solidsOf(frame, massed), fittings, signs, lamps, marks: paintMarks(renderer),
     work(t, dt, ship) {
       const c = Math.cos(ship.heading), n = Math.sin(ship.heading), blowX = WIND.x * weather.wind - ship.velocity.x, blowZ = WIND.y * weather.wind - ship.velocity.y
-      island.turn(t, Math.hypot(blowX, blowZ), Math.atan2(-(blowX * n + blowZ * c), blowX * c - blowZ * n), ship.rudder)
+      island.turn(t, Math.hypot(blowX, blowZ), Math.atan2(-(blowX * n + blowZ * c), blowX * c - blowZ * n))
     },
   }
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { WALL, floodlight, wall } from './fittings.js'
 import { DARK, HAZE, LAMP, PALE, RED, SOOT, STEEL, WHITE, YELLOW } from './flattop-hull.js'
 import { loft, steps } from './loft.js'
+import { wetGlass } from './wipers.js'
 import { DECK } from './flattop-plan.js'
 import { CANVAS, DECK as FLOOR, GELCOAT, GLASS, GRATING, LIT, METAL, PAINT, RUBBER, Steel, at, chance } from './steel.js'
 
@@ -15,6 +16,7 @@ const LEVELS = [
   { x0: -58, x1: -40.6, z0: 23, z1: 33, y0: 35.8, y1: 38.6, deck: [1.3, 1.2], panes: 8 },
 ]
 export const ROOF = 38.6
+export const BRIDGE = { origin: at(-40, 33, 28.5), inside: new THREE.Box3(at(-47, 32.9, 23.2), at(-40.02, 35.8, 33.8)) }
 const MAST = at(-54, 0, 28.6), AFT_MAST = at(-77, 0, 30.6)
 
 const corners = ({ x0, x1, z0, z1, y0 }) => {
@@ -31,21 +33,22 @@ function mouldLevel(s, level) {
   s.use(FLOOR, 0.3).block([x0 + 0.05, y0, z0 - port + 0.05], [x1 + fore - 0.05, y0 + 0.012, z1 + 0.55], 0x4d5557)
   s.use(PAINT, 0.35).block([x0, y0, z0 - port - 0.03], [x1 + fore, y0 + 1.05, z0 - port + 0.03], HAZE)
   s.block([x1 + fore - 0.03, y0, z0 - port], [x1 + fore + 0.03, y0 + 1.05, z1 + 0.6], HAZE)
-  for (let x = x0 + 1; x < x1; x += 2.2) s.beam(at(x, y0 - 1.1, z0 + 0.02), at(x, y0 - 0.12, z0 - port + 0.1), 0.06, 0.16, HAZE)
+  for (let x = x0 + 1; x < (y0 > 35 ? x1 - 8 : x1); x += 2.2) s.beam(at(x, y0 - 1.1, z0 + 0.02), at(x, y0 - 0.12, z0 - port + 0.1), 0.06, 0.16, HAZE)
 }
 
 function windows(fine, level, face, count, from, to, isOpen = () => false) {
   const [origin, along, long] = corners(level)[face], w = wall(fine, null, origin, along, long, level.y1 - level.y0), pitch = (to - from) / count, wide = pitch - 0.16, low = 1.12, high = 2.32
   for (let k = 0; k < count; k++) {
     const u = from + pitch * (k + 0.5), s = w.near(u)
+    const open = isOpen(k), clear = open ? 0.056 : 0
     s.use(PAINT, 0.2)
     for (const e of [-1, 1]) {
-      w.slab(s, u + e * wide / 2 - 0.05, low - 0.06, u + e * wide / 2 + 0.05, high + 0.06, 0, 0.09, DARK)
-      w.slab(s, u - wide / 2, (e < 0 ? low : high) - 0.05, u + wide / 2, (e < 0 ? low : high) + 0.05, 0, 0.09, DARK)
+      w.slab(s, u + e * (wide / 2 + clear) - 0.05, low - 0.06 - clear, u + e * (wide / 2 + clear) + 0.05, high + 0.06 + clear, 0, open ? 0.03 : 0.09, DARK)
+      w.slab(s, u - wide / 2 - clear, (e < 0 ? low - clear : high + clear) - 0.05, u + wide / 2 + clear, (e < 0 ? low - clear : high + clear) + 0.05, 0, open ? 0.03 : 0.09, DARK)
     }
-    if (!isOpen(k)) s.use(GLASS).face(w.point(u - wide / 2, low, 0.035), w.point(u + wide / 2, low, 0.035), w.point(u + wide / 2, high, 0.035), w.point(u - wide / 2, high, 0.035), SOOT)
-    s.use(RUBBER).beam(w.point(u - wide * 0.42, low + 0.03, 0.1), w.point(u + wide * 0.36, low + 0.07, 0.08), 0.025, 0.02, SOOT)
-    s.pipe(w.point(u + wide * 0.36, low - 0.12, 0.05), w.point(u + wide * 0.36, low + 0.07, 0.1), 0.02, SOOT, { sides: 6 })
+    if (!open) s.use(GLASS).face(w.point(u - wide / 2, low, 0.035), w.point(u + wide / 2, low, 0.035), w.point(u + wide / 2, high, 0.035), w.point(u - wide / 2, high, 0.035), SOOT)
+    if (!open) s.use(RUBBER).beam(w.point(u - wide * 0.42, low + 0.03, 0.1), w.point(u + wide * 0.36, low + 0.07, 0.08), 0.025, 0.02, SOOT)
+    if (!open) s.pipe(w.point(u + wide * 0.36, low - 0.12, 0.05), w.point(u + wide * 0.36, low + 0.07, 0.1), 0.02, SOOT, { sides: 6 })
     w.slab(s, u - wide / 2, high + 0.1, u + wide / 2, high + 0.15, 0, 0.32, HAZE)
   }
 }
@@ -55,120 +58,17 @@ function openWall(s, clear, level, face, ends, count, from, to) {
   const [origin, along, long] = corners(level)[face], w = wall({ near: () => s }, null, origin, along, long, level.y1 - level.y0), pitch = (to - from) / count, wide = pitch - 0.16, { low, high } = PANES
   const gaps = Array.from({ length: count }, (_, k) => from + pitch * (k + 0.5)).filter(u => u > ends[0] && u < ends[1]), edges = [ends[0], ...gaps.flatMap(u => [u - wide / 2, u + wide / 2]), ends[1]]
   s.use(PAINT, 0.25)
-  for (const [d0, d1, hex, finish] of [[-0.07, 0, HAZE, PAINT], [-0.13, -0.07, INNER, GELCOAT]]) {
-    s.use(finish, 0.25)
-    w.slab(s, ends[0], 0, ends[1], low, d0, d1, hex)
-    w.slab(s, ends[0], high, ends[1], w.tall, d0, d1, hex)
-    for (let k = 0; k < edges.length; k += 2) w.slab(s, edges[k], low, edges[k + 1], high, d0, d1, hex)
-  }
+  w.slab(s, ends[0], 0, ends[1], low, -0.07, 0, HAZE)
+  w.slab(s, ends[0], high, ends[1], w.tall, -0.07, 0, HAZE)
+  for (let k = 0; k < edges.length; k += 2) w.slab(s, edges[k], low, edges[k + 1], high, -0.07, 0, HAZE)
   for (const u of gaps) clear.face(w.point(u - wide / 2, low, -0.03), w.point(u + wide / 2, low, -0.03), w.point(u + wide / 2, high, -0.03), w.point(u - wide / 2, high, -0.03), 0xffffff)
-  return gaps
 }
 
-const INNER = 0xaab5ad, CONSOLE = 0x59656a, SCREEN = 0x4fa08a, LINO = 0x2d3f46, LEATHER = 0x1c1d1f
-function pilothouse(s, clear, lamps) {
-  const level = LEVELS[2], { x1, z0, z1, y0, y1 } = level, back = x1 - ROOM, long = level.x1 - level.x0, roof = y1 - 0.18
+function pilothouse(s, clear) {
+  const level = LEVELS[2], { x0, x1, z0, z1 } = level, long = x1 - x0
   openWall(s, clear, level, 'front', [0, z1 - z0], 7, 0.5, z1 - z0 - 0.5)
   openWall(s, clear, level, 'port', [0, ROOM], level.panes, 0.4, 13.6)
   openWall(s, clear, level, 'starboard', [long - ROOM, long], 4, long - 6.4, long - 0.4)
-  s.use(GELCOAT, 0).block([back, y0 + 0.02, z0 + 0.1], [back + 0.05, roof, z1 - 0.1], INNER)
-  s.block([back, roof - 0.02, z0 + 0.1], [x1 - 0.1, roof + 0.02, z1 - 0.1], 0xb9bfb6)
-  s.use(FLOOR, 0.15).block([back, y0 + 0.012, z0 + 0.1], [x1 - 0.1, y0 + 0.04, z1 - 0.1], LINO)
-  s.use(GELCOAT, 0)
-  for (let z = z0 + 0.9; z < z1 - 0.5; z += 1.55) s.block([back, roof - 0.16, z - 0.05], [x1 - 0.13, roof, z + 0.05], 0xa7aea5)
-  for (const [z, r, hex] of [[24.2, 0.05, 0xb9bfb6], [24.4, 0.03, 0x8d2a20], [32.6, 0.06, 0xb9bfb6], [32.35, 0.03, 0x39718a]]) s.pipe(at(back, roof - 0.22, z), at(x1 - 0.15, roof - 0.22, z), r, hex, { sides: 8 })
-  for (const x of [x1 - 2.1, x1 - 4.8]) for (const z of [26.6, 30.6]) {
-    s.box(x, roof - 0.2, z, 0.28, 0.09, 1.25, 0xd4d6d2)
-    s.box(x, roof - 0.255, z, 0.2, 0.02, 1.15, LAMP, LIT)
-    lamps.push({ x, y: roof - 0.35, z, colour: 0xf4f6ee, size: 0.12 })
-  }
-  const desk = (x, z, wide, deep = 0.55, tall = 1.02) => {
-    s.use(GELCOAT, 0).block([x - deep / 2, y0 + 0.04, z - wide / 2], [x + deep / 2, y0 + tall - 0.14, z + wide / 2], CONSOLE)
-    const slope = [at(x - deep / 2 - 0.06, y0 + tall - 0.14, z - wide / 2), at(x + deep / 2, y0 + tall + 0.05, z - wide / 2), at(x + deep / 2, y0 + tall + 0.05, z + wide / 2), at(x - deep / 2 - 0.06, y0 + tall - 0.14, z + wide / 2)]
-    s.face(...slope, 0x454f53)
-    s.face(slope[1], slope[1].clone().setY(y0 + tall - 0.2), slope[2].clone().setY(y0 + tall - 0.2), slope[2], CONSOLE)
-    for (const z_ of [z - wide / 2, z + wide / 2]) s.face(at(x - deep / 2 - 0.06, y0 + tall - 0.14, z_), at(x + deep / 2, y0 + tall - 0.14, z_), at(x + deep / 2, y0 + tall + 0.05, z_), at(x + deep / 2, y0 + tall + 0.05, z_), CONSOLE)
-    return (f, u, lift = 0.012) => at(x - deep / 2 - 0.06 + (deep + 0.06) * f, y0 + tall - 0.14 + 0.19 * f + lift, z + u)
-  }
-  const screen = (on, u, wide, hex = SCREEN, round = false) => {
-    const p = [on(0.3, u - wide / 2), on(0.92, u - wide / 2), on(0.92, u + wide / 2), on(0.3, u + wide / 2)]
-    s.use(GELCOAT, 0).beam(on(0.26, u, 0), on(0.96, u, 0), wide + 0.06, 0.02, SOOT, { capped: true })
-    s.face(...p.map(q => q.add(at(0, 0.006, 0))), 0x081412, GELCOAT)
-    const mark = (f, v, g, w) => s.beam(on(f, u + v * wide, 0.024), on(g, u + w * wide, 0.024), 0.004, 0.002, hex, { kind: LIT })
-    if (round) {
-      for (const r of [0.1, 0.2, 0.3]) steps(0, 2 * Math.PI, 28).slice(1).forEach((a, k, all) => { const c = k ? all[k - 1] : 0; mark(0.61 + r * Math.cos(c), 1.1 * r * Math.sin(c), 0.61 + r * Math.cos(a), 1.1 * r * Math.sin(a)) })
-      mark(0.61, 0, 0.89, 0.12)
-      return
-    }
-    for (let k = 0; k < 5; k++) mark(0.38 + 0.11 * k, -0.42, 0.38 + 0.11 * k, -0.42 + 0.25 + 0.55 * chance(k * 3.3 + u))
-  }
-  const buttons = (on, u, count, f = 0.14) => { for (let k = 0; k < count; k++) { const p = on(f, u + (k - (count - 1) / 2) * 0.055); s.use(GELCOAT, 0).pipe(p, p.clone().add(at(-0.004, 0.014, 0)), 0.014, [0xc9c9c1, RED, 0x3f8f55, YELLOW][(k * 7 + count) % 4], { sides: 8, capped: true }) } }
-  const helm = desk(x1 - 1.35, 26.4, 1.15)
-  screen(helm, -0.36, 0.26)
-  screen(helm, 0.36, 0.26, 0x7c9fb0)
-  buttons(helm, -0.36, 5)
-  buttons(helm, 0.36, 5)
-  s.use(METAL, 0).pipe(at(x1 - 1.55, y0 + 0.98, 26.4), at(x1 - 1.74, y0 + 1.16, 26.4), 0.035, STEEL, { sides: 10 })
-  const lee = desk(x1 - 1.35, 28.1, 1.3)
-  screen(lee, -0.3, 0.42)
-  buttons(lee, -0.3, 6)
-  for (const e of [0.2, 0.42]) { const p = lee(0.55, e); s.use(METAL, 0).pipe(p, p.clone().add(at(-0.05, 0.17, 0)), 0.012, STEEL, { sides: 6 }); s.ball(p.clone().add(at(-0.05, 0.18, 0)), 0.032, SOOT, { rows: 6, sides: 10 }) }
-  const radar = desk(x1 - 1.5, 30.6, 0.95, 0.8, 1.08)
-  screen(radar, 0, 0.62, 0x4b8f5d, true)
-  buttons(radar, 0, 9, 0.1)
-  const chart = desk(back + 0.7, 28, 2, 1, 0.98)
-  s.use(CANVAS).face(chart(0.1, -0.8), chart(0.95, -0.8), chart(0.95, 0.7), chart(0.1, 0.7), 0xcfd3c4)
-  for (const [z, wide] of [[25, 0.9], [31.6, 1.2]]) {
-    s.use(GELCOAT, 0).block([back + 0.05, y0 + 0.9, z - wide / 2], [back + 0.32, y0 + 2.1, z + wide / 2], CONSOLE)
-    for (let k = 0; k < 8; k++) s.box(back + 0.33, y0 + 1.1 + 0.24 * Math.floor(k / 2), z + (k % 2 ? 0.2 : -0.2) * wide, 0.02, 0.09, 0.22, k % 3 ? 0x2a3133 : SCREEN, k % 3 ? PAINT : LIT)
-  }
-  for (const z of [24.35, 32.6]) {
-    const x = x1 - 1.55
-    s.use(METAL, 0).pipe(at(x, y0 + 0.04, z), at(x, y0 + 0.86, z), 0.055, STEEL, { sides: 12 })
-    s.pipe(at(x, y0 + 0.04, z), at(x, y0 + 0.08, z), 0.27, STEEL, { sides: 18, capped: true })
-    s.hoop(at(x + 0.12, y0 + 0.38, z), Y, 0.2, 0.014, STEEL, { segments: 18 })
-    s.use(CANVAS).box(x, y0 + 0.92, z, 0.5, 0.12, 0.52, LEATHER)
-    s.beam(at(x - 0.25, y0 + 0.96, z), at(x - 0.36, y0 + 1.62, z), 0.5, 0.1, LEATHER, { capped: true })
-    for (const e of [-0.3, 0.3]) s.box(x, y0 + 1.16, z + e, 0.42, 0.05, 0.07, LEATHER)
-  }
-  for (const [k, z] of [24.2, 25.7, 27.2, 28.7, 30.2, 31.7].entries()) {
-    const y = y0 + 2.5
-    s.use(GELCOAT, 0).box(x1 - 0.24, y, z, 0.2, 0.2, k % 2 ? 0.36 : 0.22, 0x363d40)
-    s.box(x1 - 0.345, y, z, 0.012, 0.13, k % 2 ? 0.3 : 0.15, k % 2 ? 0xa8351f : 0xb9c0a8, k % 2 ? LIT : PAINT)
-  }
-  for (const z of [25.5, 29.4]) {
-    s.use(GELCOAT, 0).box(x1 - 0.2, y0 + 0.86, z, 0.1, 0.26, 0.12, 0xb7b9ad)
-    s.beam(at(x1 - 0.29, y0 + 0.77, z), at(x1 - 0.29, y0 + 0.96, z), 0.05, 0.05, SOOT, { capped: true })
-    s.slack(at(x1 - 0.28, y0 + 0.77, z), at(x1 - 0.2, y0 + 0.72, z + 0.1), 0.28, 0.008, SOOT, { segments: 7 })
-  }
-  for (let z = z0 + 0.6; z < z1 - 0.3; z += 1.9) s.pipe(at(x1 - 0.32, y0 + 1.02, z), at(x1 - 0.32, y0 + 1.02, Math.min(z + 1.9, z1 - 0.3)), 0.02, STEEL, { sides: 8, kind: METAL })
-}
-
-function steeringWheel() {
-  const s = new Steel(47)
-  s.use(PAINT, 0.2).hoop(at(0, 0, 0), X, 0.19, 0.017, SOOT, { segments: 30, sides: 10 })
-  s.pipe(at(-0.02, 0, 0), at(0.03, 0, 0), 0.045, STEEL, { sides: 14, capped: true, kind: METAL })
-  for (const a of [Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6]) s.beam(at(0, 0, 0), at(0, 0.185 * Math.sin(a), 0.185 * Math.cos(a)), 0.03, 0.014, STEEL, { kind: METAL })
-  return s.geometry()
-}
-
-function wetGlass(clear, wet, time) {
-  const material = new THREE.ShaderMaterial({
-    uniforms: { uWet: wet, uTime: time }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: /* glsl */`
-      uniform float uWet, uTime;
-      varying vec3 vAt;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
-      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
-      void main() {
-        vec2 p = vec2(vAt.x + vAt.z, vAt.y);
-        float weave = 0.03 * noise(p * vec2(9.0, 5.0)), rill = noise(vec2((p.x + weave) * 26.0, p.y * 2.2 + uTime * 1.7)) * 0.65 + noise(vec2((p.x + weave) * 61.0, p.y * 5.0 + uTime * 2.6)) * 0.35;
-        float sheen = smoothstep(0.62, 0.86, rill) * uWet;
-        gl_FragColor = vec4(mix(vec3(0.12, 0.16, 0.16), vec3(0.72, 0.77, 0.78), smoothstep(0.66, 0.9, rill)), 0.07 + 0.30 * sheen);
-      }`,
-  })
-  return Object.assign(new THREE.Mesh(clear.geometry(), material), { renderOrder: 3 })
 }
 
 function dressWall(fine, signs, level, face, seed, { doors = [], names = [], from = 0, to = 1 } = {}) {
@@ -321,7 +221,7 @@ function flag(painted) {
 
 export function buildIsland(s, fine, signs, mesh, lamps, worn, painted) {
   const clear = new Steel(45)
-  pilothouse(fine.near(-43, 34, 28), clear, lamps)
+  pilothouse(fine.near(-43, 34, 28), clear)
   s.use(PAINT, 0.35).block([BASE.x0, BASE.y0, BASE.z0], [BASE.x1, BASE.y1, BASE.z1], HAZE)
   for (const level of LEVELS) mouldLevel(s, level)
   s.block([-69, 35.8, 24.6], [-58, 37.2, 33.4], HAZE)
@@ -362,18 +262,14 @@ export function buildIsland(s, fine, signs, mesh, lamps, worn, painted) {
   s.ladder(at(-69.5, DECK, 27), at(-69.5, 27.4, 27), at(-1, 0, 0))
   mast(s, fine)
   aftMast(s, fine, signs)
-  const group = new THREE.Group(), air = mesh(airSearch()), three = mesh(threeD()), ensign = flag(painted), wheel = mesh(steeringWheel())
+  const group = new THREE.Group(), air = mesh(airSearch()), three = mesh(threeD()), ensign = flag(painted)
   air.position.set(AFT_MAST.x, 40.6, AFT_MAST.z)
   three.position.set(-46.6, ROOF, 28.4)
   ensign.mesh.position.set(MAST.x - 1.2, 52.4, MAST.z - 4.4)
-  wheel.position.set(-41.76, 34.18, 26.4)
-  wheel.rotation.z = 0.25
-  wheel.rotation.order = 'ZXY'
-  group.add(air, three, ensign.mesh, wheel, wetGlass(clear, worn.uWet, worn.uTime))
+  group.add(air, three, ensign.mesh, wetGlass(clear.geometry(), worn.uWet, worn.uTime))
   return {
     group,
-    turn(t, wind, bearing, rudder) {
-      wheel.rotation.x = -rudder * 1.9
+    turn(t, wind, bearing) {
       air.rotation.y = -t * 0.63
       three.rotation.y = -t * 1.05
       ensign.mesh.rotation.y = bearing

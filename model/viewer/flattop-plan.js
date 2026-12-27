@@ -38,4 +38,4 @@ export function breadth(x, y) {
   const roof = Math.min(edge(x, 1), edge(x, -1)) - 0.9, top = BEAM * (1 - (1 - clamp((stem(GALLERY) - x) / 46)) ** 2) ** 0.52
   return full * (1 - Math.max(1 - roof / Math.max(top, 0.1), 0) * up ** 2.2)
 }
-export const EYE = at(-42.5, 34.72, 26.4)
+export const EYE = at(-42.42, 34.74, 26.4)

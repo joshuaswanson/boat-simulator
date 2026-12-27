@@ -2,7 +2,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "pack": "node pack.mjs ../viewer/la-vie-en-rose-storm.glb"
+    "pack": "node pack.mjs ../viewer/la-vie-en-rose-storm.glb",
+    "bridge": "node solid.mjs /tmp/lv1/bridge-raw.glb ../viewer/bridge/bridge.glb"
   },
   "dependencies": {
     "@gltf-transform/core": "^4.5.1",

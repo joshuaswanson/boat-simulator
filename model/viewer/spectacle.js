@@ -100,9 +100,10 @@ export function createBeams(lamps, uniforms) {
   }, 4)
 }
 
-export function createSplashes(geometry, uniforms, { count = 9000, above = MAIN_DECK } = {}) {
+export function createSplashes(geometry, uniforms, { count = 9000, above = MAIN_DECK, dry } = {}) {
   const { array: p } = geometry.attributes.position, { array: n } = geometry.attributes.normal, { array: index } = geometry.index, flat = []
   let total = 0
+  const spot = new THREE.Vector3()
   for (let t = 0; t < index.length; t += 3) {
     const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3]
     if (n[index[t] * 4 + 1] < 120 || p[a + 1] < above) continue
@@ -116,6 +117,7 @@ export function createSplashes(geometry, uniforms, { count = 9000, above = MAIN_
     let u = Math.random(), v = Math.random()
     if (u + v > 1) { u = 1 - u; v = 1 - v }
     for (let k = 0; k < 3; k++) spots[i * 3 + k] = p[a + k] + (p[b + k] - p[a + k]) * u + (p[c + k] - p[a + k]) * v
+    if (dry?.containsPoint(spot.fromArray(spots, i * 3))) i--
   }
   const points = new THREE.BufferGeometry()
   points.setAttribute('position', new THREE.BufferAttribute(spots, 3))

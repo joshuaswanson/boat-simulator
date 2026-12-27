@@ -1,0 +1,76 @@
+import * as THREE from 'three'
+import { rainfall } from './weather.js'
+
+const PANES = 7, PITCH = 9.6 / 7, FIRST = -4.8 + PITCH / 2, PIVOT = 2.29, LONG = 1.06, SWING = 0.62, PACE = 3.4
+const phase = k => k * 0.55
+
+export function createWipers() {
+  const black = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6 })
+  const arm = new THREE.BoxGeometry(0.012, LONG - 0.5, 0.016).translate(0, -(LONG - 0.5) / 2, 0), blade = new THREE.BoxGeometry(0.020, 0.72, 0.010).translate(-0.012, -LONG + 0.36, 0), boss = new THREE.CylinderGeometry(0.026, 0.030, 0.05, 20).rotateZ(Math.PI / 2)
+  const arms = Array.from({ length: PANES }, (_, k) => {
+    const wiper = new THREE.Group()
+    wiper.position.set(0.012, PIVOT, FIRST + k * PITCH)
+    wiper.add(...[arm, blade, boss].map(shape => new THREE.Mesh(shape, black)))
+    return wiper
+  })
+  let running = 0
+  return {
+    arms,
+    sweep(t) {
+      running = rainfall() > 0.15 ? 1 : 0
+      arms.forEach((wiper, k) => { wiper.rotation.x = running ? SWING * Math.sin(PACE * t + phase(k)) : SWING })
+    },
+  }
+}
+
+export function wetGlass(geometry, wet, time) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uWet: wet, uTime: time }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: 'varying vec3 vAt; varying float vAway; void main() { vAt = position; vec4 p = modelViewMatrix * vec4(position, 1.0); vAway = -p.z; gl_Position = projectionMatrix * p; }',
+    fragmentShader: /* glsl */`
+      uniform float uWet, uTime;
+      varying vec3 vAt;
+      varying float vAway;
+      float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+      vec3 bead(vec2 p, float cell, float turn, float share, float soaked) {
+        vec2 q = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * p / cell, id = floor(q), f = fract(q);
+        float own = hash(id + cell * 91.0), g = hash(id * 1.7 + 3.1), r = (0.05 + 0.21 * g * g) * smoothstep(0.0, 0.3, share * soaked - own);
+        vec2 d = f - (0.27 + 0.46 * vec2(hash(id + 7.7), hash(id + 19.3)));
+        d = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * d;
+        d.x += 0.10 * (noise(q * 3.0) - 0.5);
+        d.y *= 0.80;
+        float away = length(d), edge = fwidth(q.x) + 0.02;
+        return step(0.02, r) * (1.0 - smoothstep(r - edge, r + edge, away)) * vec3(d / max(r, 0.01), 1.0);
+      }
+      void main() {
+        bool ahead = vAt.x > -40.06;
+        vec2 p = ahead ? vec2(vAt.z, vAt.y) : vec2(vAt.x, vAt.y);
+        float soaked = uWet;
+        if (ahead) {
+          float along = vAt.z - 28.5 + 4.8, k = floor(along / ${PITCH.toFixed(6)});
+          vec2 arm = vec2(along - (k + 0.5) * ${PITCH.toFixed(6)}, vAt.y - 33.0 - ${PIVOT});
+          float reach = length(arm), at = atan(arm.x, -arm.y) / ${SWING}, pace = uTime * ${PACE} + k * 0.55;
+          if (abs(at) < 1.0 && reach < ${LONG} && reach > ${(LONG - 0.72).toFixed(2)} && uWet > 0.05) {
+            float there = asin(-at), since = min(mod(pace - there, 6.283185), mod(pace - 3.141593 + there, 6.283185)) / ${PACE};
+            soaked *= smoothstep(0.03, 2.6, since) * 0.8;
+          }
+        }
+        vec3 drop = vec3(0.0);
+        for (int i = 0; i < 5; i++) {
+          float k = float(i);
+          vec3 more = bead(p + 3.7 * k, 0.011 * pow(1.47, k), 0.47 + 1.13 * k, 0.95 - 0.13 * k, soaked);
+          if (more.z > drop.z) drop = more;
+        }
+        float lane = 0.055, wander = 0.018 * (noise(vec2(p.y * 9.0, floor(p.x / lane) * 7.0)) - 0.5), column = floor((p.x + wander) / lane), own = hash(vec2(column, 4.0));
+        float across = fract((p.x + wander) / lane) - 0.5, fall = fract(p.y * 0.55 + uTime * (0.22 + 0.5 * own) + own * 9.0), trail = smoothstep(0.0, 0.05, fall) * (1.0 - smoothstep(0.05, 0.75, fall));
+        float thin = (0.10 + 0.10 * noise(vec2(p.y * 46.0, column))) * step(own, 0.75) * soaked, rill = smoothstep(0.02, 0.2, soaked) * trail * (1.0 - smoothstep(thin * 0.6, thin + 0.02, abs(across)));
+        if (rill > drop.z) drop = vec3(across / max(thin, 0.02), 0.2, rill);
+        float near = 1.0 - smoothstep(2.0, 9.0, vAway), upside = 0.5 - 0.5 * clamp(drop.y, -1.0, 1.0), rim = dot(drop.xy, drop.xy);
+        vec3 water = mix(vec3(0.10, 0.125, 0.13), vec3(0.66, 0.71, 0.73), smoothstep(0.25, 0.85, upside)) * (1.0 - 0.45 * smoothstep(0.55, 1.0, rim));
+        float film = soaked * 0.10 * noise(p * vec2(13.0, 5.0) + vec2(0.0, uTime * 1.6));
+        gl_FragColor = vec4(mix(vec3(0.42, 0.47, 0.48), water, drop.z), max(0.035 + film, 0.62 * drop.z * mix(0.35, 1.0, near)));
+      }`,
+  })
+  return Object.assign(new THREE.Mesh(geometry, material), { renderOrder: 3 })
+}

@@ -436,7 +436,8 @@ async function start() {
     if (aboard) helm.update(dt, !paused)
     const listener = aboard ? helm.camera : camera, depth = aboard ? aboardWater.depthOver(helm.camera.position, model) : sunk
     if (!paused) sound.update(t, { ship, slam: vessel.slam, pool: aboardWater.flow, camera: listener, aboard, depth })
-    shelter.value = aboard && framing.indoors || 0
+    vessel.keepDry?.(shelter)
+    shelter.uShelter.value.w = vessel.keepDry ? 1 : 0
     if (aboard) {
       shark.hide()
       murk.update(-1)

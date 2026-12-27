@@ -446,7 +446,8 @@ async function start() {
       spray.points.visible = rain.lines.visible = true
       under.style.opacity = 0
       waterline.update(t, depth, helm.camera, model, aboardWater)
-      lens.update(paused ? 0 : dt, depth, helm.camera, framing.indoors ? undefined : rain)
+      if (framing.indoors) lens.dry()
+      else lens.update(paused ? 0 : dt, depth, helm.camera, rain)
       spray.resize(renderer.domElement.height, helm.camera.fov)
       vessel.sound(helm.camera)
       return renderer.render(scene, helm.camera)

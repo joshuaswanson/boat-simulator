@@ -44,13 +44,10 @@ const KINDS = {
 }
 
 export const shelter = { uToShelter: { value: new THREE.Matrix4() }, uShelter: { value: new THREE.Vector4() } }
-const INDOORS = /* glsl */`
-  uniform mat4 uToShelter;
-  uniform vec4 uShelter;
-  float outOfDoors(vec3 p, float round) {
-    vec3 beyond = abs((uToShelter * vec4(p, 1.0)).xyz) - uShelter.xyz;
-    return uShelter.w > 0.5 && max(beyond.x, max(beyond.y, beyond.z)) < round ? 0.0 : 1.0;
-  }`
+const INDOORS = {
+  vertex: 'uniform mat4 uToShelter; varying vec3 vSheltered;',
+  fragment: 'uniform vec4 uShelter; varying vec3 vSheltered; bool indoors() { return uShelter.w > 0.5 && all(lessThan(abs(vSheltered), uShelter.xyz)); }',
+}
 
 export function createSpray(drift, capacity = 22000) {
   const position = new Float32Array(capacity * 3), velocity = new Float32Array(capacity * 3), look = new Float32Array(capacity * 4)
@@ -71,7 +68,7 @@ export function createSpray(drift, capacity = 22000) {
       attribute vec3 centre, velocity;
       attribute vec4 look;
       uniform float uPixel;
-      ${INDOORS}
+      ${INDOORS.vertex}
       varying vec2 vUv;
       varying vec3 vLook;
       varying float vFade;
@@ -81,7 +78,7 @@ export function createSpray(drift, capacity = 22000) {
         float kind = look.z, size = look.x, distance = max(-p.z, 0.1);
         vec2 heading = length(v.xy) > 0.01 ? normalize(v.xy) : vec2(0.0, 1.0), across = vec2(-heading.y, heading.x);
         float width = size, reach = size;
-        vFade = smoothstep(0.4, 2.5, distance) * outOfDoors(centre, size * 0.5);
+        vFade = smoothstep(0.4, 2.5, distance);
         if (kind < 0.5) {
           width = max(size, uPixel * distance * 0.6);
           vFade *= clamp(size / width * 1.6, 0.0, 1.0);
@@ -92,6 +89,7 @@ export function createSpray(drift, capacity = 22000) {
         p.xy += across * position.x * width + heading * position.y * reach;
         if (kind > 1.5) p.xyz *= max(1.0 - 1.3 * size / length(p.xyz), 0.4);
         if (kind > 3.5) vFade *= 1.0 - smoothstep(0.22, 0.65, size / distance);
+        vSheltered = (uToShelter * vec4(cameraPosition + transpose(mat3(viewMatrix)) * p.xyz, 1.0)).xyz;
         vUv = position.xy;
         vLook = look.yzw;
         gl_Position = look.y >= 1.0 || vFade <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * p;
@@ -101,7 +99,9 @@ export function createSpray(drift, capacity = 22000) {
       varying vec2 vUv;
       varying vec3 vLook;
       varying float vFade;
+      ${INDOORS.fragment}
       void main() {
+        if (indoors()) discard;
         float age = vLook.x, kind = vLook.y, seed = vLook.z, r = length(vUv), alpha;
         vec3 water = vec3(0.50, 0.545, 0.555);
         if (kind < 0.5) {
@@ -227,12 +227,14 @@ export function createRain(drift, count = 30000) {
   const uniforms = { uAmount: { value: 0 }, uPour: squall, uFallen: { value: new THREE.Vector3() }, uFall: { value: new THREE.Vector3(0, -9.5, 0) }, ...shelter }
   const lines = new THREE.LineSegments(geometry, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
-    vertexShader: `attribute float tail; uniform vec3 uFall, uFallen; attribute float order; uniform float uAmount, uPour; varying float vAlpha; ${INDOORS}
+    vertexShader: `attribute float tail; uniform vec3 uFall, uFallen; attribute float order; uniform float uAmount, uPour; varying float vAlpha; ${INDOORS.vertex}
       void main() { vec3 box = vec3(34.0, 22.0, 34.0);
         vec3 p = mod(position * box + uFallen - cameraPosition, box) - box * 0.5;
-        vAlpha = (1.0 - smoothstep(9.0, 17.0, length(p))) * smoothstep(0.8, 3.0, length(p)) * (1.0 - tail) * step(order, uAmount) * outOfDoors(p + cameraPosition, 0.25);
-        gl_Position = projectionMatrix * viewMatrix * vec4(p + cameraPosition - uFall * tail * (0.035 + 0.02 * uPour), 1.0); }`,
-    fragmentShader: `varying float vAlpha; uniform float uPour; void main() { gl_FragColor = vec4(vec3(0.72, 0.76, 0.79), vAlpha * (0.30 + 0.12 * uPour)); }`,
+        vAlpha = (1.0 - smoothstep(9.0, 17.0, length(p))) * smoothstep(0.8, 3.0, length(p)) * (1.0 - tail) * step(order, uAmount);
+        vec4 at = vec4(p + cameraPosition - uFall * tail * (0.035 + 0.02 * uPour), 1.0);
+        vSheltered = (uToShelter * at).xyz;
+        gl_Position = projectionMatrix * viewMatrix * at; }`,
+    fragmentShader: `varying float vAlpha; uniform float uPour; ${INDOORS.fragment} void main() { if (indoors()) discard; gl_FragColor = vec4(vec3(0.72, 0.76, 0.79), vAlpha * (0.30 + 0.12 * uPour)); }`,
   }))
   lines.frustumCulled = false
   return { lines, fall: uniforms.uFall.value, amount: () => uniforms.uAmount.value, update(dt) {

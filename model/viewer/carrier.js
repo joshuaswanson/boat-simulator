@@ -102,6 +102,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     ship, washed, root: boat, model: fromStern, aboardWater,
     get slam() { return slam },
     keepDry({ uToShelter, uShelter }) {
+      model.updateWorldMatrix(true, false)
       uToShelter.value.copy(model.matrixWorld).invert().premultiply(aside)
       uShelter.value.set(reach.x, reach.y, reach.z, 1)
     },

@@ -119,25 +119,29 @@ export function createSplashes(geometry, uniforms, { count = 9000, above = MAIN_
     for (let k = 0; k < 3; k++) spots[i * 3 + k] = p[a + k] + (p[b + k] - p[a + k]) * u + (p[c + k] - p[a + k]) * v
     if (dry?.containsPoint(spot.fromArray(spots, i * 3))) i--
   }
+  const room = dry ?? new THREE.Box3()
   const points = new THREE.BufferGeometry()
   points.setAttribute('position', new THREE.BufferAttribute(spots, 3))
   points.setAttribute('seed', new THREE.BufferAttribute(seeds, 1))
   const mesh = new THREE.Points(points, new THREE.ShaderMaterial({
-    uniforms, transparent: true, depthWrite: false,
+    uniforms: { ...uniforms, uDryFrom: { value: room.min }, uDryTo: { value: room.max } }, transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
       attribute float seed;
       uniform float uTime, uWet, uHigh;
+      uniform vec3 uDryFrom, uDryTo;
       varying float vAge, vSeed, vFaint;
       void main() {
         float beat = uTime * (2.2 + seed) + seed * 37.0, round = floor(beat);
         vAge = fract(beat);
         vSeed = fract(seed * 91.7 + round * 0.37);
         vec2 hop = (vec2(fract(sin(round * 12.9 + seed * 78.0) * 43758.5), fract(sin(round * 39.3 + seed * 11.0) * 24634.6)) - 0.5) * 1.6;
-        vec4 p = viewMatrix * modelMatrix * vec4(position + vec3(hop.x, 0.06, hop.y), 1.0);
+        vec3 lands = position + vec3(hop.x, 0.06, hop.y);
+        bool indoors = all(greaterThan(lands, uDryFrom)) && all(lessThan(lands, uDryTo));
+        vec4 p = viewMatrix * modelMatrix * vec4(lands, 1.0);
         float metre = projectionMatrix[1][1] * uHigh * 0.5 / max(-p.z, 0.1);
         gl_PointSize = (0.10 + 0.22 * vAge) * metre * (0.6 + 0.8 * vSeed);
         vFaint = smoothstep(1.2, 4.0, gl_PointSize) * step(vSeed, uWet) * smoothstep(0.5, 2.0, -p.z);
-        gl_Position = vFaint > 0.0 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0);
+        gl_Position = vFaint > 0.0 && !indoors ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */`
       varying float vAge, vSeed, vFaint;

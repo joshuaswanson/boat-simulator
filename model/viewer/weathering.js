@@ -73,7 +73,7 @@ export const createWear = ({ from, span }) => ({
 const VERTEX_HEAD = /* glsl */`#include <common>
   attribute vec4 paint, trait, skin;
   uniform mat4 uToRig;
-  varying vec3 vOnRig, vFaces;
+  varying vec3 vOnRig, vOnPart, vFaces;
   varying vec4 vPaint, vTrait, vSkin;`
 
 const LIGHT_HEAD = /* glsl */`
@@ -125,6 +125,7 @@ const PATTERNS = /* glsl */`
   #else
   uniform vec4 uRun[8];
   #endif
+  varying vec3 vOnPart;
   varying vec4 vPaint, vTrait, vSkin;
   float scatter(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   vec4 grime(vec2 p) { return texture2D(uGrime, p); }
@@ -141,7 +142,7 @@ const PATTERNS = /* glsl */`
 const SURFACE = /* glsl */`
   vec2 m = vSkin.xy, size = vSkin.zw, uv = m + vec2(vTrait.x * 91.0, vTrait.w * 57.0);
   float wear = vTrait.y, broad = step(0.5, vTrait.z), upness = vFaces.y / max(length(vFaces), 1e-3), upright = 1.0 - smoothstep(0.35, 0.85, abs(upness));
-  if (upness > 0.8 && broad > 0.5) uv = vOnRig.xz;
+  if (upness > 0.8 && broad > 0.5) uv = vOnPart.xz;
   float px = max(length(dFdx(m)), length(dFdy(m))), fine = 1.0 - smoothstep(0.004, 0.05, px), medium = 1.0 - smoothstep(0.05, 0.4, px);
   vec4 wide = grime(uv * 0.037), mid = grime(uv * 0.17), near = grime(uv * 0.83 + 0.3), tiny = grime(uv * 4.1);
   vec2 gap = mix(vec2(9.0), min(m, size - m), step(0.001, size));
@@ -152,9 +153,9 @@ const SURFACE = /* glsl */`
   bool glazed = is(1.0), painted = is(0.0) || is(8.0) || is(4.0) || is(9.0) || is(11.0) || is(19.0);
   float grainy = near.b - 0.5;
 
-  if (is(2.0)) { vec2 mesh = abs(fract(vOnRig.xz * 2.2) - 0.5); if (max(mesh.x, mesh.y) < 0.42) discard; }
+  if (is(2.0)) { vec2 mesh = abs(fract(vOnPart.xz * 2.2) - 0.5); if (max(mesh.x, mesh.y) < 0.42) discard; }
   if (is(3.0)) {
-    vec2 bars = abs(fract(vec2(vOnRig.x / 0.05, vOnRig.z / 0.12)) - 0.5);
+    vec2 bars = abs(fract(vec2(vOnPart.x / 0.05, vOnPart.z / 0.12)) - 0.5);
     float thin = 1.0 - smoothstep(0.012, 0.045, px);
     if (thin > 0.02 && bars.x < 0.5 - mix(0.5, 0.14, thin) && bars.y < 0.5 - mix(0.5, 0.06, thin)) discard;
     tint = base * mix(0.45, 0.85, thin);
@@ -176,7 +177,7 @@ const SURFACE = /* glsl */`
     puddled = smoothstep(0.52 - 0.30 * uWet, 0.68 - 0.30 * uWet, wide.a * 0.65 + mid.a * 0.35) * smoothstep(0.15, 0.55, uWet);
   }
   if (is(9.0)) {
-    float plank = abs(fract(vOnRig.z / 0.5) - 0.5) * 0.5;
+    float plank = abs(fract(vOnPart.z / 0.5) - 0.5) * 0.5;
     tint *= (0.80 + 0.28 * mid.r + 0.10 * grainy) * (1.0 - 0.45 * (1.0 - smoothstep(0.004, 0.012 + px, plank)) * medium);
     float skid = smoothstep(0.80, 0.98, grime(vec2(uv.x * 0.02, uv.y * 0.33)).a) * smoothstep(9.0, 3.0, length(vOnRig.xz - vec2(53.0, -16.0)));
     tint = mix(tint, vec3(0.02), skid * 0.6);
@@ -198,7 +199,7 @@ const SURFACE = /* glsl */`
     bump += (rough(uv * 0.7).xy * 0.35 + rough(uv * 2.1).zw * 0.16) * medium;
   }
   if (is(7.0)) { gloss = 0.75; tint *= 0.8 + 0.5 * near.r; bump += rough(uv * 3.0).zw * 0.2 * fine; }
-  if (is(11.0)) { float stripe = fract((vOnRig.x + vOnRig.z + vOnRig.y) / 0.34); tint = mix(vec3(0.012), base, smoothstep(0.5 - px * 2.0, 0.5 + px * 2.0, abs(stripe - 0.5) * 2.0)); }
+  if (is(11.0)) { float stripe = fract((vOnPart.x + vOnPart.z + vOnPart.y) / 0.34); tint = mix(vec3(0.012), base, smoothstep(0.5 - px * 2.0, 0.5 + px * 2.0, abs(stripe - 0.5) * 2.0)); }
   if (is(12.0)) { float along = size.x > size.y ? uv.y : uv.x, by = size.x > size.y ? uv.x : uv.y; tint *= 0.6 + 0.7 * grime(vec2(along * 6.0, by * 0.4)).r; gloss = 0.85; }
   if (is(13.0)) { gloss = 0.8; tint *= 0.78 + 0.35 * mid.r; bump += rough(uv * 0.9).xy * 0.30 * medium; }
 
@@ -206,7 +207,7 @@ const SURFACE = /* glsl */`
     gloss = 0.20 + 0.16 * near.r;
     tint *= 0.90 + 0.16 * wide.r;
     tint = mix(tint, vec3(dot(tint, vec3(0.3, 0.6, 0.1))) * 1.5, 0.10 * wide.a + 0.10 * max(upness, 0.0));
-    float weep = grime(vec2(vOnRig.x * 1.5, vOnRig.y * 0.10)).r * 0.6 + grime(vec2(vOnRig.x * 5.3, vOnRig.y * 0.22)).g * 0.4;
+    float weep = grime(vec2(vOnPart.x * 1.5, vOnPart.y * 0.10)).r * 0.6 + grime(vec2(vOnPart.x * 5.3, vOnPart.y * 0.22)).g * 0.4;
     tint *= 1.0 - 0.34 * smoothstep(0.58, 0.92, weep) * upright;
     tint = mix(tint, vec3(0.50), 0.13 * smoothstep(0.62, 0.95, mid.a) * (1.0 - uWet));
     gloss += 0.22 * smoothstep(0.55, 0.9, weep) * upright;
@@ -409,7 +410,7 @@ export function weatheredSteel(worn, defines) {
     Object.assign(shader.uniforms, worn)
     inject(shader, [
       ['#include <common>', VERTEX_HEAD],
-      ['#include <begin_vertex>', '#include <begin_vertex>\nvOnRig = (uToRig * modelMatrix * vec4(position, 1.0)).xyz;\nvFaces = mat3(uToRig) * mat3(modelMatrix) * normal;\nvPaint = paint;\nvTrait = trait;\nvSkin = skin / 200.0;'],
+      ['#include <begin_vertex>', '#include <begin_vertex>\nvOnRig = (uToRig * modelMatrix * vec4(position, 1.0)).xyz;\nvOnPart = position;\nvFaces = mat3(uToRig) * mat3(modelMatrix) * normal;\nvPaint = paint;\nvTrait = trait;\nvSkin = skin / 200.0;'],
     ], [
       ['#include <common>', `#include <common>\n${LIGHT_HEAD}\n${PATTERNS}`],
       ['#include <color_fragment>', SURFACE],

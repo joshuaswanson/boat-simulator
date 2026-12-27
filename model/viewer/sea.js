@@ -384,12 +384,14 @@ export function createSea(hull, deck, light, washed, aboard) {
     vertexShader: /* glsl */`
       #ifdef SMALL
       ${NEARBY_GLSL}
-      ${HULL_GLSL}
       uniform vec2 uDrift;
+      #endif
+      ${HULL_GLSL}
+      uniform sampler2D uDrowned;
+      uniform vec4 uSolidSpan;
       uniform vec3 uOverRail[${RAIL_STATIONS}];
       varying float vPour;
       float fallen(float from, float head) { return head > 0.004 ? from * from / (4.0 * head) : 1e3; }
-      #endif
       #define N ${WAVES.length}
       uniform vec4 uWave[N];
       uniform float uPhase[N];
@@ -456,6 +458,7 @@ export function createSea(hull, deck, light, washed, aboard) {
         }
         #ifdef SMALL
         if (reach < 7.0) p.y += pondAt(p.xz + uDrift).r;
+        #endif
         vPour = 1.0;
         vec3 b = (uToBoat * vec4(p, 1.0)).xyz;
         if (uToBoat[1].y > ${UPRIGHT} && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x) {
@@ -467,14 +470,14 @@ export function createSea(hull, deck, light, washed, aboard) {
             float fall = 1.0 / sqrt(nearness.x + nearness.y + nearness.z);
             if (fall < 2.0) {
               vec3 pull = pow(fall / (falls + 0.01), vec3(3.0)) * min(2.0 * falls / max(from, vec3(0.02)), vec3(3.0));
-              float upright = smoothstep(0.45, 0.8, uToBoat[1].y), steep = length(vec2(pull.z, pull.x - pull.y)) * upright;
+              float flooded = texture2D(uDrowned, (b.xz - uSolidSpan.xy) * uSolidSpan.zw).a;
+              float upright = smoothstep(0.45, 0.8, uToBoat[1].y) * (1.0 - smoothstep(0.2, 0.9, flooded)), steep = length(vec2(pull.z, pull.x - pull.y)) * upright;
               p.y -= fall * upright;
               slope += upright * (vec3(pull.z, 0.0, pull.x - pull.y) * mat3(uToBoat)) * vec3(1.0, 0.0, 1.0);
               fold += 1.25 * smoothstep(0.35, 1.6, steep);
             } else vPour = -1.0;
           }
         }
-        #endif
         vPos = p;
         vSlope = slope;
         vFold = fold;
@@ -501,8 +504,8 @@ export function createSea(hull, deck, light, washed, aboard) {
       uniform vec4 uWakeBounds;
       uniform vec2 uDrift;
       uniform float uSlam, uGirth;
-      #ifdef SMALL
       varying float vPour;
+      #ifdef SMALL
       ${FROTH_GLSL}
       #endif
       centroid varying vec3 vPos;
@@ -530,9 +533,8 @@ export function createSea(hull, deck, light, washed, aboard) {
           if (beam < 0.0 ? over < 0.0 : over < 0.0 && clearOf > -0.004) discard;
           if ((!upright || over > 0.0 || beam < 0.0 || clearOf > -0.02 * uGirth) && vBody.z > -0.012) discard;
         #else
-        bool pouring = false;
+        bool pouring = upright && vPour > 0.9;
         #ifdef SMALL
-          pouring = upright && vPour > 0.9;
           if (upright && over > 0.0 && vPour < 0.0 && !fromTheDeep && abs(b.z) < halfBreadth(vec3(b.x, rail(b.x), b.z)) - 0.01) discard;
         #endif
         if (hb > 0.02 && gap < -0.02 * uGirth && !fromTheDeep) {

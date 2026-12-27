@@ -30,26 +30,26 @@ function beacons(lamps) {
   for (let x = 70; x < 160; x += 18) for (const side of [-1, 1]) lamps.push({ x, y: DECK + 0.05, z: side * (edge(x, side) - 0.3), colour: 0x5a8cff, size: 0.2 })
 }
 
-export async function buildFlattop({ steel: material, glazing, painted }, renderer, worn) {
+export async function buildFlattop({ steel: material, glazing, painted, aircraft }, renderer, worn) {
   const s = new Steel(), fine = new Fittings(), signs = createSigns(FLATTOP_SIGNS), group = new THREE.Group(), lamps = []
   const mesh = geometry => Object.assign(new THREE.Mesh(geometry, material), { castShadow: true, receiveShadow: true, frustumCulled: false })
   mouldHull(s)
   await breathe()
   const island = buildIsland(s, fine, signs, mesh, lamps, worn, painted)
   await breathe()
-  fitGear(s, fine, signs, lamps)
+  const gun = fitGear(s, fine, signs, lamps)
   beacons(lamps)
   await breathe()
-  const { parked, massed } = parkAirWing(mesh, signs, glazing), frame = s.geometry()
+  const { fleet, massed } = parkAirWing(await aircraft, signs, glazing, gun), frame = s.geometry()
   group.add(mesh(frame), island.group)
-  const fittings = [...parked, ...fine.geometries().map(geometry => {
+  const fittings = fine.geometries().map(geometry => {
     geometry.computeBoundingSphere()
     return Object.assign(mesh(geometry), { frustumCulled: true })
-  })]
+  })
   for (const fitting of fittings) fitting.userData.slight = true
-  group.add(...fittings)
+  group.add(...fittings, fleet.group)
   return {
-    group, frame, solids: solidsOf(frame, massed), fittings, signs, lamps, marks: paintMarks(renderer),
+    group, frame, solids: solidsOf(frame, massed), fittings, fleet, signs, lamps, marks: paintMarks(renderer),
     work(t, dt, ship) {
       const c = Math.cos(ship.heading), n = Math.sin(ship.heading), blowX = WIND.x * weather.wind - ship.velocity.x, blowZ = WIND.y * weather.wind - ship.velocity.y
       island.turn(t, Math.hypot(blowX, blowZ), Math.atan2(-(blowX * n + blowZ * c), blowX * c - blowZ * n))

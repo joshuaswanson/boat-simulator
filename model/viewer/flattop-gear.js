@@ -86,19 +86,6 @@ function shelf(s, fine, x0, x1, side, reach) {
   return at((x0 + x1) / 2, y, outer - side * 2.3)
 }
 
-function phalanx(s, p, yaw) {
-  const ahead = at(Math.cos(yaw), 0, -Math.sin(yaw)), across = at(Math.sin(yaw), 0, Math.cos(yaw)), spot = (a, y, z) => p.clone().addScaledVector(ahead, a).addScaledVector(across, z).add(at(0, y, 0))
-  s.use(PAINT, 0.25).pipe(p, spot(0, 0.7, 0), 1.15, HAZE, { sides: 24, capped: true })
-  s.pipe(spot(0, 0.7, 0), spot(0, 0.95, 0), 0.95, PALE, { sides: 24, capped: true })
-  for (const e of [-1, 1]) s.beam(spot(-0.6, 1.5, e * 0.62), spot(0.55, 1.5, e * 0.62), 0.2, 1.3, PALE, { capped: true })
-  s.beam(spot(-0.8, 1.75, 0), spot(0.7, 1.75, 0), 0.95, 0.8, WHITE, { capped: true })
-  s.use(GELCOAT).pipe(spot(-0.15, 2.1, 0), spot(-0.15, 3.35, 0), 0.62, WHITE, { sides: 24 })
-  s.ball(spot(-0.15, 3.35, 0), 0.62, WHITE, { rows: 10, sides: 24 })
-  s.use(METAL, 0.2).pipe(spot(0.5, 1.55, 0), spot(1.1, 1.58, 0), 0.24, DARK, { sides: 16, capped: true })
-  for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, off = at(0, 0.085 * Math.sin(a), 0).addScaledVector(across, 0.085 * Math.cos(a)); s.pipe(spot(1.1, 1.58, 0).add(off), spot(2.35, 1.64, 0).add(off), 0.026, SOOT, { sides: 6, capped: true }) }
-  s.hoop(spot(1.9, 1.62, 0), ahead, 0.13, 0.025, SOOT, { segments: 14 })
-}
-
 function launcher(s, p, yaw) {
   const ahead = at(Math.cos(yaw), 0, -Math.sin(yaw)), across = at(Math.sin(yaw), 0, Math.cos(yaw)), lift = ahead.clone().multiplyScalar(0.94).add(at(0, 0.34, 0)), up = across.clone().cross(lift).normalize().multiplyScalar(-1)
   if (up.y < 0) up.negate()
@@ -112,8 +99,8 @@ function launcher(s, p, yaw) {
 }
 
 function defences(s, fine) {
-  phalanx(fine.near(-156, 17, 24), shelf(s, fine, -159.4, -153, 1, 3.2), -Math.PI / 2 - 0.5)
   launcher(fine.near(-156, 17, -27), shelf(s, fine, -159.4, -153, -1, 2.6), Math.PI / 2 + 0.5)
+  return { ...shelf(s, fine, -159.4, -153, 1, 3.2), turn: -Math.PI / 2 - 0.5 }
 }
 
 function wires(s) {
@@ -215,74 +202,20 @@ function whips(fine) {
   }
 }
 
-function wheeled(s, spots, radius, wide) {
-  for (const p of spots) {
-    s.use(RUBBER, 0.4).pipe(p.clone().add(at(0, radius, -wide / 2)), p.clone().add(at(0, radius, wide / 2)), radius, 0x191a1a, { sides: 18, capped: true })
-    s.use(PAINT, 0.3).pipe(p.clone().add(at(0, radius, -wide / 2 - 0.012)), p.clone().add(at(0, radius, wide / 2 + 0.012)), radius * 0.55, WHITE, { sides: 14, capped: true })
-  }
-}
-const corners = (x, z, long, wide) => [-1, 1].flatMap(a => [-1, 1].map(b => at(x + a * long, DECK, z + b * wide)))
-
-function tractor(s, x, z, hex) {
-  wheeled(s, corners(x, z, 1.05, 0.72), 0.34, 0.26)
-  s.use(PAINT, 0.4).block([x - 1.75, DECK + 0.3, z - 0.6], [x + 1.75, DECK + 0.72, z + 0.6], hex)
-  s.block([x - 0.1, DECK + 0.72, z - 0.85], [x + 1.75, DECK + 1.02, z + 0.85], hex)
-  s.block([x - 1.75, DECK + 0.72, z - 0.85], [x - 0.75, DECK + 0.98, z + 0.85], hex)
-  s.use(CANVAS).box(x - 0.42, DECK + 0.8, z - 0.35, 0.5, 0.14, 0.5, SOOT)
-  s.box(x - 0.68, DECK + 1.05, z - 0.35, 0.1, 0.42, 0.5, SOOT)
-  s.use(PAINT, 0.3).pipe(at(x + 0.05, DECK + 0.95, z - 0.35), at(x - 0.12, DECK + 1.2, z - 0.35), 0.025, SOOT, { sides: 6 })
-  s.hoop(at(x - 0.12, DECK + 1.2, z - 0.35), at(-0.55, 0.83, 0), 0.19, 0.018, SOOT, { segments: 14 })
-  s.use(GRATING).box(x + 0.9, DECK + 1.03, z, 1.1, 0.02, 1.2, SOOT)
-  s.use(METAL, 0.3).box(x - 1.88, DECK + 0.5, z, 0.26, 0.12, 0.2, STEEL)
-}
-
-function crashCrane(s, x, z) {
-  wheeled(s, corners(x, z, 2.7, 1.25), 0.72, 0.6)
-  s.use(PAINT, 0.4).block([x - 4, DECK + 0.75, z - 1.15], [x + 4, DECK + 1.5, z + 1.15], YELLOW)
-  s.block([x - 3.9, DECK + 1.5, z - 1.5], [x - 0.6, DECK + 2.7, z + 1.5], YELLOW)
-  for (const e of [-1, 1]) for (let k = 0; k < 6; k++) s.box(x - 3.4 + k * 0.42, DECK + 2.1, z + e * 1.51, 0.26, 0.7, 0.03, SOOT)
-  s.block([x - 0.2, DECK + 1.5, z - 1.5], [x + 1.3, DECK + 2.95, z - 0.35], YELLOW)
-  s.block([x + 0.1, DECK + 2.1, z - 1.52], [x + 1.32, DECK + 2.8, z - 0.33], SOOT)
-  for (const e of [-0.7, 0.7]) s.beam(at(x - 1.6, DECK + 2.7, z + e), at(x - 2.5, DECK + 5.4, z + e * 0.6), 0.22, 0.3, YELLOW, { capped: true })
-  s.lattice(at(x + 1.2, DECK + 2.4, z + 0.45), at(x + 8.4, DECK + 5.1, z + 0.45), 0.95, 0.5, 8, YELLOW, { chord: 0.12, brace: 0.06 })
-  const head = at(x + 8.4, DECK + 5.1, z + 0.45)
-  for (const e of [-0.4, 0.4]) s.use(METAL, 0.4).pipe(at(x - 2.5, DECK + 5.4, z + e), head.clone().add(at(0, 0.2, e * 0.4)), 0.02, SOOT, { sides: 5 })
-  s.pipe(head, head.clone().add(at(0, -2.2, 0)), 0.02, SOOT, { sides: 5 })
-  s.use(PAINT, 0.4).ball(head.clone().add(at(0, -2.4, 0)), 0.24, YELLOW, { rows: 8, sides: 12 })
-  s.hoop(head.clone().add(at(0, -2.85, 0)), at(0, 0, 1), 0.17, 0.045, STEEL, { segments: 12, sweep: 4.6, from: 1.8 })
-}
-
-function bombCart(s, x, z) {
-  wheeled(s, corners(x, z, 1, 0.55), 0.22, 0.14)
-  s.use(PAINT, 0.4)
-  for (const e of [-0.4, 0.4]) s.box(x, DECK + 0.46, z + e, 2.6, 0.12, 0.1, YELLOW)
-  for (const e of [-0.9, 0.9]) s.box(x + e, DECK + 0.46, z, 0.12, 0.12, 1, YELLOW)
-  for (const e of [-0.32, 0.32]) {
-    loft(s, at(x, DECK + 0.72, z + e), [[1.5, 0.02], [1.2, 0.13], [0.6, 0.2], [-0.6, 0.2], [-1.15, 0.1]].map(([u, r]) => steps(0, 2 * Math.PI, 14).map(a => at(u, r * Math.sin(a), r * Math.cos(a)))), 0x6d7170, { kind: PAINT })
-    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2; s.beam(at(x - 1.3, DECK + 0.72 + 0.14 * Math.sin(a), z + e + 0.14 * Math.cos(a)), at(x - 0.9, DECK + 0.72 + 0.14 * Math.sin(a), z + e + 0.14 * Math.cos(a)), 0.02, 0.2, 0x6d7170) }
-    s.hoop(at(x + 0.95, DECK + 0.72, z + e), X, 0.165, 0.014, YELLOW, { segments: 14 })
-  }
-}
-
-function vehicles(fine) {
-  for (const [x, z, hex] of [[71, 11.4, WHITE], [24, 20, WHITE], [20.4, 24, YELLOW], [-36.6, 14.5, WHITE], [-70.6, 15.6, WHITE], [-97.4, 21, YELLOW], [-88, -30, WHITE], [16, 9, WHITE]]) tractor(fine.near(x, DECK, z), x, z, hex)
-  crashCrane(fine.near(-60, DECK, 21), -61, 21.4)
-  for (const [x, z] of [[-43.6, 20.6], [-39.6, 22.8], [-39.6, 25], [-39.6, 27.2], [70, 5.6]]) bombCart(fine.near(x, DECK, z), x, z)
-}
 
 export function fitGear(s, fine, signs, lamps) {
   walkways(fine, lamps)
   rafts(fine)
-  defences(s, fine)
+  const gun = defences(s, fine)
   wires(fine.near(-93, DECK, 0))
   raisedShield(s)
   landingAids(s, fine, lamps)
   stern(s, fine, signs, lamps)
   bow(s, fine, signs, lamps)
   whips(fine)
-  vehicles(fine)
   for (const { from, to, side } of LIFTS) for (const x of [from + 6, to - 6]) {
     fine.near(x, LINTEL, side * 18).use(PAINT, 0.2).box(x, LINTEL - 0.3, side * 18.6, 1.4, 0.1, 0.25, LAMP, LIT)
     lamps.push({ x, y: LINTEL - 0.7, z: side * 18.4, colour: 0xffe2b4, size: 0.6 })
   }
+  return gun
 }

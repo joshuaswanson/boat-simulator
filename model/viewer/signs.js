@@ -94,6 +94,17 @@ export function createSigns(texts) {
       }
       index.push(first, first + 1, first + 2, first, first + 2, first + 3)
     },
+    lay(id, sheet, matrix) {
+      const { u0, u1, v0, v1 } = where[id], first = position.length / 3, p = new THREE.Vector3(), n = new THREE.Vector3(), turned = new THREE.Matrix3().getNormalMatrix(matrix), { attributes } = sheet
+      for (let i = 0; i < attributes.position.count; i++) {
+        p.fromBufferAttribute(attributes.position, i).applyMatrix4(matrix)
+        n.fromBufferAttribute(attributes.normal, i).applyMatrix3(turned).normalize()
+        position.push(p.x, p.y, p.z)
+        normal.push(n.x, n.y, n.z)
+        uv.push(THREE.MathUtils.lerp(u0, u1, attributes.uv.getX(i)), THREE.MathUtils.lerp(v1, v0, attributes.uv.getY(i)))
+      }
+      for (let i = 0; i < sheet.index.count; i++) index.push(first + sheet.index.getX(i))
+    },
     build(renderer) {
       const geometry = new THREE.BufferGeometry(), map = new THREE.CanvasTexture(canvas)
       map.colorSpace = THREE.SRGBColorSpace

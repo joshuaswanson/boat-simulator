@@ -10,11 +10,12 @@ import { BEAM, DECK, DRAUGHT, EYE, GALLERY, HALF, breadth } from './flattop-plan
 import { Flattop } from './flattop-motion.js'
 import { BRIDGE } from './flattop-island.js'
 import { buildFlattop } from './flattop-build.js'
+import { loadAirWing } from './airwing.js'
 import { loadBridge } from './bridge.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { createSplashes } from './spectacle.js'
 import { rainfall } from './weather.js'
-import { clearCanopies, createWear, depthFirst, paintedSigns, weatheredSteel } from './weathering.js'
+import { clearCanopies, craftSkin, createWear, depthFirst, paintedSigns, weatheredSteel } from './weathering.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const KEEP_OUT = new THREE.Vector3(186, 19, 55), ISLAND_WAY = new THREE.Vector3(-57, 22, 29).normalize(), LIT_SPACE = { from: new THREE.Vector3(-172, -6, -46), span: new THREE.Vector3(344, 78, 92) }
@@ -105,8 +106,8 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       uShelter.value.set(reach.x, reach.y, reach.z, 1)
     },
     async load() {
-      const fitting = loadBridge(renderer)
-      built = await buildFlattop({ steel: weatheredSteel(worn, NAVAL), glazing: clearCanopies(worn, NAVAL), painted: map => paintedSigns(map, worn, NAVAL) }, renderer, worn)
+      const fitting = loadBridge(renderer), aircraft = loadAirWing(renderer, (map, relief) => craftSkin(map, relief, worn, NAVAL))
+      built = await buildFlattop({ steel: weatheredSteel(worn, NAVAL), glazing: clearCanopies(worn, NAVAL), painted: map => paintedSigns(map, worn, NAVAL), aircraft }, renderer, worn)
       worn.uMarks.value = built.marks
       model.add(built.group)
       bridge = await fitting
@@ -137,6 +138,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       worn.uToRig.value.copy(boat.matrixWorld).invert()
       bridge.show(camera.getWorldPosition(point).distanceTo(bridge.room.getWorldPosition(velocity)) < 14)
       showDetail(built.fittings, camera, renderer.domElement.height)
+      built.fleet.show(camera)
       sounder(camera)
     },
     advance(t, dt, helm, throttle) {

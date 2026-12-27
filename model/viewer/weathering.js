@@ -66,7 +66,7 @@ function surfaces() {
 const skins = surfaces()
 export const createWear = ({ from, span }) => ({
   ...skins, uFrom: { value: from }, uSpan: { value: span }, uOpen: { value: everywhere(128, 128, 128, 255) }, uLamplight: { value: everywhere(128, 128, 128, 0) }, uToRig: { value: new THREE.Matrix4() },
-  uWet: { value: 0 }, uLit: { value: 0 }, uTime: { value: 0 }, uFlame: { value: new THREE.Vector4() }, uRun: { value: [] },
+  uWet: { value: 0 }, uLit: { value: 0 }, uTime: { value: 0 }, uFlame: { value: new THREE.Vector4(0, 0, 0, 0) }, uRun: { value: [] },
   uFlash: flash, uPour: squall, uGale: weather.uniforms.uGale, uFair: weather.uniforms.uFair,
 })
 
@@ -357,7 +357,7 @@ const SURFACE = /* glsl */`
     vec2 blown = rough(vOnRig.xz * 0.35 + uTime * 0.21).xy + rough(vOnRig.zx * 0.9 - uTime * 0.33).yx * 0.7;
     bump += puddled * uWet * ((ringed(vOnRig.xz * 3.0, 1.6) + ringed(vOnRig.xz * 4.3 + 7.0, 2.1)) * 0.6 * close + blown * 0.09);
   }
-  if (uWet > 0.1 && upness > 0.6 && !glazed) {
+  if (uWet > 0.1 && upness > 0.9 && !glazed) {
     vec2 q = vOnRig.xz * 7.0, id = floor(q);
     float beat = floor(uTime * 9.0 + scatter(id) * 9.0), hit = step(1.0 - 0.10 * uWet, scatter(id + beat * 1.7)) * (1.0 - smoothstep(0.10, 0.34, length(fract(q) - 0.5)));
     film = max(film, max(hit * (1.0 - smoothstep(0.03, 0.12, px)), 0.10 * uWet * smoothstep(0.03, 0.12, px)) * 0.55);
@@ -446,6 +446,41 @@ export function clearCanopies(worn, defines) {
     ], [
       ['#include <common>', `#include <common>\n${LIGHT_HEAD}`],
       ['#include <aomap_fragment>', LIGHT_BODY],
+      ['#include <opaque_fragment>', HAZE],
+    ])
+  }
+  return material
+}
+
+export function craftSkin(map, relief, worn, defines) {
+  const material = new THREE.MeshStandardMaterial({ map, normalMap: relief, vertexColors: true })
+  material.defines = { RIG_HAZE: 1, SEEN_FOR: '1.0', ...defines }
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, worn)
+    inject(shader, [
+      ['#include <common>', '#include <common>\nuniform mat4 uToRig;\nvarying vec3 vOnRig, vFaces;'],
+      ['#include <begin_vertex>', '#include <begin_vertex>\nvOnRig = (uToRig * modelMatrix * vec4(position, 1.0)).xyz;\nvFaces = mat3(uToRig) * mat3(modelMatrix) * normal;'],
+    ], [
+      ['#include <common>', `#include <common>\n${LIGHT_HEAD}\nuniform sampler2D uGrime, uRough;`],
+      ['#include <map_fragment>', /* glsl */`
+        vec4 skin = texture2D(map, vMapUv);
+        vec3 facing = normalize(vFaces);
+        vec2 spot = abs(facing.y) > 0.6 ? vOnRig.xz : vec2(vOnRig.x + vOnRig.z, vOnRig.y + 0.25 * uTime * uWet);
+        float beads = texture2D(uGrime, spot * 3.1).g, soaked = uWet * (0.72 + 0.28 * beads), fresh = 1.0 - smoothstep(0.004, 0.02, length(fwidth(spot)));
+        float handled = texture2D(uGrime, spot * 1.7).r;
+        diffuseColor.rgb = skin.rgb * (0.955 + 0.075 * handled) * (1.0 - 0.26 * soaked * skin.a);`],
+      ['#include <color_fragment>', 'float crevice = vColor.r;'],
+      ['#include <normal_fragment_maps>', /* glsl */`
+        vec3 surface = texture2D(normalMap, vNormalMapUv).xyz, tilt = vec3(surface.xy * 2.0 - 1.0, 0.0);
+        tilt.xy += (texture2D(uRough, spot * 2.3).zw - 0.5) * 0.16 * soaked * fresh;
+        tilt.z = sqrt(max(1.0 - dot(tilt.xy, tilt.xy), 0.05));
+        normal = normalize(tbn * tilt);`],
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(texture2D(normalMap, vNormalMapUv).b * (0.82 + 0.34 * handled), 0.16, 0.8 * soaked);'],
+      ['#include <metalnessmap_fragment>', 'float metalnessFactor = 1.0 - skin.a;'],
+      ['#include <aomap_fragment>', `${LIGHT_BODY.replace('* uLit', '* max(uLit - 0.08, 0.0)')}
+        reflectedLight.indirectDiffuse *= crevice;
+        reflectedLight.indirectSpecular *= mix(crevice, 1.0, 0.25);
+        reflectedLight.directDiffuse *= 0.55 + 0.45 * crevice;`],
       ['#include <opaque_fragment>', HAZE],
     ])
   }

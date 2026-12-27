@@ -201,13 +201,13 @@ export class Dinghy {
   }
 
   exchange(dt) {
-    const { hold } = this, sunk = this.depth > 1.1 || this.intact < 0.4
+    const { hold } = this
     hold.leak = this.leaks
     hold.rain = 0.0004 * smoothstep(weather.force, 7, 11) + 0.012 * this.tumbling
     hold.bail = this.upright > 0.7 && (hold.shipped < 0.002 || weather.force < 6.5) ? BAILING * (0.35 + hold.volume / CAPACITY) * (1 - Math.min(this.leaks, 1)) : 0
     this.jolted.copy(this.motion).sub(this.steady).divideScalar(Math.max(dt, 1e-3))
     this.steady.copy(this.motion)
-    if (sunk) hold.drown()
+    if (this.intact < 0.4) hold.founder(dt)
     else hold.update(dt, this)
   }
 

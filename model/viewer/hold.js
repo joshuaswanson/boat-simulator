@@ -4,7 +4,7 @@ import { seenHeight } from './sea.js'
 
 const G = 9.81
 const SAMPLES = 15, SPACING = 0.36
-const LONGEST = 1 / 40
+const LONGEST = 1 / 10, SECONDS_TO_SWAMP = 0.5
 const { clamp, damp } = THREE.MathUtils
 
 export function describe(stations) {
@@ -48,9 +48,12 @@ export class Hold {
     this.rain = this.leak = this.bail = 0
   }
 
-  drown() {
-    this.cells.forEach((c, i) => { this.load[i] = c.volume })
-    this.volume = this.capacity
+  founder(dt) {
+    this.voyage++
+    this.busy = false
+    const share = 1 - Math.exp(-dt / SECONDS_TO_SWAMP)
+    this.cells.forEach((c, i) => { this.load[i] += (c.volume - this.load[i]) * share })
+    this.volume += (this.capacity - this.volume) * share
     this.surface = null
   }
 

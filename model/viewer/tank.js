@@ -5,9 +5,10 @@ const LIVELY = 0.93, SWEEPS = 36, OVER = 1.88, FASTEST = 7
 const AIR = 0, FLUID = 1, SEA = 2
 const FINE = CELL / 1.5, MX = NX * 1.5 + 1, MY = NY * 1.5 + 1, MZ = NZ * 1.5 + 1, NODES = MX * MY * MZ, MROW = MX, MSLICE = MX * MY
 const REACH = 0.078, SURFACE = 0.38
-const POCKET = 14
+const POCKET = 14, MARGIN = 3
 const TEARS = 0.36, MOST_TORN = 7000
 const HEART = [1.5, 0.27, 0]
+const LONGEST_STEP = 1 / 38, WEIR = 1.77, GATES = 16, BRIMFUL = 0.05
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
@@ -62,7 +63,7 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
   const room = new Float32Array(stations.length)
   for (let c = 0; c < CELLS; c++) if (held[c]) room[station[c]] += space[c] * CELL ** 3
 
-  const px = new Float32Array(MOST), py = new Float32Array(MOST), pz = new Float32Array(MOST), vx = new Float32Array(MOST), vy = new Float32Array(MOST), vz = new Float32Array(MOST), white = new Float32Array(MOST), inside = new Uint8Array(MOST), home = new Int32Array(MOST)
+  const px = new Float32Array(MOST), py = new Float32Array(MOST), pz = new Float32Array(MOST), vx = new Float32Array(MOST), vy = new Float32Array(MOST), vz = new Float32Array(MOST), white = new Float32Array(MOST), inside = new Uint8Array(MOST), ofSea = new Uint8Array(MOST), home = new Int32Array(MOST)
   let n = 0
   const u = new Float32Array(CELLS), v = new Float32Array(CELLS), w = new Float32Array(CELLS), uWas = new Float32Array(CELLS), vWas = new Float32Array(CELLS), wWas = new Float32Array(CELLS), mu = new Float32Array(CELLS), mv = new Float32Array(CELLS), mw = new Float32Array(CELLS)
   const kind = new Uint8Array(CELLS), count = new Uint16Array(CELLS), pressure = new Float32Array(CELLS), depth = new Float32Array(CELLS), load = new Float32Array(stations.length)
@@ -70,14 +71,15 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
   let pocket = 0, trapped = 0, seed = 1
   const random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 
-  function add(x, y, z, a, b, c, froth) {
+  function add(x, y, z, a, b, c, froth, fromSea = 0) {
     if (n === MOST) return
+    ofSea[n] = fromSea
     px[n] = x; py[n] = y; pz[n] = z; vx[n] = a; vy[n] = b; vz[n] = c; white[n] = froth
     inside[n++] = within(x, y, z) ? 1 : 0
   }
   function remove(p) {
     n--
-    px[p] = px[n]; py[p] = py[n]; pz[p] = pz[n]; vx[p] = vx[n]; vy[p] = vy[n]; vz[p] = vz[n]; white[p] = white[n]; inside[p] = inside[n]; home[p] = home[n]
+    px[p] = px[n]; py[p] = py[n]; pz[p] = pz[n]; vx[p] = vx[n]; vy[p] = vy[n]; vz[p] = vz[n]; white[p] = white[n]; inside[p] = inside[n]; ofSea[p] = ofSea[n]; home[p] = home[n]
   }
 
   function sound({ frame: m, sea }) {
@@ -95,6 +97,21 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
   const cellOf = (x, y, z) => {
     const i = Math.floor((x - X0) / CELL), j = Math.floor((y - Y0) / CELL), k = Math.floor((z - Z0) / CELL)
     return i < 0 || j < 0 || k < 0 || i >= NX || j >= NY || k >= NZ ? -1 : i + NX * (j + NY * k)
+  }
+
+  const allowance = new Float32Array(GATES * 2 + 1)
+  const gateAt = (x, z) => x < 0.08 ? GATES * 2 : clamp(x / length * GATES | 0, 0, GATES - 1) + (z > 0 ? GATES : 0)
+  const inflow = (head, across) => head > 0 ? WEIR * head ** 1.5 + head * Math.max(across, 0) : 0
+  function openGates(dt, { frame, sea, stream }) {
+    for (let g = 0; g < allowance.length; g++) {
+      const stern = g === GATES * 2, side = g < GATES ? -1 : 1, x = stern ? 0.01 : length * (g % GATES + 0.5) / GATES, y = railAt(x), beam = halfAt(x, y)
+      const head = stern ? headAt(x, y, 0, frame, sea) : headAt(x, y, side * beam, frame, sea), rate = stern ? 2 * beam * inflow(head, stream[0]) : length / GATES * inflow(head, -side * stream[2])
+      allowance[g] = rate ? Math.min(allowance[g] + rate * dt / DROP, Math.max(rate * BRIMFUL / DROP, 1)) : 0
+    }
+  }
+  function headAt(x, y, z, m, { x: x0, z: z0, step, across, levels }) {
+    const a = clamp((m[0] * x + m[4] * y + m[8] * z + m[12] - x0) / step, 0, across - 1.001), b = clamp((m[2] * x + m[6] * y + m[10] * z + m[14] - z0) / step, 0, across - 1.001), p = a | 0, q = b | 0, f = a - p, g = b - q, o = q * across + p
+    return (levels[o] * (1 - f) + levels[o + 1] * f) * (1 - g) + (levels[o + across] * (1 - f) + levels[o + across + 1] * f) * g - (m[1] * x + m[5] * y + m[9] * z + m[13])
   }
 
   function move(dt, { gravity: g, spin: s, twist: t }, report) {
@@ -125,7 +142,15 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
           }
         }
       } else if (within(qx, qy, qz)) {
-        if (y >= railAt(x) - 0.004 || qy >= railAt(qx) - 0.03) inside[p] = 1
+        if (y >= railAt(x) - 0.004 || qy >= railAt(qx) - 0.03) {
+          if (ofSea[p]) {
+            const gate = gateAt(qx, qz)
+            if (allowance[gate] < 1) { remove(p--); continue }
+            allowance[gate]--
+            ofSea[p] = 0
+          }
+          inside[p] = 1
+        }
         else { const side = Math.sign(qz) || 1; qz = side * (halfAt(qx, qy) + 0.03); if (c * side < 0) c = 0 }
       }
       px[p] = qx; py[p] = qy; pz[p] = qz; vx[p] = a; vy[p] = b; vz[p] = c
@@ -157,7 +182,7 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
         for (let m = count[c]; m < PER_CELL; m++) {
           const x = X0 + (i + random()) * CELL, y = Y0 + (j + random()) * CELL, z = Z0 + (k + random()) * CELL
           if (within(x, y, z)) continue
-          add(x, y, z, stream[0], stream[1], stream[2], 0.15)
+          add(x, y, z, stream[0], stream[1], stream[2], 0.15, 1)
           home[n - 1] = c
           count[c]++
         }
@@ -282,15 +307,35 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
   }
 
   const ink = new Float32Array(NODES), foam = new Float32Array(NODES), volumeOf = new Float32Array(NODES), pale = new Float32Array(NODES), rough = new Float32Array(NODES)
-  const kernel = (dx, dy, dz) => { const r = 1 - (dx * dx + dy * dy + dz * dz) / (REACH * REACH); return r > 0 ? r * r * r : 0 }
+  const ROWS = MY * MZ, first = new Int16Array(ROWS), last = new Int16Array(ROWS), start = new Int16Array(ROWS), end = new Int16Array(ROWS)
+  const touch = (row, from, to) => { if (from < first[row]) first[row] = from; if (to > last[row]) last[row] = to }
+  function widen() {
+    start.fill(MX)
+    end.fill(-1)
+    for (let k = 0; k < MZ; k++) for (let j = 0; j < MY; j++) {
+      const row = j + MY * k
+      if (last[row] < 0) continue
+      const from = Math.max(first[row] - MARGIN, 0), to = Math.min(last[row] + MARGIN, MX - 1)
+      for (let c = Math.max(k - MARGIN, 0); c <= Math.min(k + MARGIN, MZ - 1); c++) for (let b = Math.max(j - MARGIN, 0); b <= Math.min(j + MARGIN, MY - 1); b++) {
+        const near = b + MY * c
+        if (from < start[near]) start[near] = from
+        if (to > end[near]) end[near] = to
+      }
+    }
+  }
+  const SPREAD = REACH / FINE, WITHIN = SPREAD * SPREAD
   const splat = (x, y, z, amount, froth) => {
-    const i0 = Math.max(Math.ceil((x - REACH - X0) / FINE), 0), i1 = Math.min(Math.floor((x + REACH - X0) / FINE), MX - 1), j0 = Math.max(Math.ceil((y - REACH - Y0) / FINE), 0), j1 = Math.min(Math.floor((y + REACH - Y0) / FINE), MY - 1), k0 = Math.max(Math.ceil((z - REACH - Z0) / FINE), 0), k1 = Math.min(Math.floor((z + REACH - Z0) / FINE), MZ - 1)
+    const a = (x - X0) / FINE, b = (y - Y0) / FINE, c = (z - Z0) / FINE
+    const j0 = Math.max(Math.ceil(b - SPREAD), 0), j1 = Math.min(Math.floor(b + SPREAD), MY - 1), k0 = Math.max(Math.ceil(c - SPREAD), 0), k1 = Math.min(Math.floor(c + SPREAD), MZ - 1)
     for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) {
-      const dy = Y0 + j * FINE - y, dz = Z0 + k * FINE - z, flat = dy * dy + dz * dz
-      for (let i = i0, o = i0 + MX * (j + MY * k); i <= i1; i++, o++) {
-        const dx = X0 + i * FINE - x, r = 1 - (dx * dx + flat) / (REACH * REACH)
-        if (r <= 0) continue
-        const w = r * r * r * amount
+      const left = WITHIN - (j - b) * (j - b) - (k - c) * (k - c)
+      if (left <= 0) continue
+      const chord = Math.sqrt(left), from = Math.max(Math.ceil(a - chord), 0), to = Math.min(Math.floor(a + chord), MX - 1), row = j + MY * k
+      if (from > to) continue
+      if (from < first[row]) first[row] = from
+      if (to > last[row]) last[row] = to
+      for (let i = from, o = from + MX * row; i <= to; i++, o++) {
+        const r = (left - (i - a) * (i - a)) / WITHIN, w = r * r * r * amount
         ink[o] += w
         foam[o] += w * froth
       }
@@ -308,8 +353,10 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
 
   const vertexAt = new Int32Array(NODES), MOST_CORNERS = 40000
   const spot = new Float32Array(MOST_CORNERS * 3), facing = new Float32Array(MOST_CORNERS * 3), body = new Float32Array(MOST_CORNERS * 3), triangles = new Uint32Array(MOST_CORNERS * 6)
-  const CORNERS = [0, 1, MROW, MROW + 1, MSLICE, MSLICE + 1, MSLICE + MROW, MSLICE + MROW + 1]
-  const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]
+  const CORNERS = Int32Array.of(0, 1, MROW, MROW + 1, MSLICE, MSLICE + 1, MSLICE + MROW, MSLICE + MROW + 1)
+  const EDGES = Uint8Array.of(0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7)
+  const cellOfNode = new Int32Array(NODES)
+  for (let k = 0, o = 0; k < MZ; k++) for (let j = 0; j < MY; j++) for (let i = 0; i < MX; i++, o++) cellOfNode[o] = Math.min(i / 1.5 | 0, NX - 1) + NX * (Math.min(j / 1.5 | 0, NY - 1) + NY * Math.min(k / 1.5 | 0, NZ - 1))
   const deep = new Uint8Array(CELLS), deeper = new Uint8Array(CELLS)
   function sink() {
     for (let c = 0; c < CELLS; c++) deep[c] = !edge[c] && count[c] >= 4 * space[c] ? 1 : 0
@@ -343,6 +390,8 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
   function surface(level) {
     ink.fill(0)
     foam.fill(0)
+    first.fill(MX)
+    last.fill(-1)
     sink()
     crowding()
     let moving = 0, tears = 0
@@ -357,26 +406,43 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
       moving += Math.min(pace, 2)
     }
     const calm = n ? 1 - smooth(moving / n, 0.3, 1.4) : 0, still = level && calm > 0 ? 0.35 + 0.65 * calm : 0
-    for (let o = 0; o < NODES; o++) { const w = ink[o]; pale[o] = w > 1e-5 ? foam[o] / w : 0; ink[o] = w / volumeOf[o] - SURFACE }
-    for (let k = 0, o = 0; k < MZ; k++) for (let j = 0; j < MY; j++) for (let i = 0; i < MX; i++, o++) if (deeper[(i / 1.5 | 0) + NX * ((j / 1.5 | 0) + NY * (k / 1.5 | 0))]) ink[o] = 1 - SURFACE
-    if (still) for (let k = 0, o = 0; k < MZ; k++) for (let j = 0; j < MY; j++) for (let i = 0; i < MX; i++, o++) {
-      const d = level[3] - (level[0] * (X0 + i * FINE) + level[1] * (Y0 + j * FINE) + level[2] * (Z0 + k * FINE)), flat = clamp(d / 0.09, -SURFACE, 1 - SURFACE), off = ink[o] - flat, slack = 0.42 * still
-      const near = 1 - smooth(Math.abs(d), 0.10, 0.20)
-      if (near) ink[o] = ink[o] * (1 - near) + near * (flat + Math.sign(off) * Math.max(Math.abs(off) - slack, 0))
+    for (let k = 0, o = 0; k < MZ; k++) for (let j = 0; j < MY; j++) for (let i = 0; i < MX; i++, o++) if (deeper[cellOfNode[o]]) touch(j + MY * k, i, i)
+    widen()
+    for (let row = 0; row < ROWS; row++) {
+      const from = row * MX, low = end[row] < 0 ? MX : start[row], high = end[row]
+      ink.fill(-SURFACE, from, from + low)
+      ink.fill(-SURFACE, from + high + 1, from + MX)
+      const lift = Y0 + (row % MY) * FINE, out = Z0 + (row / MY | 0) * FINE
+      for (let i = low, o = from + low; i <= high; i++, o++) {
+        const w = ink[o]
+        pale[o] = w > 1e-5 ? foam[o] / w : 0
+        let filled = deeper[cellOfNode[o]] ? 1 - SURFACE : w / volumeOf[o] - SURFACE
+        if (still) {
+          const d = level[3] - (level[0] * (X0 + i * FINE) + level[1] * lift + level[2] * out), away = Math.abs(d)
+          if (away < 0.20) {
+            const near = 1 - smooth(away, 0.10, 0.20), flat = clamp(d / 0.09, -SURFACE, 1 - SURFACE), off = filled - flat
+            filled = filled * (1 - near) + near * (flat + Math.sign(off) * Math.max(Math.abs(off) - 0.42 * still, 0))
+          }
+        }
+        ink[o] = filled
+      }
     }
     for (const step of [1, MROW, MSLICE]) {
       rough.set(ink)
-      for (let o = MSLICE; o < NODES - MSLICE; o++) if (rough[o] > -SURFACE || rough[o - step] > -SURFACE || rough[o + step] > -SURFACE) ink[o] = 0.5 * rough[o] + 0.25 * (rough[o - step] + rough[o + step])
+      for (let row = MY; row < ROWS - MY; row++) for (let o = row * MX + start[row], to = row * MX + end[row]; o <= to; o++) {
+        const here = rough[o], before = rough[o - step], after = rough[o + step]
+        if (here > -SURFACE || before > -SURFACE || after > -SURFACE) ink[o] = 0.5 * here + 0.25 * (before + after)
+      }
     }
     let corners = 0, faces = 0
-    for (let k = 0; k < MZ - 1; k++) for (let j = 0; j < MY - 1; j++) for (let i = 0; i < MX - 1; i++) {
-      const o = i + MX * (j + MY * k)
-      let mask = 0
-      for (let e = 0; e < 8; e++) if (ink[o + CORNERS[e]] > 0) mask |= 1 << e
+    for (let k = 0; k < MZ - 1; k++) for (let j = 0; j < MY - 1; j++) for (let row = j + MY * k, i = start[row], to = Math.min(end[row], MX - 2); i <= to; i++) {
+      const o = i + MX * row
+      const mask = (ink[o] > 0 ? 1 : 0) | (ink[o + 1] > 0 ? 2 : 0) | (ink[o + MROW] > 0 ? 4 : 0) | (ink[o + MROW + 1] > 0 ? 8 : 0) | (ink[o + MSLICE] > 0 ? 16 : 0) | (ink[o + MSLICE + 1] > 0 ? 32 : 0) | (ink[o + MSLICE + MROW] > 0 ? 64 : 0) | (ink[o + MSLICE + MROW + 1] > 0 ? 128 : 0)
       vertexAt[o] = -1
       if (mask === 0 || mask === 255 || corners === MOST_CORNERS) continue
       let x = 0, y = 0, z = 0, m = 0
-      for (const [a, b] of EDGES) {
+      for (let e = 0; e < 24; e += 2) {
+        const a = EDGES[e], b = EDGES[e + 1]
         if ((mask >> a & 1) === (mask >> b & 1)) continue
         const p = ink[o + CORNERS[a]], q = ink[o + CORNERS[b]], t = p / (p - q)
         x += (a & 1) + ((b & 1) - (a & 1)) * t; y += (a >> 1 & 1) + ((b >> 1 & 1) - (a >> 1 & 1)) * t; z += (a >> 2) + ((b >> 2) - (a >> 2)) * t
@@ -403,8 +469,8 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
       if (flip) { triangles[faces++] = a; triangles[faces++] = c; triangles[faces++] = b; triangles[faces++] = b; triangles[faces++] = c; triangles[faces++] = d }
       else { triangles[faces++] = a; triangles[faces++] = b; triangles[faces++] = c; triangles[faces++] = b; triangles[faces++] = d; triangles[faces++] = c }
     }
-    for (let k = 1; k < MZ - 1; k++) for (let j = 1; j < MY - 1; j++) for (let i = 1; i < MX - 1; i++) {
-      const o = i + MX * (j + MY * k), full = ink[o] > 0
+    for (let k = 1; k < MZ - 1; k++) for (let j = 1; j < MY - 1; j++) for (let row = j + MY * k, i = Math.max(start[row], 1), to = Math.min(end[row], MX - 2); i <= to; i++) {
+      const o = i + MX * row, full = ink[o] > 0
       if (full !== ink[o + 1] > 0) quad(vertexAt[o - MROW - MSLICE], vertexAt[o - MSLICE], vertexAt[o - MROW], vertexAt[o], !full)
       if (full !== ink[o + MROW] > 0) quad(vertexAt[o - 1 - MSLICE], vertexAt[o - 1], vertexAt[o - MSLICE], vertexAt[o], !full)
       if (full !== ink[o + MSLICE] > 0) quad(vertexAt[o - 1 - MROW], vertexAt[o - MROW], vertexAt[o - 1], vertexAt[o], !full)
@@ -435,9 +501,10 @@ export function createTank({ length, bottom, top, columns, rows, half, rail, flo
       sound(env)
       let fastest = 0
       for (let p = 0; p < n; p++) fastest = Math.max(fastest, Math.abs(vx[p]), Math.abs(vy[p]), Math.abs(vz[p]))
-      const parts = fastest * dt > 1.4 * CELL ? 2 : 1, h = dt / parts
+      const parts = Math.max(Math.ceil(dt / LONGEST_STEP), Math.min(Math.ceil(fastest * dt / (1.4 * CELL)), 2)), h = dt / parts
       for (let part = 0; part < parts; part++) {
         trade(h, env)
+        openGates(h, env)
         move(h, env, report)
         sort(env)
         gather(u, mu, vx, 0, 0.5, 0.5)

@@ -512,32 +512,42 @@ def guard(path, tall=1.07, bars=4, every=1.55, cap="teak", closed=False):
 
 
 def rails():
+    bow = [(x, breadth(x, 13.6) - 0.12) for x in (*stations(FORECASTLE_BREAK + 0.1, 132.6, 1.6), 133.2, 133.7)]
+    guard([(x, y, B + sheer(x) + 0.03) for x, y in (*bow, (133.92, 0.12), (133.98, 0), (133.92, -0.12), *((x, -y) for x, y in bow[::-1]))])
     for side in SIDES:
-        guard([(x, side * (breadth(x, 13.6) - 0.12), B + sheer(x) + 0.03) for x in stations(FORECASTLE_BREAK + 0.1, 132.6, 1.6)])
-        guard([(x, side * 14.15, BOAT + sheer(x) + 0.03) for x in stations(-74.9, -70.0, 1.5)])
+        for a, b in ((-75.2, -26.4), (24.8, 72.0)):
+            guard([(x, side * 14.2, BOAT + sheer(x) + 0.03) for x in stations(a, b, 1.5)])
         guard([(x, side * (breadth(x, 13.6) + 0.1), A + sheer(x) + 0.03) for x in stations(AFT_OF_BRIDGE_DECK + 0.1, -75.6, 1.5)])
         guard([(x, side * (breadth(x, 13.6) - 0.1), B + sheer(x) + 0.03) for x in stations(AFT_OF_BRIDGE_DECK + 0.1, CABINS[0][1], 1.5)])
         solid = [(x, side * 14.2, BOAT + sheer(x)) for x in stations(-26.4, 24.8, 3)]
         for d, ref in ((0, 0), (-0.05, 60)):
             sheet("white", [[V(p) + V((0, side * d, h)) for p in solid] for h in (0, 1.1)], (0, side * ref, BOAT))
         f.tube("teak", [V(p) + V((0, 0, 1.12)) for p in solid], 0.05, 6)
-        for x in BOATS:
-            guard([(x + d, side * 14.2, BOAT + sheer(x) + 0.03) for d in (-4.6, 0, 4.6)], 1.0, 3, 2.3, "white")
         for (x0, x1, y0, y1, tall) in (BOXES["first_casing"], BOXES["second_casing"], BOXES["third_casing"], BOXES["fourth_casing"]):
             y = y1 if side > 0 else y0
             guard([(x, y, BOAT + sheer(x) + tall + 0.12) for x in stations(x0, x1, 3)], 1.0, 3, 1.8, "white")
+            x = x1 if side > 0 else x0
+            guard([(x, y, BOAT + sheer(x) + tall + 0.12) for y in (y0, y1)], 1.0, 3, 1.8, "white")
         for name in ("lounge_roof", "smoke_roof", "officers"):
             x0, x1, y0, y1, tall = BOXES[name]
             y = y1 if side > 0 else y0
             for a, b in ((x0, STEPS_UP - 0.45), (STEPS_UP + 0.45, x1)) if name == "lounge_roof" else ((x0, x1),):
                 guard([(x, y, BOAT + sheer(x) + tall + 0.12) for x in stations(a, b, 3)], 1.0, 3, 1.8, "white")
+    for name in ("lounge_roof", "smoke_roof", "officers"):
+        x0, x1, y0, y1, tall = BOXES[name]
+        for x in (x0, x1):
+            others = [(a, b) for other, (s0, s1, a, b, _) in BOXES.items() if other != name and s0 - 0.2 < x < s1 + 0.2]
+            cuts = sorted({y0, y1, *(clamp(y, y0, y1) for span in others for y in span)})
+            for a, b in zip(cuts, cuts[1:]):
+                if b - a > 0.3 and not any(c < (a + b) / 2 < d for c, d in others):
+                    guard([(x, y, BOAT + sheer(x) + tall + 0.12) for y in (a, b)], 1.0, 3, 1.8, "white")
     guard([(p.x * 0.999, p.y * 0.985, B + sheer(p.x) + 0.03) for p in around_the_stern(12.4)])
-    for x, level, half in ((FORECASTLE_BREAK + 0.15, B, 11.0), (POOP_BREAK - 0.15, B, 11.6), (AFT_OF_BRIDGE_DECK + 0.1, B, 12.9), (AFT_OF_BRIDGE_DECK + 0.1, A, 13.2), (-75.3, BOAT, 14.1)):
+    for x, level, half in ((FORECASTLE_BREAK + 0.12, B, breadth(FORECASTLE_BREAK + 0.1, 13.6) - 0.12), (POOP_BREAK - 0.12, B, breadth(POOP_BREAK, 12.4) * 0.985), (AFT_OF_BRIDGE_DECK + 0.1, B, breadth(AFT_OF_BRIDGE_DECK, 13.6) - 0.1), (AFT_OF_BRIDGE_DECK + 0.1, A, breadth(AFT_OF_BRIDGE_DECK, 13.6) + 0.1), (-75.2, BOAT, 14.15)):
         for span in clear_of_stairs(x, level, half):
             guard([(x, y, level + sheer(x) + 0.03) for y in np.linspace(*span, 3)])
     for a, b, c, d in STAIRWELLS:
         z = lambda x: A + sheer(x) + 0.15
-        guard([(a, c, z(a)), (b + 0.05, c, z(b)), (b + 0.05, d, z(b)), (a, d, z(a))], 1.0, 4, 1.0)
+        guard([(b, c, z(b)), (a - 0.05, c, z(a)), (a - 0.05, d, z(a)), (b, d, z(b))], 1.0, 4, 1.0)
 
 
 def cowl(x, y, z, tall, r, turn=0.0):
@@ -745,7 +755,7 @@ def ground_tackle():
 
 def benches():
     for side in SIDES:
-        for x in list(np.arange(-20.0, 22.0, 4.7)) + [-67.0, -60.0, -48.0, -37.4]:
+        for x in [x for x in np.arange(-20.0, 22.0, 4.7) if abs(x - STEPS_UP) > 2] + [-67.0, -60.0, -48.0, -37.4]:
             y, z = side * 11.0, BOAT + sheer(x) + 0.13
             with f.turned((x, y, z), "Z", 0):
                 for k in range(4):

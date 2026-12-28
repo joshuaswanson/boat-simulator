@@ -10,7 +10,9 @@ import { Loose } from './loose.js'
 import { createMirror } from './mirror.js'
 import { deckHeights } from './motoryacht-decks.js'
 import { MotorYacht } from './motoryacht-motion.js'
-import { LINES, PLATFORM, STERN, UPPER } from './motoryacht-plan.js'
+import { LINES, PLATFORM, STEM, STERN, UPPER, breadth } from './motoryacht-plan.js'
+import { PLAN } from './motoryacht/deck-plan.js'
+import { KINDS, LAYOUT } from './motoryacht/furniture.js'
 import { skin, worn } from './motoryacht-skin.js'
 import { createWalls } from './motoryacht-rain.js'
 import { openWater } from './open-water.js'
@@ -67,7 +69,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const hull = { ...LINES, kind: 'yacht' }, deck = deckHeights(), deckWater = createDeckWater(deck, hull, light, -STERN, washed), { planeAt, depthOver } = openWater(model), aboardWater = { ...deckWater, planeAt, depthOver }
   deckWater.meshes.forEach((mesh, i) => { mesh.renderOrder = -0.45 + 0.1 * i })
   fromStern.add(...deckWater.meshes)
-  const pool = createPool(light, spray), loose = new Loose(ship, { splash: plunge, thump: knock, pool }), pull = new Float64Array(3)
+  const pool = createPool(light, spray), loose = new Loose(ship, { kinds: KINDS, layout: LAYOUT, plan: PLAN, hull: { breadth, stern: STERN, stem: STEM, top: 5.7, clear: 5.5 } }, { splash: plunge, thump: knock, pool }), pull = new Float64Array(3)
   model.add(pool.group)
 
   function breakOn(spot, dt) {

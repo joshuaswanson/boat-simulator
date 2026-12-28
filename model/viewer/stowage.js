@@ -1,4 +1,3 @@
-import { PLAN } from './motoryacht/deck-plan.js'
 import { within } from './motoryacht-decks.js'
 
 const CELL = 0.1, MARGIN = 0.5, LIP = 0.16, BASIN = 1.02
@@ -41,9 +40,9 @@ const segmentsOf = ([low, line]) => {
 }
 
 export class Stowage {
-  constructor() {
-    this.solids = PLAN.solids.map(solid => new Solid(solid, circleOfPool(solid)))
-    this.rails = PLAN.fences.flatMap(segmentsOf)
+  constructor({ solids, fences }) {
+    this.solids = solids.map(solid => new Solid(solid, circleOfPool(solid)))
+    this.rails = fences.flatMap(segmentsOf)
   }
 
   floorUnder(x, y, z) {

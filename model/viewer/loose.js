@@ -1,13 +1,11 @@
 import * as THREE from 'three'
-import { breadth, STEM, STERN } from './motoryacht-plan.js'
-import { KINDS, LAYOUT } from './motoryacht/furniture.js'
 import { WIND, waterHeight, weather } from './sea.js'
 import { Stowage } from './stowage.js'
 
 const { clamp, smoothstep } = THREE.MathUtils
 const G = 9.81, AIR = 0.42, SEAWATER = 500, STEP = 1 / 120, MOST_STEPS = 6, ROUNDS = 6, SLOP = 0.006, FASTEST = 38
 const DRIFTS_AWAY = 240, SINKS = 9, STILL = 0.045, SECONDS_TO_SETTLE = 0.8, SECONDS_TO_WEDGE = 1.6, ROOM = 0.35
-const REACH = 0.42, LEANED_ON = 0.15
+const REACH = 0.42, LEANED_ON = 0.15, SCOUR = 75
 
 function shapeOf({ mass, solids }) {
   const low = [0, 1, 2].map(i => Math.min(...solids.map(([c, h]) => c[i] - h[i]))), high = [0, 1, 2].map(i => Math.max(...solids.map(([c, h]) => c[i] + h[i])))
@@ -26,14 +24,13 @@ function shapeOf({ mass, solids }) {
   const spin = [half[1] ** 2 + half[2] ** 2, half[0] ** 2 + half[2] ** 2, half[0] ** 2 + half[1] ** 2].map(v => 3 / (mass * v))
   return { middle, half, boxes, points: points.flat(), count: points.length, radius: Math.max(...points.map(p => Math.hypot(...p))), spin, foot: Math.min(half[0], half[2]), tall: middle[1] - low[1], bottom: low[1] - middle[1] }
 }
-const SHAPES = Object.fromEntries(Object.entries(KINDS).map(([name, kind]) => [name, shapeOf(kind)]))
 
 class Thing {
-  constructor([name, x, y, z, qx, qy, qz, qw], n) {
+  constructor([name, x, y, z, qx, qy, qz, qw], n, kinds, shapes) {
     this.n = n
     this.name = name
-    this.kind = KINDS[name]
-    this.shape = SHAPES[name]
+    this.kind = kinds[name]
+    this.shape = shapes[name]
     this.rest = { q: [qx, qy, qz, qw], p: [x, y, z] }
     this.r = new Float64Array(9)
     this.stow()
@@ -143,10 +140,12 @@ class DeckMotion {
 const SCRATCH = { q: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(), a: new THREE.Vector3() }
 
 export class Loose {
-  constructor(ship, { splash = () => {}, thump = () => {}, pool = null } = {}) {
+  constructor(ship, { kinds, layout, plan, hull }, { splash = () => {}, thump = () => {}, pool = null } = {}) {
     this.ship = ship
-    this.things = LAYOUT.map((spot, n) => new Thing(spot, n))
-    this.deck = new Stowage()
+    const shapes = Object.fromEntries(Object.entries(kinds).map(([name, kind]) => [name, shapeOf(kind)]))
+    this.things = layout.map((spot, n) => new Thing(spot, n, kinds, shapes))
+    this.deck = new Stowage(plan)
+    this.hull = hull
     this.motion = new DeckMotion()
     this.contacts = []
     this.felt = new Float64Array(3)
@@ -158,7 +157,7 @@ export class Loose {
     this.pool = pool
     this.flow = null
     this.nestle()
-    this.neighbours = this.things.map(a => this.things.filter(b => b !== a && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < a.shape.radius + b.shape.radius && !(a.name === 'chair' || b.name === 'chair' || a.name.startsWith('table') || b.name.startsWith('table'))).map(b => b.n))
+    this.neighbours = this.things.map(a => this.things.filter(b => b !== a && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < a.shape.radius + b.shape.radius && !a.kind.hung && !b.kind.hung && !(a.name === 'chair' || b.name === 'chair' || a.name.startsWith('table') || b.name.startsWith('table'))).map(b => b.n))
   }
 
   nestle() {
@@ -201,7 +200,7 @@ export class Loose {
   onDeck(x, y, z) {
     const { flow } = this
     if (!flow) return -1
-    const c = Math.round((x - STERN - flow.start) / flow.cell), r = Math.round(z / flow.cell + (flow.rows - 1) / 2), g = r * flow.columns + c
+    const c = Math.round((x - this.hull.stern - flow.start) / flow.cell), r = Math.round(z / flow.cell + (flow.rows - 1) / 2), g = r * flow.columns + c
     return c < 0 || r < 0 || c >= flow.columns || r >= flow.rows || flow.open[g] || flow.bed[g] > y + 0.6 ? -1 : g
   }
 
@@ -236,6 +235,7 @@ export class Loose {
     felt[0] = fx
     felt[1] = fy
     felt[2] = fz
+    if (kind.hung && thing.stowed && !this.ship.launching) this.scour(thing, felt)
     return felt
   }
 
@@ -473,9 +473,16 @@ export class Loose {
   }
 
   overboard(thing) {
-    const { x, y, z } = thing
-    if (Math.abs(z) < breadth(x, clamp(y, -2, 5.7)) + 0.3 && x > STERN - 0.3 && x < STEM + 0.4) return y < -3
-    return y < 7 || Math.abs(z) > 5.5 || x < STERN - 1
+    const { x, y, z } = thing, { breadth, stern, stem, top, clear, skirt = 0.3, ceiling = Infinity } = this.hull
+    if (y > ceiling) return true
+    if (Math.abs(z) < breadth(x, clamp(y, -2, top)) + skirt && x > stern - 0.3 && x < stem + 0.4) return y < -3
+    return y < 7 || Math.abs(z) > clear || x < stern - 1
+  }
+
+  scour(thing, out) {
+    const { group, velocity, heave } = this.ship, at = SCRATCH.v.set(thing.x, thing.y, thing.z).applyMatrix4(group.matrixWorld), level = waterHeight(at.x, at.z), rise = (waterHeight(at.x + 0.6, at.z) - level) / 0.6, lean = (waterHeight(at.x, at.z + 0.6) - level) / 0.6
+    const sunk = clamp((level - at.y + 0.45) / 0.9, 0, 1), pace = Math.hypot(velocity.x, velocity.y) + 2.5 * Math.hypot(rise, lean) + Math.abs(heave.speed)
+    out[0] -= SCOUR * thing.kind.area * sunk * pace * pace
   }
 
   letGo(thing) {
@@ -517,8 +524,8 @@ export class Loose {
       }
       thing.move(dt)
     }
-    const inverse = SCRATCH.v.set(thing.x, thing.y, thing.z).applyMatrix4(this.toShip), wide = breadth(inverse.x, clamp(inverse.y, -2.4, 5)) + 0.25
-    if (inverse.y < 5 && Math.abs(inverse.z) < wide) {
+    const inverse = SCRATCH.v.set(thing.x, thing.y, thing.z).applyMatrix4(this.toShip), wide = this.hull.breadth(inverse.x, clamp(inverse.y, -2.4, this.hull.top - 0.7)) + 0.25
+    if (inverse.y < this.hull.top - 0.7 && Math.abs(inverse.z) < wide) {
       inverse.z = (inverse.z < 0 ? -1 : 1) * wide
       inverse.applyMatrix4(this.ship.group.matrixWorld)
       thing.x += (inverse.x - thing.x) * 0.5

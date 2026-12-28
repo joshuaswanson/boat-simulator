@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from longship import COLOURS, FRAMES, MAST_X, PORTS, SHEET, TORCHES, across, along, board, deck_at, landing, port_at, skin_of, taper, torch_at
+from longship import COLOURS, FRAMES, MAST_X, PORTS, SHEET, TORCHES, across, along, bench_at, BENCH, board, deck_at, landing, port_at, skin_of, taper, torch_at
 from longship_lines import STRAKES, clamp, edge, lerp, section
 from motoryacht_kit import *
 
@@ -210,13 +210,8 @@ def hung_shields():
 def stowed():
     things = hung_shields()
     place = lambda name, x, y, turn: things.append((name, V((x, y, deck_at(x) - 0.012 + 0.014)), Matrix.Rotation(turn, 3, "Z").to_quaternion()))
-    for i, x in enumerate(FRAMES[2:-2]):
-        x += 0.49
-        if abs(x - MAST_X) < 1.2 or i % 2 and abs(x) > 5:
-            continue
-        for side in (-1, 1):
-            if R.random() < 0.72:
-                place("chest", x + R.uniform(-0.02, 0.02), side * (across(x, deck_at(x), 1).y - 0.62 + R.uniform(-0.03, 0.03)), R.uniform(-0.05, 0.05) + (math.pi if side > 0 else 0))
+    for x, y in ((-6.35, -0.62), (-3.42, -0.92), (-2.98, 1.00), (-1.45, -1.02), (-0.62, 1.04), (0.55, -1.03), (0.62, 1.03), (3.45, -1.00), (4.40, 0.94), (5.40, -0.72)):
+        place("chest", x + R.uniform(-0.03, 0.03), y, R.uniform(-0.05, 0.05) + (math.pi if y > 0 else 0))
     for name, spots in {
         "hoard": ((-1.75, 0.70, 0.25), (3.55, -0.35, 2.9)),
         "cask": ((2.35, 0.50, 1), (2.40, -0.12, 2), (1.80, -0.78, 4)),
@@ -245,6 +240,11 @@ def write_plan():
         solids.append([-0.9, end, square(*sorted((sign * 8.92, sign * 10.74)), 1.3)])
     solids.append([0.1, 11.0, square(MAST_X - 0.15, MAST_X + 0.15, 0.15)])
     solids.append([0.1, 0.47, [[round(x, 2), y] for x, y in ((-1.9, 0.1), (-0.7, 0.33), (0.3, 0.46), (1.0, 0.44), (2.0, 0.24), (2.7, 0.05), (2.7, -0.05), (2.0, -0.24), (1.0, -0.44), (0.3, -0.46), (-0.7, -0.33), (-1.9, -0.1))]])
+    for port in PORTS:
+        for side in (-1, 1):
+            a, b = bench_at(port, side)
+            low, high = sorted((round(-a.y, 3), round(-b.y, 3)))
+            solids.append([round(deck_at(a.x) - 0.9, 4), round(a.z, 4), [[round(a.x + sx * BENCH / 2, 3), z] for sx, z in ((-1, low), (1, low), (1, high), (-1, high))]])
     fences = []
     for side in (-1, 1):
         line = []

@@ -20,6 +20,7 @@ RUDDER_X, MAST_X, MAST_TOP, DECK = -9.55, 0.45, 11.7, 0.24
 PORTS = [-7.55 + 0.98 * i for i in range(16)]
 FRAMES = [-8.8 + 0.98 * i for i in range(19)]
 OAR_STRAKE = 13
+SEAT, BENCH = 0.33, 0.25
 TORCHES = [(x, side) for x in (-9.9, 8.7) for side in (-1, 1)]
 STARBOARD = -1
 deck_at = lambda x: DECK + 0.62 * (abs(x) / 9.3) ** 3.2
@@ -40,7 +41,7 @@ def board(mat, a, b, wide, thick, up=(0, 0, 1), shade=0.0, edge_=0.004):
     n = t.cross(s)
     long, off = (b - a).length, R.random() * 20 - 10 + shade
     rows, uvs, faces = [], [], []
-    ring = [(sy * (wide / 2 - (edge_ if k % 2 == j else 0)), sz * (thick / 2 - (0 if k % 2 == j else edge_))) for k, (sy, sz) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))) for j in ((1, 0) if k % 2 == 0 else (0, 1))]
+    ring = [(sy * (wide / 2 - (edge_ if k % 2 == j else 0)), sz * (thick / 2 - (0 if k % 2 == j else edge_))) for k, (sy, sz) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))) for j in (1, 0)]
     verts = [p + s * y + n * z for p in (a, b) for y, z in ring]
     m = len(ring)
     round_ = [0]
@@ -282,6 +283,29 @@ def decking():
         board("deck", (sign * 8.925, -half, z - 0.115), (sign * 8.925, half, z - 0.115), 0.20, 0.022, (sign, 0, 0))
 
 
+def bench_at(port, side):
+    """where a rower facing aft sits to pull the oar in this port: the middle of the inboard and outboard ends of the seat"""
+    x = port + 0.42
+    z = deck_at(x) + SEAT
+    half = across(x, z, 1, 0.05).y
+    return V((x, side * max(half - 1.10, 0.92), z)), V((x, side * half, z))
+
+
+def benches():
+    for port in PORTS:
+        for side in (-1, 1):
+            inboard, outboard = bench_at(port, side)
+            down, along_ = V((0, 0, -0.021)), V((0, side, 0))
+            board("pine", inboard + down, outboard + down, BENCH, 0.042, edge_=0.010)
+            under = V((inboard.x, inboard.y, deck_at(inboard.x))) + along_ * 0.13
+            board("oak", under, under + V((0, 0, SEAT - 0.042)), 0.21, 0.040, along_, edge_=0.007)
+            board("oak", under + along_ * 0.045 + V((-0.115, 0, SEAT - 0.068)), under + along_ * 0.045 + V((0.115, 0, SEAT - 0.068)), 0.05, 0.052, edge_=0.007)
+            board("oak", outboard + V((-0.20, -side * 0.035, -0.070)), outboard + V((0.20, -side * 0.035, -0.070)), 0.075, 0.056, edge_=0.010)
+            for x in (-0.06, 0.06):
+                peg = under + V((x, 0, SEAT))
+                f.lathe("spar", peg - V((0, 0, 0.01)), peg + V((0, 0, 0.004)), [(0.013, 0), (0.012, 0.8), (0.006, 1)], 10)
+
+
 def gunwale():
     for side in (-1, 1):
         for mat, inward, down, wide, tall in (("oak", 0.045, 0.02, 0.095, 0.105), ("spar", 0.13, 0.13, 0.030, 0.075)):
@@ -382,12 +406,12 @@ def anchor():
 
 
 MOVING = {}
-PARTS = [planking, keel_and_stems, lambda: carving(dragon), lambda: carving(scroll), torches, framing, decking, gunwale, mast_step, mast, rigging, steering, anchor]
+PARTS = [planking, keel_and_stems, lambda: carving(dragon), lambda: carving(scroll), torches, framing, decking, benches, gunwale, mast_step, mast, rigging, steering, anchor]
 VIEWS = {
     "beast": ((15.5, -8.0, 5.6), (11.9, 0, 4.0), 44), "post": ((-15.5, -8.0, 5.6), (-11.5, 0, 4.0), 44), "maw": ((15.6, -2.9, 6.3), (12.5, 0, 5.75), 62), "inboard": ((4.5, -1.6, 4.4), (11.6, 0, 3.4), 30),
     "side": ((3, -26, 5.5), (0, 0, 2.6), 34), "bow": ((21, -9, 4.2), (6, 0, 1.6), 38), "head": ((16.0, -4.0, 6.0), (12.4, 0, 5.7), 48), "tail": ((-15.0, -5.0, 5.0), (-11.6, 0, 4.8), 40), "deck": ((-7.6, 0.5, 2.6), (3, 0, 0.6), 22),
     "prow": ((6.5, 0.9, 2.6), (11.4, -0.2, 1.2), 26), "helm": ((-6.6, 1.0, 2.6), (-10.5, -0.8, 0.9), 24),
-    "midship": ((3.4, -1.5, 2.1), (-1.5, 0.9, 0.2), 24), "stern": ((-18, -7.5, 3.6), (-8, 0, 1.2), 40), "plank": ((5.2, -5.0, 1.0), (4.2, -2.2, 0.4), 40),
+    "bench": ((-0.3, 0.6, 1.25), (0.75, 2.2, 0.45), 26), "midship": ((3.4, -1.5, 2.1), (-1.5, 0.9, 0.2), 24), "stern": ((-18, -7.5, 3.6), (-8, 0, 1.2), 40), "plank": ((5.2, -5.0, 1.0), (4.2, -2.2, 0.4), 40),
 }
 
 

@@ -11,6 +11,7 @@ const SLUMP = 0.12
 const RIM = 1.05
 const TOSSED = 0.35
 const FRONT = 0.6
+const PLUNGING = 0.92
 const SHEET = 0.05
 export const DROP = 0.25
 const COCKPIT_DRAIN = 0.14
@@ -51,9 +52,9 @@ export class SeaAlongside {
 
 export class DeckFlow {
   constructor(deck, rail) {
-    const { cell, start, columns, rows, inside, hooded, top, below, amidships = AMIDSHIPS, overwhelmed = OVERWHELMED, fastest = FASTEST, cockpit = true, freeing = FREEING_PORTS, unrailed = false } = deck, n = columns * rows
+    const { cell, start, columns, rows, inside, hooded, top, below, amidships = AMIDSHIPS, overwhelmed = OVERWHELMED, fastest = FASTEST, cockpit = true, freeing = FREEING_PORTS, unrailed = false, undecked = false } = deck, n = columns * rows
     this.rail = rail
-    Object.assign(this, { cell, start, columns, rows, inside, hooded, n, amidships, overwhelmed, fastest, freeing, unrailed, volume: 0, stir: 0, shipped: 0, tumbled: false, owed: 0 })
+    Object.assign(this, { cell, start, columns, rows, inside, hooded, n, amidships, overwhelmed, fastest, freeing, unrailed, undecked, overcome: 0, volume: 0, stir: 0, shipped: 0, tumbled: false, owed: 0 })
     this.under = new Int32Array(n).fill(-1)
     const sheltered = []
     hooded.forEach((h, i) => { if (h) { this.under[i] = n + sheltered.length; sheltered.push(i) } })
@@ -270,7 +271,8 @@ export class DeckFlow {
       this.reachIn(sea, () => -Infinity)
       this.levelWithTheSea(sea, 1)
     }
-    this.tipped = Math.max(1 - smoothstep(up.y, ...LAID_OVER), smoothstep(Math.min(...this.amidships.map(x => sea.at(x, 0))), ...this.overwhelmed))
+    this.overcome = smoothstep(Math.min(...this.amidships.map(x => sea.at(x, 0))), ...this.overwhelmed)
+    this.tipped = Math.max(1 - smoothstep(up.y, ...LAID_OVER), this.overcome)
     if (!this.tipped) return
     const { n, columns, open, depth, reached, rail } = this, shedding = 1 - Math.exp(-5 * dt * this.tipped)
     this.reachIn(sea, g => rail[g % columns])
@@ -322,7 +324,7 @@ export class DeckFlow {
   }
 
   ease(up, sea) {
-    const { n, bed, depth, open, head, tilt, reach, reached, sunken, x, z, cell } = this, near = FRONT * cell, far = near * Math.SQRT2
+    const { n, bed, depth, open, head, tilt, reach, reached, sunken, x, z, cell } = this, near = (this.undecked ? PLUNGING : FRONT) * cell, far = near * Math.SQRT2
     for (let i = 0; i < this.count; i++) head[i] = bed[i] + depth[i]
     for (let g = 0; g < n; g++) {
       tilt[g] = (x[g] * up.x + z[g] * up.z) / up.y

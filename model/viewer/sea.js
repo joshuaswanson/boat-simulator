@@ -603,6 +603,7 @@ export function createSea(hull, deck, light, washed, aboard) {
         slope.xz -= rolling.xy;
         #endif
         vPour = 1.0;
+        #ifndef UNDECKED
         vec3 b = (uToBoat * vec4(p, 1.0)).xyz;
         if (!uFoundered && uToBoat[1].y > ${UPRIGHT} && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x) {
           float beam = halfBreadth(vec3(b.x, rail(b.x), 0.0)), station = b.x / uHull.x * ${(16).toFixed(1)};
@@ -621,6 +622,7 @@ export function createSea(hull, deck, light, washed, aboard) {
             } else vPour = -1.0;
           }
         }
+        #endif
         vPos = p;
         vSlope = slope;
         vFold = fold;
@@ -685,7 +687,12 @@ export function createSea(hull, deck, light, washed, aboard) {
         #elif defined(SHIP)
         if (upright && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x && abs(b.z) < halfBreadth(vec3(b.x, min(b.y, rail(b.x)), 0.0)) - 0.03) {
           float floor_ = texture2D(uSolid, deckAt).r;
-          held = max(vPour > 0.9 ? smoothstep(0.0, 0.10, b.y - floor_) : 0.0, smoothstep(0.2, 0.7, texture2D(uDrowned, deckAt).a) * step(floor_, b.y));
+          #ifdef UNDECKED
+          float poured = 0.0;
+          #else
+          float poured = vPour > 0.9 ? smoothstep(0.0, 0.10, b.y - floor_) : 0.0;
+          #endif
+          held = max(poured, smoothstep(0.2, 0.7, texture2D(uDrowned, deckAt).a) * step(floor_, b.y));
           if (held < 0.01) discard;
         }
         hb = -1.0;
@@ -944,7 +951,7 @@ export function createSea(hull, deck, light, washed, aboard) {
       }`,
   })
   if (aboard) aboard.material = water({ SMALL: 1, ABOARD: 1 })
-  const surface = new THREE.Mesh(vast ? farRings : ship ? shipRings : rings, water({ ...small && { SMALL: 1 }, ...vast && { VAST: 1 }, ...ship && { SHIP: 1 }, ...legs }))
+  const surface = new THREE.Mesh(vast ? farRings : ship ? shipRings : rings, water({ ...small && { SMALL: 1 }, ...vast && { VAST: 1 }, ...ship && { SHIP: 1 }, ...deck.undecked && { UNDECKED: 1 }, ...legs }))
   surface.frustumCulled = false
   surface.renderOrder = -1
   surface.onBeforeRender = lookBeneath

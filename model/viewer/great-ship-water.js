@@ -79,6 +79,24 @@ const YACHT_SEEN = /* glsl */`
     return false;
   }`
 
+const LONGSHIP_SEEN = /* glsl */`
+  bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
+    vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way + 1e-5;
+    float side = p.z > 0.0 ? 1.0 : -1.0;
+    seen = vec3(0.0);
+    if (-v.z * side < 0.02) return false;
+    float t = max((p.z * side - 2.6) / (-v.z * side), 0.0);
+    for (int i = 0; i < 5; i++) {
+      vec3 h = p + v * t;
+      t = max(t + (h.z * side - max(halfBreadth(vec3(clamp(h.x, 0.1, uHull.x - 0.1), clamp(h.y, 0.0, uHull.z), 0.0)), 0.0)) / (-v.z * side) * 0.9, 0.0);
+    }
+    vec3 h = p + v * t;
+    float breadth = halfBreadth(vec3(h.x, clamp(h.y, 0.0, uHull.z), 0.0));
+    if (h.x < 0.0 || h.x > uHull.x || h.y > rail(h.x) + 0.05 || breadth < 0.03 || abs(h.z * side - breadth) > 0.2) return false;
+    seen = mix(vec3(0.030, 0.022, 0.016), vec3(0.082, 0.052, 0.032), uFair) * (0.6 + 0.8 * max(normalize(mat3(uToBoat) * uLight).z * side, 0.0));
+    return true;
+  }`
+
 const NO_GLOW = 'vec3 shipGlow(vec3 b, float foam) { return vec3(0.0); }'
 const YACHT_GLOW = /* glsl */`
   uniform float uDeckLit;
@@ -93,6 +111,7 @@ const YACHT_GLOW = /* glsl */`
 const SCALED = { size: 1, longer: 1, taller: 1, alongside: 1, wake: 14.5, jets: 6.5, step: 1, clearBeneath: '' }
 export const GREAT_SHIPS = {
   carrier: { ...SCALED, seen: CARRIER_SEEN, glow: NO_GLOW },
+  longship: { ...SCALED, size: 0.0751, longer: 1.8, taller: 1.5, alongside: 1.2, wake: 15, jets: 4, step: 0.2, clearBeneath: 'collar *= smoothstep(-5.0, -0.8, d); foam *= smoothstep(-5.0, -0.8, d);', seen: LONGSHIP_SEEN, glow: NO_GLOW },
   yacht: { ...SCALED, size: 0.1451, longer: 2.2, taller: 2.1, alongside: 1.3, wake: 21, jets: 10.5, step: 0.3, clearBeneath: 'collar *= smoothstep(-5.0, -0.8, d); foam *= smoothstep(-5.0, -0.8, d);', seen: YACHT_SEEN, glow: YACHT_GLOW },
 }
 const n = v => v.toFixed(5)

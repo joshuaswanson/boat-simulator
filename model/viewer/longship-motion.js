@@ -1,0 +1,104 @@
+import * as THREE from 'three'
+import { advanceBreaker } from './breaker.js'
+import { Displacement } from './displacement.js'
+import { breadth } from './longship-plan.js'
+import { WIND, advanceSea, waterHeight, weather } from './sea.js'
+
+const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+const POLAR = [[0, 0], [48, 0.15], [66, 2.5], [85, 3.9], [110, 4.9], [140, 5.4], [180, 4.7]]
+const CLOSEST = THREE.MathUtils.degToRad(76), SECONDS_TO_REEF = 14, RUNS_OFF_FROM = 8.5, QUARTERING = 0.35, RESPITE = 16, DEEPEST = 25
+const FLOATS = 77, AWASH = 24, SECONDS_AWASH = 8, FLOODED_LIST = 0.05
+const FALLS = 5.5, LIFTS = 10, SWIFTEST = 4, NODS = 0.5, NOD = 0.42, TIPS = 1.3
+const SAIL_LEAN = 1.0, HULL_LEAN = 0.10
+
+const LONGSHIP = {
+  breadth, stations: { from: -11, step: 1.7, count: 14 }, narrowest: 0.15, shortest: 5, swell: false,
+  sides: [10.9, 10.3, 9.4, 8.2, 6.8, 5.2, 3.4, 1.6, -0.2, -2, -3.8, -5.6, -7.4, -9.2], sample: { high: 0.1, back: 0.6, off: 0.05, top: 1.1, wide: 1.1 }, bow: 5,
+  speed: { full: 5.4, seconds: 5, lost: 0, cruise: 1, settled: 2.5, under: 1 }, turn: { sharpest: 0.24, at: 3.2, seconds: 1.3, rudder: 2.6, steadying: 6 }, blown: { back: 0.03, aside: 0.034 },
+  heave: { stiffness: 21, damping: 5.6, felt: 0.98 }, pitch: { stiffness: 11, damping: 4.2, felt: 0.95 }, roll: { stiffness: 6.5, damping: 2.5, felt: 0.66 }, lean: { outward: 0.16, wind: HULL_LEAN },
+  wake: { stern: -11.6, step: 2.7, full: 4.6 },
+}
+
+const canvasFor = force => force < 5.5 ? 1 : force < 7 ? 0.72 : force < 9.5 ? 0.46 : force < 11 ? 0.24 : 0
+
+function polarSpeed(degrees) {
+  const i = Math.max(1, POLAR.findIndex(p => p[0] >= degrees)), [a, u] = POLAR[i - 1], [b, v] = POLAR[i]
+  return lerp(u, v, (degrees - a) / (b - a))
+}
+
+export class Longship extends Displacement {
+  constructor(velocity) { super(velocity, { ...LONGSHIP, lean: { ...LONGSHIP.lean } }) }
+
+  embark(heading) {
+    super.embark(heading)
+    this.canvas = canvasFor(weather.force)
+    this.holdCourse()
+  }
+
+  renew() {
+    Object.assign(this, { power: 1, flood: 0, awash: 0, foundering: 0, respite: RESPITE, canvas: canvasFor(weather.force) })
+    super.renew()
+    this.heave.value = waterHeight(0, 0, this.spec.shortest)
+  }
+
+  holdCourse() {
+    const upwind = Math.atan2(WIND.y, -WIND.x), off = wrap(this.heading - upwind)
+    this.course = Math.abs(off) < CLOSEST ? upwind + CLOSEST * (Math.sign(off) || 1) : this.heading
+  }
+
+  autopilot() {
+    if (weather.force < RUNS_OFF_FROM) return super.autopilot()
+    const downwind = Math.atan2(-WIND.y, WIND.x), off = wrap(this.heading - downwind), wanted = downwind + QUARTERING * (Math.sign(off) || 1)
+    return clamp(wrap(wanted - this.heading) * 4 - this.turning * this.spec.turn.steadying, -1, 1)
+  }
+
+  drive(helm, throttle, dt) {
+    const c = Math.cos(this.heading), s = Math.sin(this.heading), fair = WIND.x * c - WIND.y * s, abeam = WIND.x * s + WIND.y * c, { turn, blown } = this.spec
+    const angle = THREE.MathUtils.radToDeg(Math.acos(clamp(-fair, -1, 1))), sunk = 1 - smoothstep(this.foundering, 0, 4), laden = 1 - 0.6 * clamp(this.flood / AWASH, 0, 1)
+    if (Math.abs(abeam) > 0.08) this.tack = Math.sign(abeam)
+    this.side = damp(this.side, this.tack, 1.6, dt)
+    this.power = clamp(this.power + throttle * 0.4 * dt, 0, 1)
+    this.canvas += clamp(canvasFor(weather.force) - this.canvas, -dt / SECONDS_TO_REEF, dt / SECONDS_TO_REEF)
+    const luffing = Math.max(1 - smoothstep(angle, 44, 62), 1 - smoothstep(this.power, 0.05, 0.5))
+    this.flog = damp(this.flog, luffing * smoothstep(this.canvas, 0, 0.2), 2.5, dt)
+    this.ease = damp(this.ease, smoothstep(angle, 60, 170), 1.2, dt)
+    const drawing = Math.sqrt(this.canvas) * this.power, bare = 1.6 * Math.max(fair, 0) * smoothstep(weather.force, 7, 12), under = polarSpeed(angle) * smoothstep(weather.force, 0, 5.2) * drawing
+    const surfing = -3.2 * Math.sin(this.pitch.value) * smoothstep(weather.force, 5, 9)
+    this.speed = damp(this.speed, sunk * laden * (Math.max(under, 0) + (1 - drawing) * bare * 1.8 + surfing), 1 / this.spec.speed.seconds, dt)
+    this.rudder = damp(this.rudder, helm, turn.rudder, dt)
+    const steerage = (this.speed < -1 ? -1 : 1) * clamp(Math.abs(this.speed) / turn.at, 0.28 + 0.5 * smoothstep(weather.force, 7, 10), 1.15)
+    this.turning = damp(this.turning, sunk * this.rudder * turn.sharpest * steerage, 1 / turn.seconds, dt)
+    this.heading += this.turning * dt
+    const beamwind = abeam * weather.wind, leeway = blown.aside * beamwind * (1 + 0.5 * drawing)
+    this.spec.lean.wind = HULL_LEAN + SAIL_LEAN * this.canvas * this.power * (1 - 0.8 * this.flog)
+    this.velocity.set(this.speed * c + leeway * s, -this.speed * s + leeway * c)
+    advanceSea(this.velocity.x * dt, this.velocity.y * dt, dt)
+    advanceBreaker(this.velocity.x * dt, this.velocity.y * dt, dt, weather.force, WIND, this.velocity, false)
+    this.takeOnWater(dt)
+    return beamwind
+  }
+
+  float(beamwind, dt) {
+    const was = [this.heave.speed, this.pitch.speed, this.roll.speed]
+    super.float(beamwind, dt)
+    this.heave.speed = clamp(this.heave.speed, Math.max(was[0] - FALLS * dt, -SWIFTEST), Math.min(was[0] + LIFTS * dt, SWIFTEST))
+    this.pitch.speed = clamp(this.pitch.speed, Math.max(was[1] - NODS * dt, -NOD), Math.min(was[1] + NODS * dt, NOD))
+    this.roll.speed = clamp(this.roll.speed, was[2] - TIPS * dt, was[2] + TIPS * dt)
+  }
+
+  takeOnWater(dt) {
+    this.respite = Math.max(this.respite - dt, 0)
+    this.flood = Math.min(this.flood, this.respite ? 12 : 40)
+    this.awash = Math.max(this.awash + (this.flood > AWASH ? dt : -2 * dt), 0)
+    if (this.awash > SECONDS_AWASH || this.foundering) this.foundering += dt
+    const going = this.foundering
+    this.settled = Math.min(this.flood / FLOATS, 0.9) + Math.min(0.025 * going ** 2, DEEPEST)
+    this.trim = 0.55 * smoothstep(going, 0, 16)
+    this.loll = this.tack * (FLOODED_LIST * clamp(this.flood / AWASH, 0, 1) + 0.75 * smoothstep(going, 1, 14))
+  }
+
+  get launching() { return this.respite > RESPITE - 5 }
+
+  get deep() { return this.foundering ? this.settled : 0 }
+}

@@ -313,6 +313,7 @@ function seeOver(eye) {
 function ride() {
   lift.copy(controls.target).applyAxisAngle(UP, -ship.heading).applyMatrix4(boat.matrix).sub(controls.target)
   if (framing.overTheCrests) lift.y = Math.max(lift.y, seenHeight(0, 0) - 0.3)
+  if (ship.foundering) lift.y = Math.max(lift.y, seenHeight(0, 0) - 1.5)
   const distance = camera.position.distanceTo(controls.target)
   lift.multiplyScalar(lerp(1, 0.3, smoothstep(distance, ...framing.riding)))
   const rest = camera.position.clone()

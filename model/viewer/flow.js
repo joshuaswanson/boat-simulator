@@ -51,9 +51,9 @@ export class SeaAlongside {
 
 export class DeckFlow {
   constructor(deck, rail) {
-    const { cell, start, columns, rows, inside, hooded, top, below, amidships = AMIDSHIPS, overwhelmed = OVERWHELMED, fastest = FASTEST, cockpit = true } = deck, n = columns * rows
+    const { cell, start, columns, rows, inside, hooded, top, below, amidships = AMIDSHIPS, overwhelmed = OVERWHELMED, fastest = FASTEST, cockpit = true, freeing = FREEING_PORTS } = deck, n = columns * rows
     this.rail = rail
-    Object.assign(this, { cell, start, columns, rows, inside, hooded, n, amidships, overwhelmed, fastest, volume: 0, stir: 0, shipped: 0, tumbled: false, owed: 0 })
+    Object.assign(this, { cell, start, columns, rows, inside, hooded, n, amidships, overwhelmed, fastest, freeing, volume: 0, stir: 0, shipped: 0, tumbled: false, owed: 0 })
     this.under = new Int32Array(n).fill(-1)
     const sheltered = []
     hooded.forEach((h, i) => { if (h) { this.under[i] = n + sheltered.length; sheltered.push(i) } })
@@ -210,7 +210,7 @@ export class DeckFlow {
       const head = Math.max(wet ? surface / wet - this.floor : 0, 0.02), kept = Math.max(1 - COCKPIT_DRAIN * Math.sqrt(head) * dt / this.volume, 0)
       for (const i of well) depth[i] *= kept
     }
-    for (const i of this.gutters) depth[i] *= 1 - FREEING_PORTS * dt
+    for (const i of this.gutters) depth[i] *= 1 - this.freeing * dt
   }
 
   toss(dt, up, highest) {

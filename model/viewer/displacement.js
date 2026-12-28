@@ -32,7 +32,7 @@ export class Displacement {
       const { breadth, sample, bow } = spec, out = breadth(x, sample.high), lean = clamp((breadth(x - sample.back, sample.high) - out) / sample.back, 0, 1)
       return { x0: x, z0: side * (out + sample.off), side, nx: lean, nz: side, flare: clamp((breadth(x, sample.top) - out) / sample.wide, 0, 1), level: 0, rise: 0, burst: 0, isBow: x > bow }
     }))
-    Object.assign(this, { tack: 1, side: 1, ease: 0, flog: 0, rags: 0, wild: 0, blast: 0, struck: 0, slap: 0, buried: 0, heading: 0, soaked: 1, gust: 0 })
+    Object.assign(this, { tack: 1, side: 1, ease: 0, flog: 0, rags: 0, wild: 0, blast: 0, struck: 0, slap: 0, buried: 0, heading: 0, soaked: 1, gust: 0, settled: 0, trim: 0, loll: 0 })
     this.renew()
   }
 
@@ -84,9 +84,9 @@ export class Displacement {
       across += level * z
     }
     const gust = 1 + 0.3 * this.gust
-    sway(this.heave, heave.felt * lift / whole, heave, dt)
-    sway(this.pitch, pitch.felt * along / length, pitch, dt)
-    sway(this.roll, -roll.felt * across / width + lean.outward * this.speed * this.turning + lean.wind * gust * beamwind * Math.abs(beamwind) / 1200, roll, dt)
+    sway(this.heave, heave.felt * lift / whole - this.settled, heave, dt)
+    sway(this.pitch, pitch.felt * along / length + this.trim, pitch, dt)
+    sway(this.roll, -roll.felt * across / width + lean.outward * this.speed * this.turning + lean.wind * gust * beamwind * Math.abs(beamwind) / 1200 + this.loll, roll, dt)
   }
 
   meetWaves(dt) {

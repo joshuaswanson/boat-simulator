@@ -29,6 +29,7 @@ export function createSounder(renderer, boat, model) {
     const shown = others.map(o => o.visible)
     others.forEach(o => { o.visible = false })
     solids.forEach((o, i) => { o.material = depths[i] })
+    renderer.info.render.frame++
     renderer.setRenderTarget(target)
     renderer.render(model, camera)
     renderer.setRenderTarget(null)

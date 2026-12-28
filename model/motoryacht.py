@@ -276,7 +276,7 @@ def houses():
         middle = inward(s, (gap["sill"] + gap["head"]) / 2, 0.07)
         sheet("black", rows, middle)
     for side in (-1, 1):
-        a, b = sorted((house.find(gap["aft"] - 0.12, side * 3.1), house.find(-8.9, side * 3.3)))
+        a, b = sorted((house.find(gap["aft"] - 0.12, side * 3.1), house.find(-8.4, side * 3.3)))
         n = 6
         w = (b - a) / n
         for k in range(n):
@@ -284,7 +284,23 @@ def houses():
         light = V((5.4, side * 3.02, UPPER + 0.62))
         f.box("black", light, (0.36, 0.16, 0.24), 0.02)
         f.lathe("navGreen" if side < 0 else "navRed", light + V((0.02, side * 0.06, -0.07)), light + V((0.02, side * 0.06, 0.07)), [(0.05, 0), (0.055, 0.2), (0.055, 0.8), (0.05, 1)], 20)
+        lifebuoy(house, house.find(-8.98, side * 3.3), UPPER + 1.15, ref)
     aft_doors(house, -10.0, 2.7, UPPER, ref)
+
+
+def lifebuoy(wall, s, z, ref):
+    radius, thick = 0.29, 0.060
+    at, out = wall(s, z), normal_of(wall, s, z, ref)
+    along = V((0, 0, 1)).cross(out).normalized()
+    up = out.cross(along)
+    spot = lambda turn, far, proud: at + (along * math.cos(turn) + up * math.sin(turn)) * far + out * proud
+    f.torus("orange", at + out * (thick + 0.004), out, radius, thick, 48, 16)
+    for quarter in range(4):
+        middle = math.tau * (quarter + 0.5) / 4
+        f.tube("gloss", [spot(middle + d, radius, thick + 0.004) for d in np.linspace(-0.14, 0.14, 7)], thick + 0.002, 20)
+    for turn in (-math.pi / 2 - 0.55, -math.pi / 2 + 0.55, math.pi / 2):
+        rim = radius + thick + 0.010
+        f.tube("steel", [spot(turn, rim, -0.01), spot(turn, rim, 2 * thick), spot(turn, rim - 0.012, 2 * thick + 0.016), spot(turn, rim - 0.05, 2 * thick + 0.016)], 0.008, 10)
 
 
 def aft_doors(skin, x, half, z, ref):
@@ -307,7 +323,7 @@ def wings():
         blade(4.30, smoothed([(-15.9, 4.82, 0.05), (-12.4, 4.82, 0.05), (-14.4, 4.35, 1.6), (-15.9, 3.26, 0.05), (-18.6, 3.26, 0.05), (-16.7, 4.0, 1.6)]))
         blade(3.86, smoothed([(-11.6, 7.40, 0.05), (-7.6, 7.40, 0.05), (-9.8, 6.85, 1.6), (-11.4, 5.04, 0.05), (-14.0, 5.04, 0.05), (-12.2, 6.5, 1.6)]))
         blade(2.62, smoothed([(-6.4, SUN, 0.05), (-4.3, SUN, 0.05), (-3.6, 8.8, 0.8), (-1.6, 9.78, 0.3), (-5.6, 9.78, 0.3), (-5.5, 8.9, 0.8)]), 0.24)
-        f.rod("steel", (1.7, side * 1.95, SUN), (1.5, side * 1.95, 9.77), 0.045, 20)
+        f.rod("steel", (1.02, side * 1.95, SUN), (0.86, side * 1.95, 9.77), 0.045, 20)
         with f.wall((4.0, side * 4.47, 5.42), (-side, 0, 0), (0, 0, 1)):
             lettering(NAME, 0.38, 0.012, "stripe")
 
@@ -414,8 +430,6 @@ def side_gear():
                 for d in (-0.32, 0.32):
                     f.torus("steel", (d, 0, 0), (1, 0, 0), 0.285, 0.010, 44, 8)
                     f.box("steel", (d, 0, -0.32), (0.06, 0.44, 0.10), 0.02)
-        ring = V((-9.35, s * 3.37, UPPER + 1.05))
-        f.torus("orange", ring + V((0, s * 0.05, 0)), (0, 1, 0), 0.29, 0.060, 48, 16)
         for x in (-16.8, -11.5, -4.2):
             f.box("steel", (x, s * (breadth(x, MAIN) - 0.33), MAIN + 0.012), (0.50, 0.16, 0.024), 0.008)
             for d in (-0.14, 0.14):
@@ -447,7 +461,7 @@ def deck_plan():
         solid(box(-15.1, s * 4.30, 2.6, 0.2), MAIN, 4.8)
         solid(box(-10.9, s * 3.86, 2.6, 0.2), UPPER, SUN - 0.2)
         solid(box(-4.6, s * 2.62, 2.4, 0.24), SUN, HARDTOP - 0.2)
-        solid(box(1.6, s * 1.95, 0.10, 0.10), SUN, HARDTOP - 0.2)
+        solid(box(0.94, s * 1.95, 0.10, 0.10), SUN, HARDTOP - 0.2)
         solid(box(4.46, s * 0.95, 1.2, 1.8), SUN, SUN + 0.30)
         solid(box(2.3, s * 2.35, 2.25, 0.9), SUN, SUN + 0.30)
         solid(box(20.3, s * 0.62, 0.95, 0.58), FORE, FORE + 0.55)
@@ -480,7 +494,7 @@ def deck_plan():
 
 VIEWS = {
     "quarter": ((-46, 40, 13), (0, 0, 3.6), 38), "bow": ((48, 34, 9), (2, 0, 3.8), 40), "anchor": ((21, 9, 5), (18.6, 2, 3.2), 45), "mast": ((-14, 9, 14), (-2.5, 0, 11.3), 45), "side": ((2, 74, 6), (0, 0, 4.6), 42), "stern": ((-37, 10, 8), (-18, 0, 3.2), 35),
-    "above": ((-28, -24, 34), (0, 0, 5), 38), "wheel": ((22, 9, 9), (7, 0, 6.2), 38), "sun": ((-13, 10, 14), (-1, 0, 8), 32), "nose": ((31, 9, 10), (17, 0, 4.6), 35),
+    "buoy": ((-10.6, 6.4, 6.9), (-8.8, 3.2, 6.2), 40), "above": ((-28, -24, 34), (0, 0, 5), 38), "wheel": ((22, 9, 9), (7, 0, 6.2), 38), "sun": ((-13, 10, 14), (-1, 0, 8), 32), "nose": ((31, 9, 10), (17, 0, 4.6), 35),
 }
 PARTS = (hull, stern, decks, lofts, houses, wings, mast, living, foredeck, side_gear)
 

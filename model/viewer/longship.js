@@ -109,10 +109,10 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   }
 
   function dip(blade, entering) {
-    for (let i = 0; i < (entering ? 7 : 4); i++) {
+    for (let i = 0; i < 3; i++) {
       point.set(blade.x + 0.5 * (Math.random() - 0.5), 0, blade.z + 0.5 * (Math.random() - 0.5))
       point.y = seenHeight(point.x, point.z) + 0.03
-      velocity.set(0.7 * (Math.random() - 0.5) - drift.x, (entering ? 0.7 : 0.4) + 0.9 * Math.random(), 0.7 * (Math.random() - 0.5) - drift.y)
+      velocity.set(0.7 * (Math.random() - 0.5) - drift.x, (entering ? 0.25 : 0.1) + 0.5 * Math.random(), 0.7 * (Math.random() - 0.5) - drift.y)
       spray.emit(point, velocity, 0.12, Math.random() < 0.25 ? 'spatter' : 'drop', 0.30 + 0.25 * Math.random())
     }
   }

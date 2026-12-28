@@ -97,6 +97,42 @@ const LONGSHIP_SEEN = /* glsl */`
     return true;
   }`
 
+const LINER_SEEN = /* glsl */`
+  bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
+    vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way + 1e-5;
+    float side = p.z > 0.0 ? 1.0 : -1.0, sunny = max(normalize(mat3(uToBoat) * uLight).z * side, 0.0), nearest = 1e5;
+    vec3 white = mix(vec3(0.27, 0.29, 0.30), vec3(0.60, 0.62, 0.62), uFair) * (0.62 + 0.75 * sunny);
+    seen = vec3(0.0);
+    if (-v.z * side > 0.02) {
+      float t = max((p.z * side - 14.2) / (-v.z * side), 0.0), wall = t;
+      for (int i = 0; i < 5; i++) {
+        vec3 h = p + v * t;
+        t = max(t + (h.z * side - max(halfBreadth(vec3(clamp(h.x, 0.5, uHull.x - 0.5), clamp(h.y, 0.0, uHull.z), 0.0)), 0.0)) / (-v.z * side) * 0.9, 0.0);
+      }
+      vec3 h = p + v * t;
+      float wide = halfBreadth(vec3(h.x, clamp(h.y, 0.0, uHull.z), 0.0)), top = rail(h.x), sheer_ = top - (h.x > 228.7 || h.x < 32.5 ? 2.74 : h.x > 213.7 || h.x < 48.6 ? 0.0 : 5.48);
+      if (h.x > 0.0 && h.x < uHull.x && h.y < top && wide > 0.05 && abs(h.z * side - wide) < 1.2) {
+        seen = mix(vec3(0.016, 0.017, 0.019) * (1.0 + sunny), white, smoothstep(sheer_ - 0.3, sheer_, h.y));
+        return true;
+      }
+      vec3 w = p + v * wall;
+      if (w.x > 59.0 && w.x < 210.0 && w.y > 13.0 && w.y < 18.0) { seen = white * mix(1.0, 0.35, step(15.6, w.y) * step(w.x, 141.0)); return true; }
+      vec3 d = p + v * max((p.z * side - 8.0) / (-v.z * side), 0.0);
+      if (d.x > 64.0 && d.x < 208.0 && d.y > 17.0 && d.y < 21.0) { seen = white * 0.9; nearest = 1.0; }
+    }
+    for (int i = 0; i < 4; i++) {
+      float at_ = 193.4 - 35.6 * float(i), along = (p.x + 0.1735 * (p.y - 20.3) - at_) / 3.74, across = p.z / 2.9, u = (v.x + 0.1735 * v.y) / 3.74, w = v.z / 2.9;
+      float a = u * u + w * w, b = along * u + across * w, c = along * along + across * across - 1.0, inside = b * b - a * c;
+      if (inside < 0.0) continue;
+      float t = (-b - sqrt(inside)) / a, high = p.y + v.y * t;
+      if (t < 0.0 || t > nearest && nearest > 1.0 || high < 20.0 || high > 42.0) continue;
+      nearest = max(t, 1.1);
+      vec3 paint = mix(mix(vec3(0.20, 0.16, 0.10), vec3(0.42, 0.29, 0.15), uFair), vec3(0.018), step(35.6, high)) * (0.6 + 0.6 * sunny), beyond = mix(vec3(0.25, 0.28, 0.30), vec3(0.36, 0.47, 0.57), uFair);
+      seen = mix(beyond, paint, 0.62 * smoothstep(0.0, 0.55, inside / a));
+    }
+    return nearest < 1e4;
+  }`
+
 const NO_GLOW = 'vec3 shipGlow(vec3 b, float foam) { return vec3(0.0); }'
 const YACHT_GLOW = /* glsl */`
   uniform float uDeckLit;
@@ -111,6 +147,7 @@ const YACHT_GLOW = /* glsl */`
 const SCALED = { size: 1, longer: 1, taller: 1, alongside: 1, wake: 14.5, jets: 6.5, step: 1, taper: '1.0', churn: 1, begins: 'smoothstep(10.0, 5.0, b.x)', clearBeneath: '' }
 export const GREAT_SHIPS = {
   carrier: { ...SCALED, seen: CARRIER_SEEN, glow: NO_GLOW },
+  liner: { ...SCALED, size: 0.8458, taller: 1.1, wake: 15, taper: 'mix(0.42, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.9, begins: 'smoothstep(14.0, 4.0, b.x + 5.0 * (roil - 0.5))', seen: LINER_SEEN, glow: NO_GLOW },
   longship: { ...SCALED, size: 0.0751, longer: 1.8, taller: 1.5, alongside: 1.2, wake: 13, jets: 4, step: 0.2, taper: 'mix(0.07, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.62, clearBeneath: 'collar *= smoothstep(-5.0, -0.8, d); foam *= smoothstep(-5.0, -0.8, d);', seen: LONGSHIP_SEEN, glow: NO_GLOW },
   yacht: { ...SCALED, size: 0.1451, longer: 2.2, taller: 2.1, alongside: 1.3, wake: 21, jets: 10.5, step: 0.3, taper: 'mix(0.66, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.8, begins: 'smoothstep(-1.0, -5.0, b.x) * smoothstep(0.0, -58.0, b.x + 56.0 * (roil - 0.5) - 13.0 * exp(-square((nearest - 10.5) / 6.0)))', clearBeneath: 'collar *= smoothstep(-0.9, 0.3, d) * smoothstep(5.0, 24.0, b.x); foam *= smoothstep(-0.9, 0.3, d);', seen: YACHT_SEEN, glow: YACHT_GLOW },
 }

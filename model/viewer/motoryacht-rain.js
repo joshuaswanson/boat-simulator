@@ -46,11 +46,11 @@ function levelRoofs(yacht) {
   return roofs
 }
 
-function lookingOut(panes, { screen: { foot, rake } }, floor) {
-  const position = [], place = [], edge = new THREE.Vector3(), across = new THREE.Vector3(), up = new THREE.Vector3(), out = new THREE.Vector3(), low = floor + foot[1]
+function lookingOut(panes, wipers, floor) {
+  const position = [], place = [], edge = new THREE.Vector3(), across = new THREE.Vector3(), up = new THREE.Vector3(), out = new THREE.Vector3(), { foot, rake } = wipers?.screen ?? {}, low = wipers && floor + foot[1]
   for (const pane of panes) trianglesOf(pane, corners => {
     out.crossVectors(edge.subVectors(corners[1], corners[0]), across.subVectors(corners[2], corners[0])).normalize()
-    const ahead = out.x > 0.6 && Math.abs(out.z) < 0.2
+    const ahead = wipers && out.x > 0.6 && Math.abs(out.z) < 0.2
     across.set(-out.z, 0, out.x).normalize()
     up.crossVectors(across, out).normalize()
     if (up.y < 0) up.negate()

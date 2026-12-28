@@ -463,7 +463,7 @@ let ripples, rings, farRings, shipRings
 export function createSea(hull, deck, light, washed, aboard) {
   ripples ??= rippleSlopes()
   rings ??= ringGrid(330, 420, growingRings(330, 2600))
-  const small = hull.length < 6, vast = hull.length > 100, ship = vast ? GREAT_SHIPS.carrier : GREAT_SHIPS[hull.kind]
+  const small = hull.length < 6, vast = hull.length > 100, ship = GREAT_SHIPS[hull.kind] ?? (vast ? GREAT_SHIPS.carrier : undefined)
   if (vast) farRings ??= farReachingRings()
   else if (ship) shipRings ??= ringsAboutAShip()
   const half = createField(Float32Array.from(hull.half), hull.columns, hull.rows, THREE.RedFormat)

@@ -100,6 +100,16 @@ export function createBeams(lamps, uniforms) {
   }, 4)
 }
 
+function firstReaching(flat, wanted) {
+  let low = 0, high = flat.length - 1
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (flat[middle][0] >= wanted) high = middle
+    else low = middle + 1
+  }
+  return low
+}
+
 export function createSplashes(geometry, uniforms, { count = 9000, above = MAIN_DECK, dry, smallest = 0.5 } = {}) {
   const { array: p } = geometry.attributes.position, { array: n } = geometry.attributes.normal, { array: index } = geometry.index, flat = []
   let total = 0
@@ -113,7 +123,7 @@ export function createSplashes(geometry, uniforms, { count = 9000, above = MAIN_
   }
   const spots = new Float32Array(count * 3), seeds = Float32Array.from({ length: count }, Math.random)
   for (let i = 0; i < count; i++) {
-    const wanted = Math.random() * total, [, a, b, c] = flat.find(([sum]) => sum >= wanted)
+    const wanted = Math.random() * total, [, a, b, c] = flat[firstReaching(flat, wanted)]
     let u = Math.random(), v = Math.random()
     if (u + v > 1) { u = 1 - u; v = 1 - v }
     for (let k = 0; k < 3; k++) spots[i * 3 + k] = p[a + k] + (p[b + k] - p[a + k]) * u + (p[c + k] - p[a + k]) * v

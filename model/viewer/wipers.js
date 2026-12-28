@@ -5,6 +5,7 @@ const PACE = 3.4
 export const BRIDGE_WIPERS = { panes: 7, pitch: 9.6 / 7, first: -4.8, pivot: 2.29, long: 1.06, blade: 0.72, swing: 0.62 }
 export const CONTROL_ROOM_WIPERS = { panes: 13, pitch: 1.4, first: -9.1, pivot: 2.47, long: 1.28, blade: 0.86, swing: 0.44 }
 const RAKE = Math.atan2(2.2, 2.37)
+export const UNWIPED = { pitch: 1, first: 0, pivot: 0, long: 0, blade: 0, swing: 1 }
 export const WHEELHOUSE_WIPERS = { panes: 3, pitch: 1.2, first: -1.8, pivot: 1.41, long: 1.18, blade: 0.84, swing: 0.44, screen: { foot: [9.6 - 1.02 * Math.tan(RAKE), 1.02, 0], rake: RAKE } }
 const phase = k => k * 0.55
 

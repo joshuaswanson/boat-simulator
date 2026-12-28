@@ -10,7 +10,7 @@ const POLAR = [[0, 0], [48, 0.15], [66, 2.5], [85, 3.9], [110, 4.9], [140, 5.4],
 const CLOSEST = THREE.MathUtils.degToRad(76), SECONDS_TO_REEF = 14, RUNS_OFF_FROM = 8.5, QUARTERING = 0.35, RESPITE = 16, DEEPEST = 25
 const FLOATS = 77, AWASH = 24, SECONDS_AWASH = 8, FLOODED_LIST = 0.05
 const FALLS = 5.5, LIFTS = 10, SWIFTEST = 4, NODS = 0.5, NOD = 0.42, TIPS = 1.3
-const SAIL_LEAN = 1.0, HULL_LEAN = 0.10
+const ROWED = 2.4, STROKES_PER_SECOND = 0.40, OARS_IN = [5.2, 5.9], SAIL_LEAN = 1.0, HULL_LEAN = 0.10
 
 const LONGSHIP = {
   breadth, stations: { from: -11, step: 1.7, count: 14 }, narrowest: 0.15, shortest: 5, swell: false,
@@ -28,7 +28,10 @@ function polarSpeed(degrees) {
 }
 
 export class Longship extends Displacement {
-  constructor(velocity) { super(velocity, { ...LONGSHIP, lean: { ...LONGSHIP.lean } }) }
+  constructor(velocity) {
+    super(velocity, { ...LONGSHIP, lean: { ...LONGSHIP.lean } })
+    Object.assign(this, { rowing: 0, stroke: 0 })
+  }
 
   embark(heading) {
     super.embark(heading)
@@ -37,7 +40,7 @@ export class Longship extends Displacement {
   }
 
   renew() {
-    Object.assign(this, { power: 1, flood: 0, awash: 0, foundering: 0, respite: RESPITE, canvas: canvasFor(weather.force) })
+    Object.assign(this, { power: 1, rowing: 1 - smoothstep(weather.force, ...OARS_IN), flood: 0, awash: 0, foundering: 0, respite: RESPITE, canvas: canvasFor(weather.force) })
     super.renew()
     this.heave.value = waterHeight(0, 0, this.spec.shortest)
   }
@@ -65,7 +68,9 @@ export class Longship extends Displacement {
     this.ease = damp(this.ease, smoothstep(angle, 60, 170), 1.2, dt)
     const drawing = Math.sqrt(this.canvas) * this.power, bare = 1.6 * Math.max(fair, 0) * smoothstep(weather.force, 7, 12), under = polarSpeed(angle) * smoothstep(weather.force, 0, 5.2) * drawing
     const surfing = -3.2 * Math.sin(this.pitch.value) * smoothstep(weather.force, 5, 9)
-    this.speed = damp(this.speed, sunk * laden * (Math.max(under, 0) + (1 - drawing) * bare * 1.8 + surfing), 1 / this.spec.speed.seconds, dt)
+    this.rowing = damp(this.rowing, sunk * smoothstep(this.power, 0.1, 0.5) * (1 - smoothstep(weather.force, ...OARS_IN)), 0.9, dt)
+    this.stroke = (this.stroke + dt * STROKES_PER_SECOND) % 1
+    this.speed = damp(this.speed, sunk * laden * (Math.max(under, 0) + this.rowing * Math.max(ROWED - 0.45 * under, 0) + (1 - drawing) * bare * 1.8 + surfing), 1 / this.spec.speed.seconds, dt)
     this.rudder = damp(this.rudder, helm, turn.rudder, dt)
     const steerage = (this.speed < -1 ? -1 : 1) * clamp(Math.abs(this.speed) / turn.at, 0.28 + 0.5 * smoothstep(weather.force, 7, 10), 1.15)
     this.turning = damp(this.turning, sunk * this.rudder * turn.sharpest * steerage, 1 / turn.seconds, dt)

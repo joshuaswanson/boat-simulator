@@ -5,12 +5,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from longship import COLOURS, FRAMES, MAST_X, PORTS, SHEET, STARBOARD, across, board, deck_at, landing, loft, skin_of
+from longship import COLOURS, FRAMES, MAST_X, PORTS, SHEET, TORCHES, across, along, board, deck_at, landing, port_at, skin_of, taper, torch_at
 from longship_lines import STRAKES, clamp, edge, lerp, section
 from motoryacht_kit import *
 
 LINDEN = ((0.30, 0.20, 0.11), 0.7)
-COLOURS |= {"yellow": LINDEN, "black": LINDEN, "lime": LINDEN, "hide": ((0.30, 0.22, 0.14), 0.8), "chest": ((0.16, 0.09, 0.047), 0.6), "cloth": ((0.6, 0.55, 0.45), 0.9)}
+SHIELDS = ("shieldRed", "shieldBlue", "shieldBlack", "shieldGold")
+COLOURS |= {name: LINDEN for name in SHIELDS} | {"lime": LINDEN, "steel": ((0.35, 0.34, 0.32), 0.35, 1.0), "coin": ((0.75, 0.46, 0.12), 0.25, 1.0), "gem": ((0.5, 0.01, 0.03), 0.1), "fur": ((0.09, 0.055, 0.035), 0.95), "hide": ((0.30, 0.22, 0.14), 0.8), "chest": ((0.16, 0.09, 0.047), 0.6), "cloth": ((0.6, 0.55, 0.45), 0.9)}
 RADIUS, BURIED = 0.47, 0.35
 
 
@@ -33,11 +34,12 @@ def shield(face):
     for k in range(4):
         a = math.tau * (k + 0.5) / 4
         f.lathe("iron", (0.088 * math.cos(a), 0.088 * math.sin(a), 0.006), (0.088 * math.cos(a), 0.088 * math.sin(a), 0.0125), [(0.010, 0), (0.008, 0.6), (0.002, 1)], 8)
-    f.torus("hide", (0, 0, 0), (0, 0, 1), RADIUS, 0.0082, 72, 8)
-    for k in range(44):
-        a = math.tau * k / 44
-        c, s = math.cos(a), math.sin(a)
-        f.rod("hide", (0.450 * c, 0.450 * s, 0.0052), (0.474 * c, 0.474 * s, 0.0072), 0.0022, 5)
+    skin_of("iron", [[V((r * math.cos(a), r * math.sin(a), z)) for a in np.linspace(0, math.tau, 72, endpoint=False)] for r, z in ((RADIUS - 0.042, 0.004), (RADIUS - 0.040, 0.0095), (RADIUS, 0.0095))], (0, 0, -1), closed=True)
+    f.torus("iron", (0, 0, 0), (0, 0, 1), RADIUS, 0.0105, 72, 8)
+    for k in range(20):
+        a = math.tau * k / 20
+        c, s = math.cos(a) * (RADIUS - 0.021), math.sin(a) * (RADIUS - 0.021)
+        f.lathe("iron", (c, s, 0.009), (c, s, 0.0165), [(0.0105, 0), (0.0085, 0.6), (0.002, 1)], 8)
     board("chest", (-0.43, 0, -0.016), (0.43, 0, -0.016), 0.034, 0.022, edge_=0.006)
 
 
@@ -64,6 +66,68 @@ def chest():
                 f.lathe("iron", (x, y * 0.163, high - z - 0.03), (x, y * 0.169, high - z - 0.03), [(0.007, 0), (0.005, 0.6), (0.001, 1)], 6)
     f.box("iron", (0, -0.164, high - 0.095), (0.105, 0.007, 0.095), 0.004, 1)
     f.box("iron", (0, -0.169, high - 0.07), (0.022, 0.008, 0.11), 0.003, 1)
+
+
+def hoard():
+    long, wide, high = 0.86, 0.46, 0.34
+    for y in (-wide / 2, wide / 2):
+        for k in range(2):
+            board("chest", (-long / 2, y, 0.03 + high * (k + 0.5) / 2), (long / 2, y, 0.03 + high * (k + 0.5) / 2), high / 2 - 0.003, 0.024, (0, math.copysign(1, y), 0))
+    for x in (-long / 2 + 0.012, long / 2 - 0.012):
+        board("chest", (x, -wide / 2 + 0.012, 0.03 + high / 2), (x, wide / 2 - 0.012, 0.03 + high / 2), high, 0.024, (math.copysign(1, x), 0, 0))
+    board("chest", (-long / 2, 0, 0.03), (long / 2, 0, 0.03), wide, 0.022)
+    tilt, hinge, arch = math.radians(108), V((0, wide / 2, high + 0.035)), []
+    lid = lambda x, y, z: hinge + V((x, -y * math.cos(tilt) - z * math.sin(tilt) * -1, y * math.sin(tilt) - z * math.cos(tilt) * -1))
+    for x in (-long / 2 - 0.01, long / 2 + 0.01):
+        arch.append([lid(x, wide * t, 0.13 * math.sin(math.pi * t) + d) for t, d in [(t, 0.022) for t in np.linspace(0, 1, 11)] + [(t, 0) for t in np.linspace(1, 0, 11)]])
+    skin_of("chest", arch, lid(0, wide / 2, 0.06), closed=True)
+    for ring in arch:
+        skin_of("chest", [ring, [sum(ring, V((0, 0, 0))) / len(ring)] * len(ring)], lid(0, wide / 2, 0.06), closed=True)
+    for x in (-0.28, 0.28):
+        f.tube("iron", [lid(x, wide * t, 0.13 * math.sin(math.pi * t) + 0.025) for t in np.linspace(0, 1, 11)], 0.0085, 6)
+        f.box("iron", (x, -wide / 2 - 0.014, 0.03 + high / 2), (0.034, 0.006, high), 0.002, 1)
+        f.torus("iron", (math.copysign(long / 2 + 0.018, x), 0, 0.22), (1, 0, 0), 0.055, 0.008, 20, 6)
+    f.box("iron", (0, -wide / 2 - 0.015, high - 0.03), (0.12, 0.008, 0.11), 0.004, 1)
+    heap = lambda x, y: high - 0.035 + 0.115 * max(1 - (x / 0.46) ** 2, 0) * max(1 - (y / 0.27) ** 2, 0) + 0.012 * math.sin(17 * x + 3) * math.sin(23 * y)
+    skin_of("coin", [[V((x, y, heap(x, y) - 0.012)) for y in np.linspace(-0.215, 0.215, 12)] for x in np.linspace(-0.405, 0.405, 20)], (0, 0, 0))
+    for k in range(230):
+        x, y = R.uniform(-0.385, 0.385), R.uniform(-0.195, 0.195)
+        lean = V((R.gauss(0, 0.32) + x * 0.4, R.gauss(0, 0.32) + y * 0.5, 1)).normalized()
+        at, r = V((x, y, heap(x, y) - 0.004)), R.uniform(0.017, 0.024)
+        f.lathe("coin", at, at + lean * 0.0045, [(r * 0.02, 0), (r, 0.02), (r, 0.75), (r * 0.84, 1), (r * 0.80, 0.8), (r * 0.02, 0.8)], 12)
+    cup = V((-0.17, -0.04, heap(-0.17, -0.04) - 0.02))
+    f.lathe("coin", cup, cup + V((-0.055, -0.02, 0.17)), [(0.045, 0), (0.040, 0.05), (0.012, 0.16), (0.010, 0.38), (0.018, 0.42), (0.044, 0.56), (0.055, 0.78), (0.056, 1), (0.051, 1), (0.046, 0.75), (0.01, 0.58)], 24)
+    for x, y, r in ((0.10, -0.10, 0.021), (0.21, 0.02, 0.017), (-0.02, 0.05, 0.019), (0.02, -0.15, 0.015), (0.28, -0.10, 0.016)):
+        at = V((x, y, heap(x, y) + 0.004))
+        f.lathe("gem", at - V((0, 0, r * 0.6)), at + V((0, 0, r * 0.7)), [(0.002, 0), (r, 0.6), (r * 0.62, 1), (0.001, 1)], 8)
+    f.torus("coin", (0.16, -0.05, heap(0.16, -0.05) + 0.018), (0.3, -0.2, 1), 0.085, 0.009, 36, 8)
+
+
+def helmet():
+    dome = lambda a, up: V((0.122 * math.cos(up) * math.cos(a), 0.102 * math.cos(up) * math.sin(a), 0.055 + 0.150 * math.sin(up)))
+    skin_of("steel", [[dome(a, up) for a in np.linspace(0, math.tau, 36, endpoint=False)] for up in np.linspace(0, math.pi / 2 - 0.02, 12)], (0, 0, 0.06), closed=True)
+    skin_of("iron", [[dome(a, up) * 0.965 for a in np.linspace(0, math.tau, 36, endpoint=False)] for up in np.linspace(0, math.pi / 2 - 0.02, 8)], (0, 0, 0.06), closed=True, turn=True)
+    f.tube("coin", [V((0.124 * math.cos(a), 0.104 * math.sin(a), 0.060)) for a in np.linspace(0, math.tau, 40, endpoint=False)], 0.0125, 8, closed=True)
+    f.tube("coin", [dome(0, up) for up in np.linspace(0, math.pi / 2, 10)] + [dome(math.pi, up) for up in np.linspace(math.pi / 2, 0, 10)], 0.0085, 8)
+    f.tube("coin", [dome(math.pi / 2, up) for up in np.linspace(0, math.pi / 2, 10)] + [dome(-math.pi / 2, up) for up in np.linspace(math.pi / 2, 0, 10)], 0.0065, 8)
+    f.box("steel", (0.128, 0, 0.018), (0.008, 0.024, 0.085), 0.003, 1)
+    for s in (-1, 1):
+        f.tube("steel", [V((0.128 - 0.018 * abs(math.sin(a)) * (math.cos(a) < 0) , s * (0.044 + 0.034 * math.cos(a)), 0.030 + 0.030 * math.sin(a))) for a in np.linspace(0, math.tau, 20, endpoint=False)], 0.006, 7, closed=True)
+        f.lathe("coin", (0, s * 0.088, 0.105), (0, s * 0.128, 0.118), [(0.040, 0), (0.038, 0.5), (0.031, 0.7), (0.031, 1)], 18)
+        taper("horn", *along([(0, s * 0.115, 0.113, 0.031), (0.012, s * 0.175, 0.135, 0.028), (0.020, s * 0.222, 0.195, 0.021), (0.012, s * 0.228, 0.265, 0.012), (-0.008, s * 0.205, 0.325, 0.002)], 6), sides=14)
+
+
+def axe():
+    f.tube("chest", f.curve([V((-0.50, 0, 0.030)), V((-0.2, 0.012, 0.030)), V((0.15, -0.006, 0.030)), V((0.46, 0, 0.030))], 8), 0.0175, 10)
+    outline = [(0.385, -0.030), (0.445, -0.030), (0.448, 0.055), (0.475, 0.125), (0.525, 0.190), (0.500, 0.225), (0.445, 0.250), (0.370, 0.258), (0.285, 0.240), (0.225, 0.205), (0.300, 0.160), (0.362, 0.110), (0.384, 0.055)]
+    thick = lambda y: 0.0215 if y < 0.03 else lerp(0.017, 0.0012, clamp((y - 0.03) / 0.17) ** 0.7)
+    rows = [[V((x, y, 0.030 + s * thick(y))) for x, y in outline] for s in (-1, 1)]
+    skin_of("steel", rows, (0.42, 0.08, 0.030), closed=True)
+    for ring, up in zip(rows, (-1, 1)):
+        middle = V((0.415, 0.085, 0.030 + up * 0.013))
+        skin_of("steel", [ring, [middle.lerp(p, 0.55) + V((0, 0, up * 0.001)) for p in ring], [middle.lerp(p, 0.02) for p in ring]], (0.42, 0.08, 0.030), closed=True)
+    for k in range(9):
+        f.torus("hide", (-0.47 + 0.021 * k, 0.002, 0.030), (1, 0.05, 0), 0.0185, 0.0055, 14, 6)
 
 
 def cask():
@@ -104,17 +168,19 @@ def bundle():
     for x in np.linspace(-0.36, 0.36, 16):
         end = 1 - 0.35 * (abs(x) / 0.36) ** 8
         rows.append([V((x, (0.15 + 0.012 * math.sin(3 * a + x * 9) + 0.008 * math.sin(7 * a - x * 14)) * end * math.cos(a), 0.14 + (0.135 + 0.010 * math.sin(2 * a - x * 11)) * end * math.sin(a))) for a in np.linspace(0, math.tau, n, endpoint=False)])
-    skin_of("cloth", rows, lambda c: V((c.x, 0, 0.14)), closed=True)
+    skin_of("fur", rows, lambda c: V((c.x, 0, 0.14)), closed=True)
     for ring in (rows[0], rows[-1]):
         c = sum(ring, V((0, 0, 0))) / n
-        skin_of("cloth", [[c.lerp(p, s) + V(((1 - s) * 0.012 * (1 if c.x > 0 else -1), 0, 0)) for p in ring] for s in (1, 0.7, 0.4, 0.05)], (0, 0, 0.14), closed=True)
+        skin_of("fur", [[c.lerp(p, s) + V(((1 - s) * 0.012 * (1 if c.x > 0 else -1), 0, 0)) for p in ring] for s in (1, 0.7, 0.4, 0.05)], (0, 0, 0.14), closed=True)
     for x in (-0.2, 0.2):
         f.tube("rope", [V((x, 0.157 * math.cos(a), 0.14 + 0.142 * math.sin(a))) for a in np.linspace(0, math.tau, 28, endpoint=False)], 0.0075, 7, closed=True)
 
 
 KINDS = {
-    "shieldYellow": {"make": lambda: shield("yellow"), "mass": 5.0, "area": 0.69, "grip": 1500, "hung": True, "floats": 1.9, "friction": 0.5, "solids": [((0, 0, 0.004), (0.88, 0.88, 0.03))]},
-    "shieldBlack": {"make": lambda: shield("black"), "mass": 5.0, "area": 0.69, "grip": 1500, "hung": True, "floats": 1.9, "friction": 0.5, "solids": [((0, 0, 0.004), (0.88, 0.88, 0.03))]},
+    **{name: {"make": lambda name=name: shield(name), "mass": 5.0, "area": 0.69, "grip": 1500, "hung": True, "floats": 1.9, "friction": 0.5, "solids": [((0, 0, 0.004), (0.88, 0.88, 0.03))]} for name in SHIELDS},
+    "hoard": {"make": hoard, "mass": 95.0, "area": 0.36, "grip": 420, "floats": 0.35, "friction": 0.55, "solids": [((0, 0, 0.20), (0.90, 0.50, 0.40))]},
+    "helmet": {"make": helmet, "mass": 2.2, "area": 0.05, "grip": 18, "floats": 0.4, "friction": 0.45, "solids": [((0, 0, 0.10), (0.25, 0.25, 0.20))]},
+    "axe": {"make": axe, "mass": 1.7, "area": 0.05, "grip": 16, "floats": 0.7, "friction": 0.5, "solids": [((0, 0.06, 0.030), (1.0, 0.24, 0.05))]},
     "chest": {"make": chest, "mass": 34.0, "area": 0.36, "grip": 150, "floats": 1.35, "friction": 0.52, "solids": [((0, 0, 0.20), (0.92, 0.34, 0.40))]},
     "cask": {"make": cask, "mass": 62.0, "area": 0.31, "grip": 240, "floats": 1.25, "friction": 0.5, "solids": [((0, 0, 0.31), (0.46, 0.46, 0.62))]},
     "bucket": {"make": bucket, "mass": 3.2, "area": 0.08, "grip": 14, "floats": 2.2, "friction": 0.5, "solids": [((0, 0, 0.14), (0.27, 0.27, 0.28))]},
@@ -124,21 +190,20 @@ KINDS = {
 
 def hung_shields():
     out = []
-    first = PORTS[0] - 0.03
     for side in (-1, 1):
-        for n in range(32):
-            x = first + 0.49 * n
-            z = edge(STRAKES, x / landing(STRAKES)[0])[2] - 0.17
+        for n in range(16):
+            x = PORTS[0] + 0.49 + 0.98 * n
+            z = edge(STRAKES, x / landing(STRAKES)[0])[2] - 0.10
             a, b = across(x - 0.05, z, side), across(x + 0.05, z, side)
             up = across(x, z + 0.15, side) - across(x, z - 0.15, side)
-            along = (b - a).normalized()
-            out_ = along.cross(up.normalized()) * side
+            ahead = (b - a).normalized()
+            out_ = ahead.cross(up.normalized()) * side
             out_ = out_ if out_.y * side > 0 else -out_
-            out_ = (out_ + along * -0.060).normalized()
-            spin = R.uniform(-0.06, 0.06)
+            out_ = (out_ + ahead * -0.030).normalized()
+            spin = R.uniform(-0.14, 0.14)
             east = up.normalized().cross(out_).normalized()
             turned = Matrix((east, out_.cross(east), out_)).transposed() @ Matrix.Rotation(spin + math.pi / 2, 3, "Z")
-            out.append(("shieldYellow" if n % 2 == 0 else "shieldBlack", across(x, z, side) + out_ * 0.066, turned.to_quaternion()))
+            out.append((SHIELDS[(n + (side > 0) * 2) % 4], across(x, z, side) + out_ * 0.066, turned.to_quaternion()))
     return out
 
 
@@ -152,12 +217,16 @@ def stowed():
         for side in (-1, 1):
             if R.random() < 0.72:
                 place("chest", x + R.uniform(-0.02, 0.02), side * (across(x, deck_at(x), 1).y - 0.62 + R.uniform(-0.03, 0.03)), R.uniform(-0.05, 0.05) + (math.pi if side > 0 else 0))
-    for x, y in ((2.35, 0.50), (2.40, -0.12), (1.80, -0.78)):
-        place("cask", x, y, R.random() * 6)
-    for x, y in ((-3.2, 0.45), (5.9, -0.50), (-7.2, 0.72)):
-        place("bucket", x, y, R.random() * 6)
-    for x, y, a in ((6.75, 0.55, 0.3), (6.70, -0.20, 1.4), (7.45, 0.25, 0.1), (-5.2, 0.60, 0.2), (-5.35, -0.15, 1.7), (-4.2, -0.75, 0.1)):
-        place("bundle", x, y, a)
+    for name, spots in {
+        "hoard": ((-1.75, 0.70, 0.25), (3.55, -0.35, 2.9)),
+        "cask": ((2.35, 0.50, 1), (2.40, -0.12, 2), (1.80, -0.78, 4)),
+        "bucket": ((-7.2, 0.72, 0),),
+        "helmet": ((-2.3, -0.15, 0.6), (-1.5, -0.42, 2.2), (3.0, 0.55, -0.7), (4.75, 0.30, 1.2), (-6.1, 0.55, 0.3), (6.1, -0.45, 3.5)),
+        "axe": ((-2.75, 0.30, 0.35), (4.1, 0.35, 2.7), (-6.2, -0.20, 1.1), (5.5, 0.10, 0.2), (-3.4, -0.45, 2.9)),
+        "bundle": ((6.75, 0.55, 0.3), (6.70, -0.20, 1.4), (7.45, 0.25, 0.1), (-5.2, 0.60, 0.2), (-5.35, -0.15, 1.7), (-4.2, -0.75, 0.1)),
+    }.items():
+        for x, y, turn in spots:
+            place(name, x, y, turn)
     return things
 
 
@@ -174,8 +243,6 @@ def write_plan():
     end = round(deck_at(FRAMES[-1]) + 0.253, 4)
     for sign in (-1, 1):
         solids.append([-0.9, end, square(*sorted((sign * 8.92, sign * 10.74)), 1.3)])
-    for x in (-6.3, -1.35, 4.6):
-        solids.append([round(deck_at(x) - 0.1, 3), round(deck_at(x) + 2.1, 3), square(x - 0.08, x + 0.08, 0.08)])
     solids.append([0.1, 11.0, square(MAST_X - 0.15, MAST_X + 0.15, 0.15)])
     solids.append([0.1, 0.47, [[round(x, 2), y] for x, y in ((-1.9, 0.1), (-0.7, 0.33), (0.3, 0.46), (1.0, 0.44), (2.0, 0.24), (2.7, 0.05), (2.7, -0.05), (2.0, -0.24), (1.0, -0.44), (0.3, -0.46), (-0.7, -0.33), (-1.9, -0.1))]])
     fences = []
@@ -187,7 +254,7 @@ def write_plan():
             low = across(x, min(deck_at(x) + 0.25, z), 1, 0.06).y
             line.append([round(x, 3), round(-side * low, 3), round(z + 0.05, 3)])
         fences.append([-0.2, line])
-    (Path(__file__).parent / "viewer" / "longship" / "gear.js").write_text("".join(f"export const {k} = {json.dumps(v, separators=(',', ':'))}\n" for k, v in (("KINDS", kinds), ("LAYOUT", layout), ("PLAN", {"solids": solids, "fences": fences}))))
+    (Path(__file__).parent / "viewer" / "longship" / "gear.js").write_text("".join(f"export const {k} = {json.dumps(v, separators=(',', ':'))}\n" for k, v in (("KINDS", kinds), ("LAYOUT", layout), ("PLAN", {"solids": solids, "fences": fences}), ("OARPORTS", [[*out(port_at(x, side)), -side] for side in (-1, 1) for x in PORTS]), ("FIRES", [out(torch_at(x, side)[1]) for x, side in TORCHES]))))
     print("THINGS", len(layout))
 
 
@@ -213,7 +280,7 @@ for ob in made:
         other.hide_render = other is not ob
     only(ob)
     bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
-    shades, open_ = ob.data.color_attributes["shade"].data, [slot.material.name in ("yellow", "black", "lime") for slot in ob.material_slots]
+    shades, open_ = ob.data.color_attributes["shade"].data, [slot.material.name in (*SHIELDS, "lime") for slot in ob.material_slots]
     for poly in ob.data.polygons:
         for loop in poly.loop_indices:
             shades[loop].color = [1.0 if open_[poly.material_index] else BURIED + (1 - BURIED) * shades[loop].color[0]] * 3 + [1]

@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { COLUMNS, Cloth, DROP, FOOT_WIDE, ROWS, WIDE } from './longship-cloth.js'
+import { sailEmblem } from './longship-emblem.js'
 import { MAST } from './longship-plan.js'
 import { worn } from './longship-skin.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 const FINER = 2, ACROSS = (COLUMNS - 1) * FINER + 1, DOWN = (ROWS - 1) * FINER + 1
-const SIDES = 7, ALONG = 14, PANELS = 12
+const SIDES = 7, ALONG = 14, PANELS = 18, STRIPES = 9, EMBLEM = { across: 0.5, down: 0.375, radius: 2.65 }
 
 const blend = Array.from({ length: FINER }, (_, k) => { const t = k / FINER; return [-0.5 * t ** 3 + t * t - 0.5 * t, 1.5 * t ** 3 - 2.5 * t * t + 1, -1.5 * t ** 3 + 2 * t * t + 0.5 * t, 0.5 * t ** 3 - 0.5 * t * t] })
 
@@ -81,9 +82,9 @@ const WOOL = /* glsl */`
   float chance(float n) { return fract(sin(n * 91.7) * 43758.5); }
   float seam_(float at, float half_) { float soft = fwidth(at), d = abs(fract(at + 0.5) - 0.5); return (1.0 - smoothstep(half_ - soft, half_ + soft, d)) * clamp(2.0 * half_ / max(soft, 1e-4), 0.0, 1.0); }
   vec3 woolAt(vec2 at) {
-    float panel = floor(at.x * ${PANELS.toFixed(1)}), dye = chance(panel + floor(at.y * 2.3 + chance(panel + 5.0)) * 7.0);
-    vec3 natural = mix(vec3(0.60, 0.53, 0.41), vec3(0.68, 0.61, 0.49), dye), madder = mix(vec3(0.30, 0.050, 0.030), vec3(0.37, 0.075, 0.040), dye);
-    return mix(natural, madder, mod(panel, 2.0));
+    float panel = floor(at.x * ${PANELS.toFixed(1)}), stripe = floor(at.x * ${STRIPES.toFixed(1)}), dye = chance(panel + floor(at.y * 2.3 + chance(panel + 5.0)) * 7.0);
+    vec3 natural = mix(vec3(0.62, 0.54, 0.41), vec3(0.68, 0.60, 0.47), dye), madder = mix(vec3(0.33, 0.022, 0.016), vec3(0.39, 0.034, 0.022), dye);
+    return mix(madder, natural, mod(stripe, 2.0));
   }`
 
 function sailCloth(maps, wool) {
@@ -92,7 +93,7 @@ function sailCloth(maps, wool) {
     Object.assign(shader.uniforms, worn, wool)
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uFraction;\nvarying vec2 vCloth;').replace('#include <uv_vertex>', `vCloth = vec2(uv.x, uv.y * uFraction);\nvMapUv = vNormalMapUv = vCloth * vec2(${(WIDE / 0.11).toFixed(1)}, ${(DROP / 0.11).toFixed(1)});`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uWet, uFraction;\nuniform vec3 uSunward;\nvarying vec2 vCloth;\n${WOOL}`)
+      .replace('#include <common>', `#include <common>\nuniform float uWet, uFraction;\nuniform vec3 uSunward;\nuniform sampler2D uEmblem;\nvarying vec2 vCloth;\n${WOOL}`)
       .replace('#include <map_fragment>', /* glsl */`
         vec4 weave_ = texture2D(map, vMapUv);
         float close_ = 1.0 - smoothstep(0.3, 1.2, length(fwidth(vMapUv)) * 8.0), hem_ = smoothstep(0.012, 0.009, min(vCloth.x, 1.0 - vCloth.x)), stains_ = texture2D(map, vCloth * vec2(1.3, 0.9)).r * 0.5 + texture2D(map, vCloth.yx * vec2(3.1, 2.3)).g * 0.5;
@@ -103,7 +104,9 @@ function sailCloth(maps, wool) {
           band_ = max(band_, smoothstep(0.075, 0.068, abs(d)));
           points_ = max(points_, smoothstep(0.010, 0.006, abs(fract(across_ * 1.5) - 0.5) * ${(WIDE / PANELS / 1.5).toFixed(3)}) * step(-0.30, -d) * step(-0.02, d + 0.02));
         }
-        diffuseColor.rgb = woolAt(vCloth) * mix(1.0, weave_.r / 0.80, 0.4 + 0.6 * close_) * (0.72 + 0.36 * stains_);
+        vec4 emblem_ = texture2D(uEmblem, (vCloth - vec2(${EMBLEM.across}, ${EMBLEM.down})) * vec2(${(WIDE / EMBLEM.radius / 2).toFixed(4)}, ${(DROP / EMBLEM.radius / 2).toFixed(4)}) + 0.5);
+        float painted_ = emblem_.a;
+        diffuseColor.rgb = mix(woolAt(vCloth), emblem_.rgb / max(emblem_.a, 0.01), painted_) * mix(1.0, weave_.r / 0.80, 0.4 + 0.6 * close_) * (0.72 + 0.36 * stains_);
         diffuseColor.rgb *= 1.0 - 0.18 * max(joined_, band_) - 0.25 * sewn_;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.22, 0.13), points_ * 0.85);
         diffuseColor.rgb *= 1.0 - 0.45 * uWet;`)
@@ -123,7 +126,7 @@ function sailCloth(maps, wool) {
 }
 
 export function createSail(light, maps, skins) {
-  const cloth = new Cloth(), wool = { uFraction: { value: 1 }, uSunward: { value: light.clone().normalize() } }, geometry = new THREE.BufferGeometry(), index = [], uv = [], group = new THREE.Group(), between = new Float32Array(ACROSS * ROWS * 3)
+  const cloth = new Cloth(), wool = { uFraction: { value: 1 }, uSunward: { value: light.clone().normalize() }, uEmblem: { value: sailEmblem() } }, geometry = new THREE.BufferGeometry(), index = [], uv = [], group = new THREE.Group(), between = new Float32Array(ACROSS * ROWS * 3)
   for (const name of ['position', 'normal']) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(ACROSS * DOWN * 3), 3).setUsage(THREE.DynamicDrawUsage))
   for (let r = 0; r < DOWN; r++) for (let c = 0; c < ACROSS; c++) {
     uv.push(c / (ACROSS - 1), r / (DOWN - 1))

@@ -1,24 +1,26 @@
-"""Builds the Gokstad ship, bakes its light and writes /tmp/lv1/longship-raw.glb.
+"""Builds the dragon ship, bakes its light and writes /tmp/lv1/longship-raw.glb.
 Run: blender -b --factory-startup --python longship.py -- [look|draft|final] [view…]"""
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from longship_lines import HALF_LENGTH, KEEL, LAP, PROFILE, STRAKES, THICK, clamp, edge, landing, lerp, section, spline, stem_at
+from longship_lines import HALF_LENGTH, KEEL, LAP, PROFILE, STRAKES, THICK, clamp, edge, landing, lerp, section, sheer, spline
 from motoryacht_kit import *
 from room_bake import assemble, bake, look
 
 SHEET = 32
 OAK, PINE, IRON = ((0.115, 0.062, 0.032), 0.62), ((0.27, 0.165, 0.085), 0.72), ((0.045, 0.040, 0.037), 0.55, 0.6)
 COLOURS = {
-    "strake": OAK, "oarstrake": OAK, "oak": OAK, "carved": OAK, "pine": PINE, "deck": PINE, "spar": ((0.30, 0.185, 0.095), 0.62), "oar": ((0.34, 0.215, 0.115), 0.66), "iron": IRON, "rope": ((0.20, 0.145, 0.085), 0.9),
+    "strake": OAK, "oarstrake": OAK, "banner": OAK, "oak": OAK, "scaled": ((0.055, 0.035, 0.024), 0.5), "horn": ((0.42, 0.33, 0.21), 0.5), "tooth": ((0.72, 0.64, 0.48), 0.4), "tongue": ((0.30, 0.02, 0.02), 0.4), "gullet": ((0.02, 0.006, 0.005), 0.7), "gold": ((0.62, 0.36, 0.09), 0.3, 1.0), "ember": ((0.9, 0.22, 0.02), 0.6), "pine": PINE, "deck": PINE, "spar": ((0.30, 0.185, 0.095), 0.62), "iron": IRON, "rope": ((0.20, 0.145, 0.085), 0.9),
     "rudder": OAK, "tiller": ((0.20, 0.115, 0.058), 0.5),
 }
 RUDDER_X, MAST_X, MAST_TOP, DECK = -9.55, 0.45, 11.7, 0.24
 PORTS = [-7.55 + 0.98 * i for i in range(16)]
 FRAMES = [-8.8 + 0.98 * i for i in range(19)]
 OAR_STRAKE = 13
+COLLARS = (3.09, 3.17, 3.44, 3.52)
+TORCHES = [(x, side) for x in (-9.9, 8.7) for side in (-1, 1)]
 STARBOARD = -1
 deck_at = lambda x: DECK + 0.62 * (abs(x) / 9.3) ** 3.2
 
@@ -104,7 +106,11 @@ def strake(k, side):
             uv = [((spots[p][0] + (0 if side > 0 else 0.05)) / SHEET + 0.5, (at(p, q) + 0.5 * k + (8.5 if j in (2, 3, 4, 5) else 0)) / SHEET) for p, q in ((i, j), (i, n), (i + 1, n), (i + 1, j))]
             faces.append(quad if side > 0 else quad[::-1])
             uvs.append(uv if side > 0 else uv[::-1])
-    f.add("oarstrake" if k == OAR_STRAKE else "strake", [V((p.x, p.y * side, p.z)) for row in rows for p in row], faces, uvs)
+    f.add("oarstrake" if k == OAR_STRAKE else "banner" if k == STRAKES - 1 else "strake", [V((p.x, p.y * side, p.z)) for row in rows for p in row], faces, uvs)
+
+
+def port_at(x, side):
+    return across(x, edge(OAR_STRAKE, x / landing(OAR_STRAKE)[0])[2] + 0.115, side, 0.045)
 
 
 def planking():
@@ -112,7 +118,7 @@ def planking():
         for k in range(STRAKES):
             strake(k, side)
         for x in PORTS:
-            spot = across(x, edge(OAR_STRAKE, x / landing(OAR_STRAKE)[0])[2] + 0.115, side, 0.045)
+            spot = port_at(x, side)
             n = (across(x, spot.z + 0.05, side) - across(x, spot.z - 0.05, side)).cross(across(x + 0.1, spot.z, side) - across(x - 0.1, spot.z, side)).normalized()
             n = n if n.y * side > 0 else -n
             f.lathe("oak", spot - n * 0.016, spot, [(0.076, 0), (0.082, 0.3), (0.082, 1)], 20)
@@ -159,60 +165,136 @@ def loft(mat, spine, sizes, ref=None, sides=14, square=2.6):
         skin_of(mat, [ring, inner], near if end is spine[0] else (lambda c: spine[-2]), closed=True)
 
 
-def relief(x, z, spine, sizes):
-    """how far out the carved surface stands at a point seen from the side"""
-    best = min(range(len(spine) - 1), key=lambda i: (spine[i].lerp(spine[i + 1], 0.5) - V((x, 0, z))).length)
-    a, b = spine[best], spine[best + 1]
-    t = (b - a).normalized()
-    off = clamp(abs((V((x, 0, z)) - a).cross(t).y) / sizes[best][1])
-    return sizes[best][0] * max(1 - off ** 2.6, 0.02) ** (1 / 2.6)
+def taper(mat, path, radii, sides=12, squash=1.0):
+    """a horn, claw or spine: a tube whose girth changes along a path free to leave the centreline"""
+    path = [V(p) for p in path]
+    side, rows = V((0, 1, 0)), []
+    for i, p in enumerate(path):
+        t = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+        side = (side - t * side.dot(t)).normalized()
+        over = t.cross(side)
+        rows.append([p + (side * math.cos(a) * squash + over * math.sin(a)) * max(radii[i], 0.0015) for a in np.linspace(0, math.tau, sides, endpoint=False)])
+    skin_of(mat, rows, lambda c: min(path, key=lambda q: (q - c).length), closed=True)
+
+
+def along(points, steps=8):
+    """a smooth path through (x, y, z, girth) points"""
+    rows = spline(points, steps)
+    return [V(p[:3]) for p in rows], [p[3] for p in rows]
+
+
+def fin(mat, root, tip, wide, thick, sweep):
+    """a flat spine rising from root to tip, `wide` along `sweep`"""
+    root, tip, sweep = V(root), V(tip), V(sweep).normalized()
+    side, rows = sweep.cross(tip - root).normalized(), []
+    for t in np.linspace(0, 1, 7):
+        c, w = root.lerp(tip, t) - sweep * wide * 0.55 * t * t, wide * (1 - t) ** 0.8 + 0.004
+        rows.append([c + sweep * w * math.cos(a) + side * thick * (1 - 0.85 * t) * math.sin(a) for a in np.linspace(0, math.tau, 10, endpoint=False)])
+    skin_of(mat, rows, lambda c: root.lerp(tip, 0.4), closed=True)
+
+
+def crest(spine, sizes, first, last, every, high, back):
+    """a row of spines down the outside of a neck or tail"""
+    run, due = 0.0, 0.0
+    for i in range(1, len(spine) - 1):
+        run += (spine[i] - spine[i - 1]).length
+        if i < first or i > last or run < due:
+            continue
+        t = (spine[i + 1] - spine[i - 1]).normalized()
+        n = t.cross(V((0, 1, 0))).normalized() * back
+        k = math.sin(math.pi * clamp((i - first) / (last - first), 0.12, 0.88))
+        base = spine[i] + n * sizes[i][1] * 0.86
+        fin("horn", base, base + n * high * k - t * high * 0.35 * k, every * 0.50, 0.022, t)
+        due = run + every
+
+
+side_view = lambda pts, steps=10: [V((x, 0, z)) for x, z in spline(pts, steps)]
+girths = lambda pts, steps=10: [(max(a, 0.006), max(b, 0.006)) for a, b in spline(pts, steps)]
 
 
 def beast():
-    """a carved prow head in the manner of the Oseberg and Gokstad animal heads"""
-    p = lambda pts, steps=10: [V((x, 0, z)) for x, z in spline(pts, steps)]
-    size = lambda pts, steps=10: [(max(a, 0.006), max(b, 0.006)) for a, b in spline(pts, steps)]
-    skull = p([(11.735, 3.96), (11.715, 4.16), (11.695, 4.40), (11.72, 4.66), (11.82, 4.88), (12.00, 5.01), (12.20, 5.00), (12.40, 4.945), (12.58, 4.895), (12.70, 4.875), (12.755, 4.87)])
-    girth = size([(0.079, 0.160), (0.078, 0.153), (0.080, 0.142), (0.086, 0.136), (0.100, 0.142), (0.116, 0.148), (0.112, 0.118), (0.090, 0.086), (0.078, 0.070), (0.066, 0.056), (0.030, 0.026)])
-    jaw = p([(12.00, 4.90), (12.16, 4.845), (12.36, 4.790), (12.54, 4.752), (12.64, 4.745)])
-    chin = size([(0.080, 0.060), (0.082, 0.044), (0.070, 0.032), (0.056, 0.027), (0.026, 0.016)])
-    loft("carved", skull, girth, sides=20, square=2.6)
-    loft("carved", jaw, chin, sides=16, square=2.6)
-    on = lambda x, z, s, out=0.0: V((x, s * (relief(x, z, skull, girth) + out), z))
+    """the prow: a roaring dragon"""
+    neck = side_view([(11.76, 3.05), (11.84, 3.55), (11.80, 4.10), (11.62, 4.65), (11.52, 5.20), (11.66, 5.72), (12.02, 6.08), (12.42, 6.17)])
+    thick = girths([(0.085, 0.17), (0.125, 0.24), (0.165, 0.27), (0.180, 0.265), (0.185, 0.26), (0.200, 0.27), (0.230, 0.27), (0.215, 0.22)])
+    loft("scaled", neck, thick, sides=26, square=2.2)
+    crest(neck, thick, 12, 66, 0.215, 0.30, 1)
+    skull = side_view([(12.10, 6.06), (12.36, 6.13), (12.66, 6.10), (12.96, 6.01), (13.26, 5.96), (13.50, 5.97), (13.68, 5.93), (13.76, 5.85)])
+    loft("scaled", skull, girths([(0.18, 0.18), (0.270, 0.225), (0.262, 0.185), (0.200, 0.135), (0.165, 0.112), (0.172, 0.118), (0.140, 0.095), (0.055, 0.040)]), sides=26, square=2.5)
+    jaw = side_view([(12.22, 5.92), (12.44, 5.74), (12.70, 5.56), (12.98, 5.42), (13.24, 5.345), (13.37, 5.355), (13.43, 5.37)])
+    loft("scaled", jaw, girths([(0.19, 0.15), (0.215, 0.115), (0.185, 0.080), (0.145, 0.062), (0.120, 0.058), (0.075, 0.044), (0.012, 0.010)]), sides=22, square=2.5)
+    gape = side_view([(12.34, 5.93), (12.60, 5.79), (12.86, 5.66), (13.08, 5.61), (13.26, 5.66), (13.40, 5.74)])
+    loft("tongue", gape, girths([(0.10, 0.045), (0.105, 0.034), (0.090, 0.028), (0.070, 0.022), (0.045, 0.016), (0.022, 0.010)]), sides=14, square=2.2)
+    loft("gullet", side_view([(12.18, 5.98), (12.40, 5.92), (12.66, 5.83)]), girths([(0.17, 0.16), (0.19, 0.15), (0.13, 0.05)]), sides=16)
     for s in (-1, 1):
-        eye = on(12.17, 5.035, s, -0.012)
-        way = V((0.18, s, 0.22)).normalized()
-        f.lathe("carved", eye, eye + way * 0.034, [(0.058, 0), (0.056, 0.55), (0.047, 0.8), (0.041, 0.55), (0.036, 0.75), (0.020, 1.0), (0.004, 1.06)], 28)
-        for spots, r in (
-            (((12.40, 4.985), (12.28, 5.060), (12.16, 5.108), (12.03, 5.098), (11.93, 5.03)), 0.0125),
-            (((12.62, 4.900), (12.44, 4.925), (12.28, 4.945), (12.12, 4.935), (12.02, 4.90), (11.95, 4.82)), 0.0085),
-            (((11.60, 4.02), (11.585, 4.20), (11.575, 4.42), (11.615, 4.68), (11.72, 4.93), (11.87, 5.08)), 0.0095),
-            (((11.855, 4.02), (11.835, 4.20), (11.805, 4.42), (11.82, 4.62), (11.90, 4.78)), 0.0095),
-        ):
-            f.tube("carved", [on(x, z, s) for x, z in spline(spots, 8)], r, 7)
-        for k in range(5):
-            z = 4.10 + 0.155 * k
-            x = 11.725 - 0.03 * min(k, 2) + 0.028 * max(k - 2, 0)
-            loop = [on(x + 0.085 * math.sin(a) * math.cos(a * 0.5 + 0.6), z + 0.088 * math.cos(a), s) for a in np.linspace(0, math.tau, 30, endpoint=False)]
-            f.tube("carved", loop, 0.0070, 6, closed=True)
-            f.tube("carved", [on(x + 0.070 * math.sin(u * math.pi) * (1 if k % 2 else -1), z - 0.10 + 0.20 * u, s) for u in np.linspace(0, 1, 12)], 0.0070, 6)
-        f.tube("carved", [on(12.655 + 0.026 * (1 - j / 26) * math.cos(j * 0.36), 4.895 + 0.026 * (1 - j / 26) * math.sin(j * 0.36), s) for j in range(22)], 0.0055, 6)
-        ear = [V((x, s * y, z)) for x, y, z in ((11.985, 0.070, 5.10), (11.93, 0.084, 5.145), (11.87, 0.088, 5.165), (11.82, 0.080, 5.165))]
-        f.lathe("carved", ear[0], ear[-1], [(0.034, 0), (0.038, 0.3), (0.028, 0.7), (0.006, 1)], 12)
-        for k in range(8):
-            x = 12.27 + 0.046 * k
-            f.lathe("carved", (x, s * (0.078 - 0.0035 * k), 4.872 - 0.0085 * k), (x + 0.002, s * (0.074 - 0.0035 * k), 4.842 - 0.0085 * k), [(0.013, 0), (0.012, 0.5), (0.004, 1)], 6)
+        horn, girth = along([(12.24, 0.16 * s, 6.24, 0.098), (11.98, 0.27 * s, 6.44, 0.092), (11.62, 0.37 * s, 6.56, 0.074), (11.24, 0.40 * s, 6.72, 0.050), (10.98, 0.36 * s, 7.00, 0.024), (10.92, 0.32 * s, 7.20, 0.003)], 9)
+        taper("horn", horn, girth, sides=16)
+        for i in range(3, 24, 2):
+            f.torus("horn", horn[i], horn[i + 1] - horn[i - 1], girth[i] - 0.002, 0.0085, 20, 6)
+        taper("horn", *along([(12.36, 0.15 * s, 5.99, 0.055), (12.06, 0.37 * s, 5.96, 0.046), (11.84, 0.45 * s, 6.03, 0.026), (11.72, 0.47 * s, 6.14, 0.003)]))
+        taper("horn", *along([(12.44, 0.10 * s, 5.80, 0.046), (12.16, 0.29 * s, 5.62, 0.036), (12.00, 0.35 * s, 5.55, 0.018), (11.90, 0.37 * s, 5.55, 0.003)]))
+        taper("scaled", *along([(12.24, 0.20 * s, 6.25, 0.03), (12.44, 0.245 * s, 6.305, 0.066), (12.64, 0.250 * s, 6.265, 0.066), (12.84, 0.200 * s, 6.165, 0.045), (12.98, 0.150 * s, 6.105, 0.016)]), sides=14)
+        eye = V((12.62, 0.232 * s, 6.165))
+        f.lathe("ember", eye - V((0.02, 0.05 * s, 0)), eye + V((0.030, 0.055 * s, 0.012)), [(0.058, 0), (0.066, 0.35), (0.058, 0.65), (0.036, 0.88), (0.004, 1)], 22)
+        taper("scaled", *along([(12.46, 0.262 * s, 6.12, 0.016), (12.60, 0.272 * s, 6.095, 0.026), (12.74, 0.250 * s, 6.095, 0.018), (12.80, 0.235 * s, 6.11, 0.006)]))
+        taper("scaled", *along([(13.44, 0.070 * s, 6.05, 0.02), (13.54, 0.100 * s, 6.075, 0.052), (13.64, 0.105 * s, 6.045, 0.046), (13.70, 0.09 * s, 5.99, 0.018)]))
+        f.lathe("gullet", (13.655, 0.112 * s, 6.045), (13.685, 0.126 * s, 6.05), [(0.024, 0), (0.026, 0.6), (0.018, 1)], 12)
+        for x, long, r in ((12.74, 0.10, 0.022), (12.85, 0.13, 0.024), (12.96, 0.11, 0.021), (13.07, 0.12, 0.022), (13.18, 0.10, 0.020), (13.29, 0.11, 0.021), (13.41, 0.25, 0.034), (13.54, 0.17, 0.027), (13.64, 0.11, 0.020)):
+            at = min(range(len(skull)), key=lambda i: abs(skull[i].x - x))
+            half, deep = girths([(0.18, 0.18), (0.270, 0.225), (0.262, 0.185), (0.200, 0.135), (0.165, 0.112), (0.172, 0.118), (0.140, 0.095), (0.055, 0.040)])[at]
+            top = V((x, s * half * 0.80, skull[at].z - deep * 0.72))
+            taper("tooth", *along([(*top, r), (top.x + 0.012, top.y + 0.010 * s, top.z - long * 0.55, r * 0.72), (top.x - 0.022, top.y, top.z - long, 0.002)], 5), sides=9)
+        for x, long, r in ((12.72, 0.08, 0.019), (12.82, 0.10, 0.020), (12.92, 0.09, 0.019), (13.02, 0.10, 0.019), (13.12, 0.12, 0.022), (13.22, 0.21, 0.030), (13.31, 0.11, 0.019)):
+            at = min(range(len(jaw)), key=lambda i: abs(jaw[i].x - x))
+            half, deep = girths([(0.19, 0.15), (0.215, 0.115), (0.185, 0.080), (0.145, 0.062), (0.120, 0.058), (0.075, 0.044), (0.012, 0.010)])[at]
+            low = V((x, s * half * 0.76, jaw[at].z + deep * 0.66))
+            taper("tooth", *along([(*low, r), (low.x + 0.012, low.y + 0.010 * s, low.z + long * 0.55, r * 0.72), (low.x - 0.015, low.y, low.z + long, 0.002)], 5), sides=9)
+    for z in COLLARS:
+        at = min(range(len(neck)), key=lambda i: abs(neck[i].z - z))
+        w, h = thick[at]
+        f.tube("gold", [neck[at] + V((math.sin(a) * (h + 0.012), math.cos(a) * (w + 0.012), 0)) for a in np.linspace(0, math.tau, 40, endpoint=False)], 0.030, 8, closed=True)
 
 
 def tail():
-    """the stern post rolls over into a spiral"""
-    turn = [(11.735, 3.96), (11.73, 4.12), (11.74, 4.24)]
-    centre, r0 = V((11.50, 4.62)), 0.36
-    for k in range(40):
-        a, r = -0.55 + 0.27 * k, r0 * (1 - k / 46) ** 0.9
-        turn.append((centre.x + r * math.cos(a), centre.y + r * math.sin(a)))
-    pts = [V((-x, 0, z)) for x, z in turn]
-    loft("carved", pts, [(max(0.079 * (1 - 0.45 * k / 40), 0.01), max(0.158 * (1 - k / 40) ** 0.8, 0.034)) for k in (0, 0, *range(41))])
+    """the stern post: the same dragon's tail, barbed"""
+    spine = side_view([(-11.76, 3.05), (-11.84, 3.55), (-11.72, 4.10), (-11.42, 4.62), (-11.16, 5.16), (-11.22, 5.72), (-11.62, 6.08), (-12.12, 6.06), (-12.42, 5.74), (-12.40, 5.38)])
+    sizes = girths([(0.085, 0.17), (0.120, 0.23), (0.150, 0.24), (0.150, 0.215), (0.135, 0.185), (0.118, 0.155), (0.098, 0.125), (0.078, 0.098), (0.056, 0.068), (0.036, 0.040)])
+    loft("scaled", spine, sizes, sides=24, square=2.2)
+    crest(spine, sizes, 12, 84, 0.20, 0.24, -1)
+    end = spine[-1]
+    outline = [(0, 0.10), (0.05, 0.02), (0.24, 0.14), (0.17, -0.10), (0.09, -0.32), (0, -0.62)]
+    rim = [V((x, 0, z)) for x, z in outline] + [V((-x, 0, z)) for x, z in outline[-2:0:-1]]
+    for s in (-1, 1):
+        middle = V((0, 0.045 * s, -0.16))
+        skin_of("horn", [[end + p for p in rim], [end + (p * 0.45 + middle * 0.75 + V((0, 0, -0.04))) for p in rim], [end + middle + p * 0.02 for p in rim]], end + V((0, -0.3 * s, -0.16)), closed=True)
+    for z in COLLARS:
+        at = min(range(len(spine)), key=lambda i: abs(spine[i].z - z))
+        w, h = sizes[at]
+        f.tube("gold", [spine[at] + V((math.sin(a) * (h + 0.012), math.cos(a) * (w + 0.012), 0)) for a in np.linspace(0, math.tau, 40, endpoint=False)], 0.030, 8, closed=True)
+
+
+def torch_at(x, side):
+    """where a fire burns, over the gunwale"""
+    foot = across(x, sheer(x), side, 0.02)
+    return foot, V((x, foot.y + side * 0.16, foot.z + 1.05))
+
+
+def torches():
+    for x, side in TORCHES:
+        foot, fire = torch_at(x, side)
+        f.tube("iron", f.curve([foot - V((0, 0, 0.42)), foot + V((0, side * 0.035, 0.10)), fire - V((0, side * 0.02, 0.55)), fire - V((0, 0, 0.16))], 7), 0.021, 10)
+        for z in (-0.34, -0.12):
+            f.torus("iron", foot + V((0, 0, z)), (0, 0, 1), 0.034, 0.011, 16, 6)
+        f.lathe("iron", fire - V((0, 0, 0.20)), fire - V((0, 0, 0.10)), [(0.02, 0), (0.075, 0.25), (0.110, 0.75), (0.112, 1)], 18)
+        for r, z in ((0.130, 0.0), (0.150, 0.11)):
+            f.torus("iron", fire + V((0, 0, z)), (0, 0, 1), r, 0.011, 28, 7)
+        for k in range(8):
+            a = math.tau * k / 8
+            c = V((math.cos(a), math.sin(a), 0))
+            taper("iron", *along([(*(fire + c * 0.105 - V((0, 0, 0.12))), 0.011), (*(fire + c * 0.135), 0.011), (*(fire + c * 0.155 + V((0, 0, 0.14))), 0.010), (*(fire + c * 0.205 + V((0, 0, 0.24))), 0.002)], 4), sides=7)
+        for k in range(7):
+            a = 2.4 * k
+            c = V((math.cos(a), math.sin(a), 0)) * 0.055
+            f.rod("ember", fire + c - V((0, 0, 0.10)), fire - c * 0.7 + V((0.02 * math.sin(k), 0, 0.09)), 0.024, 7)
 
 
 def frame_ring(x, side, inside, low, high, n=22):
@@ -356,60 +438,6 @@ def rigging():
     f.torus("rope", (11.52, 0, 2.86), (0.9, 0, 0.35), 0.19, 0.016, 26, 8, 0.6)
 
 
-def trestles():
-    for x, y in ((-6.3, 0), (-1.35, 0), (4.6, 0)):
-        z = deck_at(x)
-        board("oak", (x, y, z - 0.02), (x, y, z + 2.02), 0.15, 0.12, (1, 0, 0), edge_=0.012)
-        board("oak", (x, -0.72, z + 2.06), (x, 0.72, z + 2.06), 0.13, 0.12, edge_=0.02)
-        for side in (-1, 1):
-            f.tube("oak", f.curve([V((x, side * 0.70, z + 2.05)), V((x, side * 0.78, z + 2.13)), V((x, side * 0.80, z + 2.26))], 4), 0.045, 8)
-            f.tube("oak", f.curve([V((x, side * 0.05, z + 1.55)), V((x, side * 0.22, z + 1.75)), V((x, side * 0.46, z + 2.0))], 4), 0.036, 8)
-        f.lathe("oak", (x - 0.25, y, z), (x + 0.25, y, z), [(0.13, 0), (0.15, 0.2), (0.15, 0.8), (0.13, 1)], 6)
-
-
-def oar(a, b, turn):
-    a, b = V(a), V(b)
-    t = (b - a).normalized()
-    s = t.cross(V((0, math.cos(turn), math.sin(turn)))).normalized()
-    n = t.cross(s)
-    long, rows = (b - a).length, []
-    for d in (0, 0.02, 0.10, 0.30, 0.34, 0.9, 2.0, 3.4, 4.35, 4.7, 5.0, long - 0.10, long - 0.02, long):
-        if d < 0.32:
-            w = h = 0.017 if 0 < d < 0.3 else 0.013
-        elif d < 4.3:
-            w = h = 0.033 - 0.0016 * abs(d - 1.5)
-        else:
-            k = clamp((d - 4.3) / 0.45)
-            w, h = lerp(0.028, 0.072, k), lerp(0.028, 0.011, k)
-        if d >= long - 0.05:
-            w, h = w * 0.8, h * 0.5
-        rows.append([a + t * d + s * (math.cos(c) * w) + n * (math.sin(c) * h) for c in np.linspace(0, math.tau, 10, endpoint=False)])
-    for row, end in ((rows[0], a - t * 0.006), (rows[-1], b + t * 0.004)):
-        rows = [[end.lerp(p, 0.05) for p in row], *rows] if row is rows[0] else [*rows, [end.lerp(p, 0.05) for p in row]]
-    skin_of("oar", rows, lambda c: a + t * (c - a).dot(t), closed=True)
-
-
-def stowed_oars():
-    z = lambda x: deck_at(x) + 2.12
-    placed = 0
-    for layer in range(4):
-        for k in range(8):
-            y = -0.60 + 0.158 * k + R.uniform(-0.014, 0.014) + 0.04 * (layer % 2)
-            h = 0.045 + 0.070 * layer
-            long, x0 = R.uniform(5.30, 5.85), R.uniform(-7.35, -6.85)
-            aft = placed % 2 == 0
-            if aft:
-                oar((x0, y, z(-6.3) + h), (x0 + long, y + R.uniform(-0.03, 0.03), z(-1.35) + h + R.uniform(0, 0.01)), R.random() * 3)
-            else:
-                x1 = R.uniform(5.0, 5.5)
-                oar((x1, y, z(4.6) + h), (x1 - long - 1.0, y + R.uniform(-0.03, 0.03), z(-1.35) + h + R.uniform(0, 0.01)), R.random() * 3)
-            placed += 1
-    for x in (-4.9, -2.6, 0.9, 3.2):
-        w, high = 0.665, 0.150
-        c = V((x, 0.0, (lerp(z(-6.3), z(-1.35), (x + 6.3) / 4.95) if x < -1.35 else lerp(z(-1.35), z(4.6), (x + 1.35) / 5.95)) + 0.150))
-        f.tube("rope", [c + V((0.03 * math.sin(a * 2), w * math.copysign(abs(math.cos(a)) ** 0.5, math.cos(a)), high * math.copysign(abs(math.sin(a)) ** 0.6, math.sin(a)))) for a in np.linspace(0, math.tau, 40, endpoint=False)], 0.011, 6, closed=True)
-
-
 def steering():
     x, side = RUDDER_X, STARBOARD
     wart = across(x, 0.62, side, -0.03)
@@ -449,9 +477,9 @@ def anchor():
 
 
 MOVING = {}
-PARTS = [planking, keel_and_stems, beast, tail, framing, decking, gunwale, mast_step, mast, rigging, trestles, stowed_oars, steering, anchor]
+PARTS = [planking, keel_and_stems, beast, tail, torches, framing, decking, gunwale, mast_step, mast, rigging, steering, anchor]
 VIEWS = {
-    "side": ((3, -26, 5.5), (0, 0, 2.6), 34), "bow": ((21, -9, 4.2), (6, 0, 1.6), 38), "head": ((13.9, -2.3, 5.3), (12.0, 0, 4.7), 48), "deck": ((-7.6, 0.5, 2.6), (3, 0, 0.6), 22),
+    "side": ((3, -26, 5.5), (0, 0, 2.6), 34), "bow": ((21, -9, 4.2), (6, 0, 1.6), 38), "head": ((16.0, -4.0, 6.0), (12.4, 0, 5.7), 48), "tail": ((-15.0, -5.0, 5.0), (-11.6, 0, 4.8), 40), "deck": ((-7.6, 0.5, 2.6), (3, 0, 0.6), 22),
     "prow": ((6.5, 0.9, 2.6), (11.4, -0.2, 1.2), 26), "helm": ((-6.6, 1.0, 2.6), (-10.5, -0.8, 0.9), 24),
     "midship": ((3.4, -1.5, 2.1), (-1.5, 0.9, 0.2), 24), "stern": ((-18, -7.5, 3.6), (-8, 0, 1.2), 40), "plank": ((5.2, -5.0, 1.0), (4.2, -2.2, 0.4), 40),
 }

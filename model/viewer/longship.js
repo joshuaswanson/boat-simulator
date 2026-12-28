@@ -4,8 +4,10 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
 import { createDeckWater } from './deck.js'
+import { createFire } from './longship-fire.js'
 import { createGear } from './longship-gear.js'
 import { Longship } from './longship-motion.js'
+import { createOars } from './longship-oars.js'
 import { LINES, STEM, STERN, breadth, deckHeights } from './longship-plan.js'
 import { createSail } from './longship-sail.js'
 import { createSkins, worn } from './longship-skin.js'
@@ -44,7 +46,8 @@ async function loadMaps(renderer) {
 
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const ship = new Longship(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3(), up = new THREE.Vector3(), turn = new THREE.Quaternion()
-  let gear, sail, sounder, mirror, rudder, tiller, slam = 0, sinceSplash = 9, sinceKnock = 9, goneFor = 0
+  const apparent = [0, 0, 0]
+  let gear, sail, oars, fire, sounder, mirror, rudder, tiller, slam = 0, sinceSplash = 9, sinceKnock = 9, goneFor = 0
   fromStern.position.x = STERN
   model.position.x = -STERN
   fromStern.add(model)
@@ -105,6 +108,15 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     sound.crack(0.2 * force)
   }
 
+  function dip(blade, entering) {
+    for (let i = 0; i < (entering ? 7 : 4); i++) {
+      point.set(blade.x + 0.5 * (Math.random() - 0.5), 0, blade.z + 0.5 * (Math.random() - 0.5))
+      point.y = seenHeight(point.x, point.z) + 0.03
+      velocity.set(0.7 * (Math.random() - 0.5) - drift.x, (entering ? 0.7 : 0.4) + 0.9 * Math.random(), 0.7 * (Math.random() - 0.5) - drift.y)
+      spray.emit(point, velocity, 0.12, Math.random() < 0.25 ? 'spatter' : 'drop', 0.30 + 0.25 * Math.random())
+    }
+  }
+
   function splashAboard(dt) {
     deckWater.lively(6000 * dt, (at, along, across, vigour) => {
       if (Math.random() > vigour) return
@@ -144,6 +156,11 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     rudder.rotation.y = tiller.rotation.y = -0.5 * ship.rudder
     up.set(0, 1, 0).applyQuaternion(turn.setFromRotationMatrix(model.matrixWorld).invert())
     sail.update(dt, ship, up)
+    oars.update(dt, ship)
+    const c = Math.cos(ship.heading), s = Math.sin(ship.heading), wx = WIND.x * weather.wind - ship.velocity.x, wz = WIND.y * weather.wind - ship.velocity.y
+    apparent[0] = wx * c - wz * s
+    apparent[2] = wx * s + wz * c
+    fire.update(t, dt, ship, up, apparent)
   }
 
   return {
@@ -166,7 +183,11 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       tiller = timbers.getObjectByName('tiller')
       gear = await createGear(loose, skins)
       sail = createSail(light, maps, skins)
-      model.add(timbers, gear.group, sail.group)
+      oars = createOars(skins, dip)
+      fire = createFire()
+      fire.group.position.copy(model.position)
+      model.add(timbers, gear.group, sail.group, oars.mesh)
+      fromStern.add(fire.group)
       sounder = createSounder(renderer, boat, model)
       mirror = createMirror(renderer, scene, root, deckWater.meshes, { sunlit: true })
       return { hull, deck }

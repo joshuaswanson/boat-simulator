@@ -11,7 +11,7 @@ from motoryacht_kit import *
 
 LINDEN = ((0.30, 0.20, 0.11), 0.7)
 SHIELDS = ("shieldRed", "shieldBlue", "shieldBlack", "shieldGold")
-COLOURS |= {name: LINDEN for name in SHIELDS} | {"lime": LINDEN, "steel": ((0.35, 0.34, 0.32), 0.35, 1.0), "coin": ((0.75, 0.46, 0.12), 0.25, 1.0), "gem": ((0.5, 0.01, 0.03), 0.1), "fur": ((0.09, 0.055, 0.035), 0.95), "hide": ((0.30, 0.22, 0.14), 0.8), "chest": ((0.16, 0.09, 0.047), 0.6), "cloth": ((0.6, 0.55, 0.45), 0.9)}
+COLOURS |= {name: LINDEN for name in SHIELDS} | {"lime": LINDEN, "horn": ((0.42, 0.33, 0.21), 0.5), "steel": ((0.35, 0.34, 0.32), 0.35, 1.0), "coin": ((0.75, 0.46, 0.12), 0.25, 1.0), "gem": ((0.5, 0.01, 0.03), 0.1), "fur": ((0.09, 0.055, 0.035), 0.95), "hide": ((0.30, 0.22, 0.14), 0.8), "chest": ((0.16, 0.09, 0.047), 0.6), "cloth": ((0.6, 0.55, 0.45), 0.9)}
 RADIUS, BURIED = 0.47, 0.35
 
 

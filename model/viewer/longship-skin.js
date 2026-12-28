@@ -5,11 +5,11 @@ export const worn = { uDay: { value: null }, uToShip: { value: new THREE.Matrix4
 
 const OAK = { wood: 'oak', tint: [0.80, 0.72, 0.66], across: 0.62, along: 1.9, relief: 1.0 }, PINE = { wood: 'pine', across: 0.40, along: 1.5, relief: 0.8 }
 const LOOKS = {
-  strake: { ...OAK, face: 'riveted' }, oarstrake: { ...OAK, face: 'riveted' }, banner: { ...OAK, face: 'banner' }, oak: OAK, scaled: { ...OAK, tint: [1, 1, 1], across: 0.3, along: 0.9, relief: 0.35, gloss: 0.72, face: 'scaled' }, rudder: { ...OAK, along: 1.4 }, tiller: { ...OAK, tint: [1.5, 1.35, 1.15], relief: 0.35, gloss: 0.7 },
+  strake: { ...OAK, face: 'riveted' }, oarstrake: { ...OAK, face: 'riveted' }, banner: { ...OAK, face: 'banner' }, oak: OAK, scaled: { ...OAK, tint: [1.55, 1.30, 1.06], across: 0.5, along: 1.6, relief: 0.8, gloss: 0.8, face: 'scaled' }, carved: { ...OAK, tint: [1.80, 1.52, 1.24], across: 0.4, along: 1.3, relief: 0.7, gloss: 0.8, face: 'carved' }, rudder: { ...OAK, along: 1.4 }, tiller: { ...OAK, tint: [1.5, 1.35, 1.15], relief: 0.35, gloss: 0.7 },
   pine: PINE, deck: { ...PINE, face: 'trodden' }, spar: { ...PINE, tint: [0.92, 0.80, 0.64], gloss: 0.85, relief: 0.6 }, oar: { ...PINE, tint: [1.0, 0.92, 0.80], across: 0.3, relief: 0.5 },
   chest: { ...OAK, tint: [1.45, 1.28, 1.08], across: 0.34, along: 1.1 }, lime: { ...PINE, across: 0.22, along: 0.8 }, ...Object.fromEntries(['shieldRed', 'shieldBlue', 'shieldBlack', 'shieldGold'].map(face => [face, { ...PINE, across: 0.22, along: 0.8, face }])),
-  horn: { color: 0xcbb488, roughness: 0.42, face: 'grown' }, tooth: { color: 0xe6d9b4, roughness: 0.32 }, tongue: { color: 0x7d0f0c, roughness: 0.34 }, gullet: { color: 0x1c0605, roughness: 0.6 },
-  gold: { color: 0xd79a35, roughness: 0.32, metalness: 0.85 }, coin: { color: 0xeeb03c, roughness: 0.26, metalness: 0.85, face: 'struck' }, gem: { color: 0x8e0412, roughness: 0.08 }, ember: { color: 0x2a0802, roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 1, face: 'glowing' },
+  horn: { color: 0xcbb488, roughness: 0.42, face: 'grown' },
+  coin: { color: 0xeeb03c, roughness: 0.26, metalness: 0.85, face: 'struck' }, gem: { color: 0x8e0412, roughness: 0.08 }, ember: { color: 0x2a0802, roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 1, face: 'glowing' },
   steel: { color: 0x9a9894, roughness: 0.36, metalness: 0.8, face: 'forged' }, fur: { color: 0x3a281c, roughness: 1, face: 'shaggy' },
   iron: { color: 0x4a443f, roughness: 0.52, metalness: 0.6, face: 'forged' }, rope: { color: 0x8a6f4c, roughness: 0.95, face: 'laid' }, hide: { color: 0x7d6247, roughness: 0.85 }, cloth: { color: 0x8d8069, roughness: 0.98, face: 'wool' },
 }
@@ -51,19 +51,15 @@ const FACES = {
       float r = length(d), on = step(r, 1.0) * step(0.0, d.x + 0.35);
       if (on > 0.5 && lift < 0.0) { lift = r; best = d; tone = chance_(c + 7.0); }
     }
-    float near = 1.0 - smoothstep(0.25, 0.9, fwidth(p.x)), edge = lift < 0.0 ? 0.0 : smoothstep(0.55, 0.98, lift);
-    vec3 hide = mix(vec3(0.020, 0.052, 0.036), vec3(0.040, 0.085, 0.050), tone) * (0.6 + 1.6 * dot(diffuseColor.rgb, vec3(0.8)));
-    float rubbed = smoothstep(0.35, 0.75, drift_(vShip.xy * 7.0 + vShip.z * 5.0) + 0.25 * tone);
-    vec3 dressed = mix(hide * 1.25, mix(hide * 0.4, vec3(0.42, 0.23, 0.045), rubbed), edge) * (lift < 0.0 ? 0.35 : 1.0);
-    diffuseColor.rgb = mix(mix(hide, vec3(0.42, 0.23, 0.045), 0.14 * rubbed), dressed, near);
-    leans_ += lift < 0.0 ? vec2(0.0) : best * 0.55 * near;
+    float near = 1.0 - smoothstep(0.25, 0.9, fwidth(p.x));
+    float worn_ = drift_(vShip.xy * 3.0 + vShip.z * 4.0), cut = lift < 0.0 ? 0.42 : 1.0 - 0.50 * smoothstep(0.80, 0.98, lift) + 0.10 * smoothstep(0.85, 0.4, lift);
+    diffuseColor.rgb *= mix(0.88, cut * (0.94 + 0.12 * tone), near) * (0.80 + 0.36 * worn_);
+    leans_ += lift < 0.0 ? vec2(0.0) : best * 0.42 * near;
   }`,
+  carved: 'diffuseColor.rgb *= 0.78 + 0.40 * drift_(vShip.xy * 4.0 + vShip.z * 6.0);',
   glowing: /* glsl */`{
-    vec2 eye = (vShip.xy - vec2(12.65, 6.177)) / 0.062;
-    float r = length(eye), slit = smoothstep(0.02, 0.10, abs(eye.x) - 0.17 * (1.0 - eye.y * eye.y)), streaks = drift_(vec2(atan(eye.y, eye.x) * 6.0, r * 1.5));
-    vec3 iris = mix(vec3(1.3, 0.62, 0.05), vec3(0.75, 0.10, 0.006), smoothstep(0.15, 0.95, r + 0.35 * (streaks - 0.5))) * slit;
     float heat = smoothstep(0.35, 0.80, drift_(vShip.xy * 45.0 + vShip.z * 38.0) * 0.6 + drift_(vShip.zy * 110.0) * 0.4);
-    totalEmissiveRadiance = vShip.y > 5.0 ? iris : mix(vec3(0.02, 0.002, 0.0), vec3(1.3, 0.30, 0.015), heat) * step(0.02, uFires[0].w + uFires[2].w);
+    totalEmissiveRadiance = mix(vec3(0.02, 0.002, 0.0), vec3(1.3, 0.30, 0.015), heat) * step(0.02, uFires[0].w + uFires[2].w);
   }`,
   grown: 'diffuseColor.rgb *= 0.70 + 0.42 * drift_(vHere.xz * 46.0 + vHere.y * 60.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.10, 0.055), 0.55 * smoothstep(0.45, 0.8, drift_(vHere.xy * 9.0 + vHere.z * 13.0)));',
   struck: 'diffuseColor.rgb *= 0.62 + 0.55 * drift_(vHere.xz * 420.0);',

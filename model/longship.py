@@ -12,7 +12,7 @@ from room_bake import assemble, bake, look
 SHEET = 32
 OAK, PINE, IRON = ((0.115, 0.062, 0.032), 0.62), ((0.27, 0.165, 0.085), 0.72), ((0.045, 0.040, 0.037), 0.55, 0.6)
 COLOURS = {
-    "strake": OAK, "oarstrake": OAK, "banner": OAK, "oak": OAK, "scaled": ((0.055, 0.035, 0.024), 0.5), "horn": ((0.42, 0.33, 0.21), 0.5), "tooth": ((0.72, 0.64, 0.48), 0.4), "tongue": ((0.30, 0.02, 0.02), 0.4), "gullet": ((0.02, 0.006, 0.005), 0.7), "gold": ((0.62, 0.36, 0.09), 0.3, 1.0), "ember": ((0.9, 0.22, 0.02), 0.6), "pine": PINE, "deck": PINE, "spar": ((0.30, 0.185, 0.095), 0.62), "iron": IRON, "rope": ((0.20, 0.145, 0.085), 0.9),
+    "strake": OAK, "oarstrake": OAK, "banner": OAK, "oak": OAK, "scaled": OAK, "carved": OAK, "ember": ((0.9, 0.22, 0.02), 0.6), "pine": PINE, "deck": PINE, "spar": ((0.30, 0.185, 0.095), 0.62), "iron": IRON, "rope": ((0.20, 0.145, 0.085), 0.9),
     "rudder": OAK, "tiller": ((0.20, 0.115, 0.058), 0.5),
 }
 RUDDER_X, MAST_X, MAST_TOP, DECK = -9.55, 0.45, 11.7, 0.24
@@ -204,7 +204,7 @@ def crest(spine, sizes, first, last, every, high, back):
         n = t.cross(V((0, 1, 0))).normalized() * back
         k = math.sin(math.pi * clamp((i - first) / (last - first), 0.12, 0.88))
         base = spine[i] + n * sizes[i][1] * 0.86
-        fin("horn", base, base + n * high * k - t * high * 0.35 * k, every * 0.50, 0.022, t)
+        fin("scaled", base, base + n * high * k - t * high * 0.35 * k, every * 0.50, 0.022, t)
         due = run + every
 
 
@@ -217,59 +217,56 @@ def beast():
     neck = side_view([(11.76, 3.05), (11.84, 3.55), (11.80, 4.10), (11.62, 4.65), (11.52, 5.20), (11.66, 5.72), (12.02, 6.08), (12.42, 6.17)])
     thick = girths([(0.085, 0.17), (0.125, 0.24), (0.165, 0.27), (0.180, 0.265), (0.185, 0.26), (0.200, 0.27), (0.230, 0.27), (0.215, 0.22)])
     loft("scaled", neck, thick, sides=26, square=2.2)
-    crest(neck, thick, 12, 66, 0.215, 0.30, 1)
+    crest(neck, thick, 12, 66, 0.15, 0.13, 1)
     skull = side_view([(12.10, 6.06), (12.36, 6.13), (12.66, 6.10), (12.96, 6.01), (13.26, 5.96), (13.50, 5.97), (13.68, 5.93), (13.76, 5.85)])
     loft("scaled", skull, girths([(0.18, 0.18), (0.270, 0.225), (0.262, 0.185), (0.200, 0.135), (0.165, 0.112), (0.172, 0.118), (0.140, 0.095), (0.055, 0.040)]), sides=26, square=2.5)
     jaw = side_view([(12.22, 5.92), (12.44, 5.74), (12.70, 5.56), (12.98, 5.42), (13.24, 5.345), (13.37, 5.355), (13.43, 5.37)])
     loft("scaled", jaw, girths([(0.19, 0.15), (0.215, 0.115), (0.185, 0.080), (0.145, 0.062), (0.120, 0.058), (0.075, 0.044), (0.012, 0.010)]), sides=22, square=2.5)
     gape = side_view([(12.34, 5.93), (12.60, 5.79), (12.86, 5.66), (13.08, 5.61), (13.26, 5.66), (13.40, 5.74)])
-    loft("tongue", gape, girths([(0.10, 0.045), (0.105, 0.034), (0.090, 0.028), (0.070, 0.022), (0.045, 0.016), (0.022, 0.010)]), sides=14, square=2.2)
-    loft("gullet", side_view([(12.18, 5.98), (12.40, 5.92), (12.66, 5.83)]), girths([(0.17, 0.16), (0.19, 0.15), (0.13, 0.05)]), sides=16)
+    loft("carved", gape, girths([(0.10, 0.045), (0.105, 0.034), (0.090, 0.028), (0.070, 0.022), (0.045, 0.016), (0.022, 0.010)]), sides=14, square=2.2)
+    loft("carved", side_view([(12.18, 5.98), (12.40, 5.92), (12.66, 5.83)]), girths([(0.17, 0.16), (0.19, 0.15), (0.13, 0.05)]), sides=16)
     for s in (-1, 1):
         horn, girth = along([(12.24, 0.16 * s, 6.24, 0.098), (11.98, 0.27 * s, 6.44, 0.092), (11.62, 0.37 * s, 6.56, 0.074), (11.24, 0.40 * s, 6.72, 0.050), (10.98, 0.36 * s, 7.00, 0.024), (10.92, 0.32 * s, 7.20, 0.003)], 9)
-        taper("horn", horn, girth, sides=16)
+        taper("carved", horn, girth, sides=16)
         for i in range(3, 24, 2):
-            f.torus("horn", horn[i], horn[i + 1] - horn[i - 1], girth[i] - 0.002, 0.0085, 20, 6)
-        taper("horn", *along([(12.36, 0.15 * s, 5.99, 0.055), (12.06, 0.37 * s, 5.96, 0.046), (11.84, 0.45 * s, 6.03, 0.026), (11.72, 0.47 * s, 6.14, 0.003)]))
-        taper("horn", *along([(12.44, 0.10 * s, 5.80, 0.046), (12.16, 0.29 * s, 5.62, 0.036), (12.00, 0.35 * s, 5.55, 0.018), (11.90, 0.37 * s, 5.55, 0.003)]))
+            f.torus("carved", horn[i], horn[i + 1] - horn[i - 1], girth[i] - 0.002, 0.0085, 20, 6)
+        taper("carved", *along([(12.36, 0.15 * s, 5.99, 0.055), (12.06, 0.37 * s, 5.96, 0.046), (11.84, 0.45 * s, 6.03, 0.026), (11.72, 0.47 * s, 6.14, 0.003)]))
+        taper("carved", *along([(12.44, 0.10 * s, 5.80, 0.046), (12.16, 0.29 * s, 5.62, 0.036), (12.00, 0.35 * s, 5.55, 0.018), (11.90, 0.37 * s, 5.55, 0.003)]))
         taper("scaled", *along([(12.24, 0.20 * s, 6.25, 0.03), (12.44, 0.245 * s, 6.305, 0.066), (12.64, 0.250 * s, 6.265, 0.066), (12.84, 0.200 * s, 6.165, 0.045), (12.98, 0.150 * s, 6.105, 0.016)]), sides=14)
         eye = V((12.62, 0.232 * s, 6.165))
-        f.lathe("ember", eye - V((0.02, 0.05 * s, 0)), eye + V((0.030, 0.055 * s, 0.012)), [(0.058, 0), (0.066, 0.35), (0.058, 0.65), (0.036, 0.88), (0.004, 1)], 22)
+        f.lathe("carved", eye - V((0.02, 0.05 * s, 0)), eye + V((0.030, 0.055 * s, 0.012)), [(0.058, 0), (0.066, 0.35), (0.061, 0.62), (0.053, 0.76), (0.048, 0.70), (0.043, 0.82), (0.028, 0.95), (0.020, 0.99), (0.017, 0.80), (0.002, 0.76)], 26)
         taper("scaled", *along([(12.46, 0.262 * s, 6.12, 0.016), (12.60, 0.272 * s, 6.095, 0.026), (12.74, 0.250 * s, 6.095, 0.018), (12.80, 0.235 * s, 6.11, 0.006)]))
         taper("scaled", *along([(13.44, 0.070 * s, 6.05, 0.02), (13.54, 0.100 * s, 6.075, 0.052), (13.64, 0.105 * s, 6.045, 0.046), (13.70, 0.09 * s, 5.99, 0.018)]))
-        f.lathe("gullet", (13.655, 0.112 * s, 6.045), (13.685, 0.126 * s, 6.05), [(0.024, 0), (0.026, 0.6), (0.018, 1)], 12)
+        f.lathe("carved", (13.655, 0.112 * s, 6.045), (13.685, 0.126 * s, 6.05), [(0.024, 0), (0.026, 0.6), (0.018, 1)], 12)
         for x, long, r in ((12.74, 0.10, 0.022), (12.85, 0.13, 0.024), (12.96, 0.11, 0.021), (13.07, 0.12, 0.022), (13.18, 0.10, 0.020), (13.29, 0.11, 0.021), (13.41, 0.25, 0.034), (13.54, 0.17, 0.027), (13.64, 0.11, 0.020)):
             at = min(range(len(skull)), key=lambda i: abs(skull[i].x - x))
             half, deep = girths([(0.18, 0.18), (0.270, 0.225), (0.262, 0.185), (0.200, 0.135), (0.165, 0.112), (0.172, 0.118), (0.140, 0.095), (0.055, 0.040)])[at]
             top = V((x, s * half * 0.80, skull[at].z - deep * 0.72))
-            taper("tooth", *along([(*top, r), (top.x + 0.012, top.y + 0.010 * s, top.z - long * 0.55, r * 0.72), (top.x - 0.022, top.y, top.z - long, 0.002)], 5), sides=9)
+            taper("carved", *along([(*top, r), (top.x + 0.012, top.y + 0.010 * s, top.z - long * 0.55, r * 0.72), (top.x - 0.022, top.y, top.z - long, 0.002)], 5), sides=9)
         for x, long, r in ((12.72, 0.08, 0.019), (12.82, 0.10, 0.020), (12.92, 0.09, 0.019), (13.02, 0.10, 0.019), (13.12, 0.12, 0.022), (13.22, 0.21, 0.030), (13.31, 0.11, 0.019)):
             at = min(range(len(jaw)), key=lambda i: abs(jaw[i].x - x))
             half, deep = girths([(0.19, 0.15), (0.215, 0.115), (0.185, 0.080), (0.145, 0.062), (0.120, 0.058), (0.075, 0.044), (0.012, 0.010)])[at]
             low = V((x, s * half * 0.76, jaw[at].z + deep * 0.66))
-            taper("tooth", *along([(*low, r), (low.x + 0.012, low.y + 0.010 * s, low.z + long * 0.55, r * 0.72), (low.x - 0.015, low.y, low.z + long, 0.002)], 5), sides=9)
+            taper("carved", *along([(*low, r), (low.x + 0.012, low.y + 0.010 * s, low.z + long * 0.55, r * 0.72), (low.x - 0.015, low.y, low.z + long, 0.002)], 5), sides=9)
     for z in COLLARS:
         at = min(range(len(neck)), key=lambda i: abs(neck[i].z - z))
         w, h = thick[at]
-        f.tube("gold", [neck[at] + V((math.sin(a) * (h + 0.012), math.cos(a) * (w + 0.012), 0)) for a in np.linspace(0, math.tau, 40, endpoint=False)], 0.030, 8, closed=True)
+        f.tube("carved", [neck[at] + V((math.sin(a) * (h + 0.012), math.cos(a) * (w + 0.012), 0)) for a in np.linspace(0, math.tau, 40, endpoint=False)], 0.030, 8, closed=True)
 
 
 def tail():
-    """the stern post: the same dragon's tail, barbed"""
-    spine = side_view([(-11.76, 3.05), (-11.84, 3.55), (-11.72, 4.10), (-11.42, 4.62), (-11.16, 5.16), (-11.22, 5.72), (-11.62, 6.08), (-12.12, 6.06), (-12.42, 5.74), (-12.40, 5.38)])
-    sizes = girths([(0.085, 0.17), (0.120, 0.23), (0.150, 0.24), (0.150, 0.215), (0.135, 0.185), (0.118, 0.155), (0.098, 0.125), (0.078, 0.098), (0.056, 0.068), (0.036, 0.040)])
+    """the stern post: the tail wound into a scroll"""
+    turns = [(-0.35 + math.tau * 1.62 * k / 26, k / 26) for k in range(27)]
+    scroll = [(-11.80 + lerp(0.62, 0.10, t ** 0.85) * math.cos(a), 5.42 + lerp(0.62, 0.10, t ** 0.85) * math.sin(a)) for a, t in turns]
+    spine = side_view([(-11.76, 3.05), (-11.84, 3.55), (-11.74, 4.10), (-11.46, 4.66), *scroll], 6)
+    sizes = girths([(0.085, 0.17), (0.120, 0.23), (0.145, 0.23), (0.145, 0.20), *((lerp(0.140, 0.075, t), lerp(0.165, 0.052, t ** 0.8)) for _, t in turns)], 6)
     loft("scaled", spine, sizes, sides=24, square=2.2)
-    crest(spine, sizes, 12, 84, 0.20, 0.24, -1)
-    end = spine[-1]
-    outline = [(0, 0.10), (0.05, 0.02), (0.24, 0.14), (0.17, -0.10), (0.09, -0.32), (0, -0.62)]
-    rim = [V((x, 0, z)) for x, z in outline] + [V((-x, 0, z)) for x, z in outline[-2:0:-1]]
-    for s in (-1, 1):
-        middle = V((0, 0.045 * s, -0.16))
-        skin_of("horn", [[end + p for p in rim], [end + (p * 0.45 + middle * 0.75 + V((0, 0, -0.04))) for p in rim], [end + middle + p * 0.02 for p in rim]], end + V((0, -0.3 * s, -0.16)), closed=True)
+    crest(spine, sizes, 8, 92, 0.15, 0.10, -1)
+    f.lathe("carved", spine[-1] - V((0, 0.10, 0)), spine[-1] + V((0, 0.10, 0)), [(0.02, 0), (0.060, 0.08), (0.085, 0.25), (0.085, 0.75), (0.060, 0.92), (0.02, 1)], 24)
     for z in COLLARS:
         at = min(range(len(spine)), key=lambda i: abs(spine[i].z - z))
         w, h = sizes[at]
-        f.tube("gold", [spine[at] + V((math.sin(a) * (h + 0.012), math.cos(a) * (w + 0.012), 0)) for a in np.linspace(0, math.tau, 40, endpoint=False)], 0.030, 8, closed=True)
+        f.tube("carved", [spine[at] + V((math.sin(a) * (h + 0.012), math.cos(a) * (w + 0.012), 0)) for a in np.linspace(0, math.tau, 40, endpoint=False)], 0.030, 8, closed=True)
 
 
 def torch_at(x, side):

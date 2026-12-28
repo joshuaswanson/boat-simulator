@@ -1,4 +1,4 @@
-"""Stores baked light as cube-root greyscale images. Run: uv run --no-project --with pillow --with numpy light_maps.py LIGHT.npy OUT_FOLDER NAME[:BRIGHTEST]…"""
+"""Stores baked light as cube-root greyscale images. Run: uv run --no-project --with pillow --with numpy light_maps.py LIGHT.npy OUT_FOLDER NAME[:BRIGHTEST[:SHRINK]]…"""
 import sys
 from pathlib import Path
 
@@ -25,5 +25,8 @@ def spread(light):
 
 light, out = np.load(sys.argv[1]).astype(np.float32), Path(sys.argv[2])
 for k, wanted in enumerate(sys.argv[3:]):
-    name, _, brightest = wanted.partition(":")
-    Image.fromarray((np.cbrt(np.clip(spread(light[..., k]) / float(brightest or 0.5), 0, 1)) * 255 + 0.5).astype(np.uint8)).save(out / f"{name}.webp", quality=90, method=6)
+    name, brightest, shrink = (wanted.split(":") + ["", ""])[:3]
+    shrink = int(shrink or 1)
+    layer = spread(light[..., k])
+    layer = layer.reshape(layer.shape[0] // shrink, shrink, -1, shrink).mean(axis=(1, 3))
+    Image.fromarray((np.cbrt(np.clip(layer / float(brightest or 0.5), 0, 1)) * 255 + 0.5).astype(np.uint8)).save(out / f"{name}.webp", quality=90 if shrink == 1 else 96, method=6)

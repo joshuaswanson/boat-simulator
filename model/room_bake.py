@@ -79,10 +79,12 @@ def assemble(name, parts, colours=COLOURS, tiles=TILES):
     return whole
 
 
-def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES):
+def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES, samples=160, clear=()):
     whole = assemble(name, parts, colours, tiles)
     if mode == "count":
         return
+    for pane in clear:
+        bpy.data.materials[pane].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0
 
     world = bpy.data.worlds.new("sky")
     bpy.context.scene.world = world
@@ -128,7 +130,7 @@ def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES):
             ob.matrix_world = turn
             scene.collection.objects.link(ob)
     size = 4096 if mode == "final" else 2048
-    scene.cycles.samples = 160 if mode == "final" else 64
+    scene.cycles.samples = samples if mode == "final" else 64
 
     def baked(kind):
         image = bpy.data.images.new(kind, size, size, float_buffer=True)

@@ -11,7 +11,7 @@ const LOOKS = {
   teak: { color: 0xffffff, roughness: 0.72, face: 'teak' }, varnish: { color: 0x7a3f17, roughness: 0.12, face: 'varnish' }, nonskid: { color: 0xcfcec8, roughness: 0.85 },
   glazing: { color: 0x050607, roughness: 0.03, face: 'glazing' }, black: { color: 0x0b0b0c, roughness: 0.25 }, steel: { color: 0xd4d4d1, roughness: 0.15, metalness: 1 }, chain: { color: 0x9d9d99, roughness: 0.42, metalness: 1 },
   cushion: { color: 0xd9d2c3, roughness: 0.92, face: 'cloth' }, piping: { color: 0x202c42, roughness: 0.8 }, accent: { color: 0x26395a, roughness: 0.92, face: 'cloth' }, rope: { color: 0x1f2536, roughness: 0.9, face: 'cloth' }, rubber: { color: 0x141414, roughness: 0.75 },
-  stone: { color: 0x26262a, roughness: 0.12 }, tile: { color: 0x4d9aa8, roughness: 0.2, face: 'tile' }, pool: { color: 0x0d5c66, roughness: 0.03, face: 'pool' }, orange: { color: 0xd2601a, roughness: 0.6 },
+  stone: { color: 0x26262a, roughness: 0.12 }, tile: { color: 0x4d9aa8, roughness: 0.2, face: 'tile' }, orange: { color: 0xd2601a, roughness: 0.6 },
   navRed: { color: 0x9c1610, roughness: 0.3, emissive: 0xff2010, glow: 2.2 }, navGreen: { color: 0x0f7a34, roughness: 0.3, emissive: 0x10ff50, glow: 1.6 }, lamp: { color: 0xf3ead8, roughness: 0.5, emissive: 0xffd9a0, glow: 2.6 },
   windscreen: { color: 0x05080a, roughness: 0.03, opacity: 0.42, clear: true }, clear: { color: 0x9fb4b4, roughness: 0.03, opacity: 0.14, clear: true, both: true }, smoked: { color: 0x0a0d10, roughness: 0.04, opacity: 0.80, clear: true, both: true },
 }

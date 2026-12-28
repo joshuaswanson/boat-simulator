@@ -3,14 +3,18 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
-import { createField } from './field.js'
+import { createDeckWater } from './deck.js'
 import { createLamps } from './lamps.js'
+import { createLooseView } from './loose-view.js'
+import { Loose } from './loose.js'
 import { createMirror } from './mirror.js'
+import { deckHeights } from './motoryacht-decks.js'
 import { MotorYacht } from './motoryacht-motion.js'
-import { LINES, MAIN, PLATFORM, STERN, UPPER } from './motoryacht-plan.js'
+import { LINES, PLATFORM, STERN, UPPER } from './motoryacht-plan.js'
 import { skin, worn } from './motoryacht-skin.js'
 import { createWalls } from './motoryacht-rain.js'
 import { openWater } from './open-water.js'
+import { POOL, createPool } from './pool.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { createSplashes } from './spectacle.js'
 import { rainfall } from './weather.js'
@@ -21,6 +25,7 @@ const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const KEEP_OUT = new THREE.Vector3(28.5, 11.5, 7.5)
 const INSIDE = new THREE.Box3(new THREE.Vector3(3.6, UPPER, -3.0), new THREE.Vector3(8.35, UPPER + 2.35, 3.0))
 const SCANNERS = { scanner: [new THREE.Vector3(-2.75, 11.6, 0), 2.5], sweeper: [new THREE.Vector3(-3.35, 12.46, 0), 4.4] }
+const UP = new THREE.Vector3(0, 1, 0)
 const WARM = 0xffd6a0, WHITE = 0xfff1da
 
 export const framing = {
@@ -35,19 +40,9 @@ export const framing = {
 const LAMPS = [
   ...[3.4, 3.8, 4.25].map(h => ({ x: -4.0, y: 10 + h, z: 0, size: 0.34, colour: WHITE })),
   { x: 5.5, y: UPPER + 0.62, z: 3.16, size: 0.34, colour: 0x18ff60 }, { x: 5.5, y: UPPER + 0.62, z: -3.16, size: 0.34, colour: 0xff2a18 }, { x: -21.2, y: 3.42, z: 0, size: 0.3, colour: WHITE },
-  ...[-19, -16.4, -13.8].flatMap(x => [-1.2, 1.2].map(z => ({ x: x + 1, y: UPPER - 0.32, z, size: 0.16, colour: WARM }))),
-  ...[-9, -6, -3].flatMap(x => [-1.9, 1.9].map(z => ({ x: x + 5, y: 9.74, z, size: 0.16, colour: WARM }))),
+  ...[-19, -16.4, -13.8].flatMap(x => [-1.2, 1.2].map(z => ({ x: x + 1, y: UPPER - 0.32, z, size: 0.16, colour: WARM, downward: true }))),
+  ...[-9, -6, -3].flatMap(x => [-1.9, 1.9].map(z => ({ x: x + 5, y: 9.74, z, size: 0.16, colour: WARM, downward: true }))),
 ]
-
-function hullTable() {
-  const cell = 0.2, columns = Math.ceil(LINES.length / cell), rows = 50, top = [], DRY = 40, blank = Array(columns * rows).fill(0)
-  for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) {
-    const x = c * cell, z = Math.abs((r + 0.5 - rows / 2) * cell), step = Math.floor((x - 2.85) / 0.3)
-    const stairs = z > 2.35 && step >= 0 && step < 7, height = x < 2.95 && !stairs ? PLATFORM : stairs ? PLATFORM + (step + 1) * (MAIN - PLATFORM) / 7 : x > 37.2 ? LINES.sheer[Math.round(x / LINES.length * (LINES.columns - 1))] : DRY
-    top.push(height * 1000)
-  }
-  return { hull: { ...LINES, kind: 'yacht' }, deck: { cell, start: cell / 2, columns, rows, top, below: top, hooded: blank } }
-}
 
 async function loadPicture(renderer, name) {
   const map = await new THREE.TextureLoader().loadAsync(`motoryacht/${name}.webp`)
@@ -56,21 +51,24 @@ async function loadPicture(renderer, name) {
   return map
 }
 
-export function createVessel({ renderer, scene, drift, spray, sound }) {
+export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const ship = new MotorYacht(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const running = { uHigh: { value: 1 }, uLit: worn.uLit, uTime: worn.uTime, uWet: worn.uWet }, turning = [], turned = new THREE.Matrix4()
   const indoors = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(indoors.negate())
-  let wheelhouse, beacons, sounder, mirror, slam = 0, sinceSplash = 9
+  let furniture, wheelhouse, beacons, sounder, mirror, slam = 0, sinceSplash = 9, sinceKnock = 9
   fromStern.position.x = STERN
   model.position.x = -STERN
   fromStern.add(model)
   boat.add(fromStern)
   root.add(boat)
-  washed.uDrowned.value = createField(new Float32Array(4), 1, 1, THREE.RGBAFormat)
   washed.uWay = { value: 0 }
   washed.uRun = { value: ship.run }
   washed.uDeckLit = worn.uLit
-  const aboardWater = openWater(model)
+  const hull = { ...LINES, kind: 'yacht' }, deck = deckHeights(), deckWater = createDeckWater(deck, hull, light, -STERN, washed), { planeAt, depthOver } = openWater(model), aboardWater = { ...deckWater, planeAt, depthOver }
+  deckWater.meshes.forEach((mesh, i) => { mesh.renderOrder = -0.45 + 0.1 * i })
+  fromStern.add(...deckWater.meshes)
+  const pool = createPool(light, spray), loose = new Loose(ship, { splash: plunge, thump: knock, pool }), pull = new Float64Array(3)
+  model.add(pool.group)
 
   function breakOn(spot, dt) {
     const { x, z, rise, nx, nz, flare, isBow } = spot, c = Math.cos(ship.heading), s = Math.sin(ship.heading), outX = nx * c + nz * s, outZ = nz * c - nx * s
@@ -102,6 +100,45 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     }
   }
 
+  function plunge(thing, size) {
+    for (let i = 0; i < 26 + 150 * size; i++) {
+      const a = 2 * Math.PI * Math.random(), r = thing.shape.radius * (0.3 + 0.7 * Math.random()), out = (0.6 + 1.8 * Math.random()) * (0.5 + size), up = (1.2 + 3.4 * Math.random()) * (0.35 + 0.75 * size)
+      point.set(thing.x + r * Math.cos(a), 0, thing.z + r * Math.sin(a))
+      point.y = seenHeight(point.x, point.z) + 0.05
+      velocity.set(out * Math.cos(a) - drift.x, up, out * Math.sin(a) - drift.y)
+      spray.emit(point, velocity, 0.4, Math.random() < 0.35 ? 'sheet' : 'drop', 0.7 + 0.5 * size)
+    }
+    if (size > 0.35) sound.splash(0.3 * Math.min(size, 1))
+  }
+
+  function knock(force) {
+    if (sinceKnock < 0.25 || force < 0.2) return
+    sinceKnock = 0
+    sound.crack(0.18 * force)
+  }
+
+  function splashAboard(dt) {
+    deckWater.lively(7000 * dt, (at, along, across, vigour) => {
+      if (Math.random() > vigour) return
+      fromStern.localToWorld(point.copy(at))
+      velocity.set(along * 0.6 + ship.speed, 0.5 + 1.6 * vigour * Math.random(), across * 0.8).applyAxisAngle(UP, ship.heading)
+      velocity.x -= drift.x
+      velocity.z -= drift.y
+      spray.emit(point, velocity, 0.9, Math.random() < 0.2 ? 'sheet' : 'drop')
+    })
+  }
+
+  function slosh(t, dt) {
+    model.updateWorldMatrix(true, false)
+    deckWater.update(t, dt, ship, fromStern)
+    loose.update(t, dt, deckWater.flow, worn.uWet.value)
+    loose.motion.at(POOL.x, POOL.deck + 0.4, 0, pull)
+    pool.update(dt, pull, velocity.set(0, ship.heave.speed, 0))
+    for (const thing of loose.awake ?? []) if (Math.hypot(thing.x - POOL.x, thing.z) < 0.9 && thing.y - thing.shape.half[1] < pool.levelAt(thing.x, thing.z)) pool.water.stir(thing.x, thing.z, dt * 6 * Math.min(Math.hypot(thing.vx, thing.vy, thing.vz), 4))
+    furniture.show(dt)
+    splashAboard(dt)
+  }
+
   function work(t, dt) {
     const gloom = Math.max(1 - weather.fair, squall.value)
     worn.uLit.value = damp(worn.uLit.value, lerp(0.05, 1, gloom), 1, dt)
@@ -126,9 +163,10 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       uShelter.value.set(reach.x, reach.y, reach.z, 1)
     },
     async load() {
-      const [{ scene: yacht }, room, day, lamps] = await Promise.all([new GLTFLoader().setPath('motoryacht/').setMeshoptDecoder(MeshoptDecoder).loadAsync('motoryacht.glb'), loadWheelhouse(renderer), loadPicture(renderer, 'day'), loadPicture(renderer, 'lamps')])
+      const [{ scene: yacht }, room, day, lamps, stowed] = await Promise.all([new GLTFLoader().setPath('motoryacht/').setMeshoptDecoder(MeshoptDecoder).loadAsync('motoryacht.glb'), loadWheelhouse(renderer), loadPicture(renderer, 'day'), loadPicture(renderer, 'lamps'), createLooseView(renderer, loose)])
       const skins = {}, panes = []
       wheelhouse = room
+      furniture = stowed
       worn.uDay.value = day
       worn.uLamps.value = lamps
       yacht.updateMatrixWorld(true)
@@ -152,17 +190,21 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       const { roofs, glass } = createWalls(yacht, panes, WHEELHOUSE_WIPERS, UPPER)
       const wet = wetGlass(glass, worn.uWet, worn.uTime, { front: 1000, floor: 0, middle: 0 }, WHEELHOUSE_WIPERS)
       beacons = createLamps(LAMPS, running)
-      model.add(yacht, wheelhouse.room, wet, beacons, createSplashes(roofs, running, { count: 5000, above: PLATFORM - 0.2, dry: INSIDE, smallest: 0 }))
+      model.add(yacht, furniture.group, wheelhouse.room, wet, beacons, createSplashes(roofs, running, { count: 5000, above: PLATFORM - 0.2, dry: INSIDE, smallest: 0 }))
       sounder = createSounder(renderer, boat, model)
       mirror = createMirror(renderer, scene, root, [wet], { sunlit: true })
-      return hullTable()
+      return { hull, deck }
     },
     embark(heading) {
       breaker.curls = true
       ship.embark(heading)
-      ship.renew()
+      this.renew()
     },
-    renew() { ship.renew() },
+    renew() {
+      ship.renew()
+      loose.restock()
+      pool.renew()
+    },
     sound(camera) {
       running.uHigh.value = renderer.domElement.height
       lookFrom(camera)
@@ -173,6 +215,8 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     },
     advance(t, dt, helm, throttle) {
       ship.step(t, dt, helm, throttle)
+      sinceKnock += dt
+      slosh(t, dt)
       work(t, dt)
       blowOffTheCrests(dt)
       let hardest = 0

@@ -5,11 +5,12 @@ export function createLamps(lamps, uniforms) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(lamps.flatMap(({ x, y, z }) => [x, y, z]), 3))
   geometry.setAttribute('tint', new THREE.Float32BufferAttribute(lamps.flatMap(({ colour }) => new THREE.Color(colour).toArray()), 3))
   geometry.setAttribute('size', new THREE.Float32BufferAttribute(lamps.map(({ size }) => size), 1))
+  geometry.setAttribute('downward', new THREE.Float32BufferAttribute(lamps.map(({ downward }) => downward ? 1 : 0), 1))
   const points = new THREE.Points(geometry, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
       attribute vec3 tint;
-      attribute float size;
+      attribute float size, downward;
       uniform float uHigh, uLit;
       varying vec3 vTint;
       varying float vCore;
@@ -21,6 +22,7 @@ export function createLamps(lamps, uniforms) {
         vTint = tint * exp(p.z / 520.0);
         p.xyz *= 1.0 - 0.6 / max(length(p.xyz), 1.0);
         gl_Position = projectionMatrix * p;
+        if (downward > 0.5 && dot(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz, modelMatrix[1].xyz) > 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */`
       uniform float uLit;

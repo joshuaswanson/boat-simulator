@@ -1,5 +1,6 @@
 """Builds the motor yacht's outside, bakes its light and writes /tmp/lv1/motoryacht-raw.glb.
 Run: blender -b --factory-startup --python motoryacht.py -- [look|draft|final] [view…]"""
+import json
 import sys
 from pathlib import Path
 
@@ -352,78 +353,7 @@ def dome(x, y, z, r):
     f.torus("stripe", (x, y, z + r * 0.62), (0, 0, 1), r * 0.915, 0.006, 44, 6)
 
 
-def sofa(x, y, z, long, turn=0, deep=0.86, arms=(1, 1)):
-    """faces local +x"""
-    with f.turned((x, y, z), "Z", turn):
-        f.box("gloss", (0, 0, 0.13), (deep, long, 0.20), 0.03, 4)
-        n = max(round(long / 0.85), 1)
-        w = long / n
-        for k in range(n):
-            v = -long / 2 + w * (k + 0.5)
-            cushion(0.06, v, 0.24, deep - 0.10, w - 0.015, 0.19)
-            with f.turned((-deep / 2 + 0.15, v, 0.42), "Y", -12):
-                cushion(0, 0, 0, 0.19, w - 0.02, 0.44, r=0.07)
-        for s, on in zip((-1, 1), arms):
-            if on:
-                cushion(0.02, s * (long / 2 + 0.09), 0.05, deep, 0.17, 0.56, r=0.07)
-        for k in range(max(n // 2, 1)):
-            v = between(-long / 2 + 0.4, long / 2 - 0.4)
-            with f.turned((-0.10, v, 0.45), "Z", between(-25, 25)):
-                with f.turned((0, 0, 0), "Y", -24):
-                    f.box("accent", (0, 0, 0.20), (0.13, 0.42, 0.40), 0.055, 4)
-
-
-def table(x, y, z, long, wide, tall=0.74, turn=0):
-    with f.turned((x, y, z), "Z", turn):
-        outline = [tuple(p) for p in rounded([(long / 2, wide / 2, wide * 0.42), (-long / 2, wide / 2, wide * 0.42), (-long / 2, -wide / 2, wide * 0.42), (long / 2, -wide / 2, wide * 0.42)], 12)]
-        f.prism("varnish", outline, tall - 0.045, tall, 0.012, 3)
-        for s in ((-1, 1) if long > 1.6 else (0,)):
-            f.lathe("steel", (s * long * 0.28, 0, 0), (s * long * 0.28, 0, tall - 0.045), [(0.26, 0), (0.25, 0.02), (0.06, 0.06), (0.05, 0.9), (0.14, 1)], 36)
-
-
-def dining_chair(x, y, z, turn):
-    with f.turned((x, y, z), "Z", turn):
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                f.rod("varnish", (sx * 0.23, sy * 0.23, 0), (sx * 0.21, sy * 0.24, 0.62 if sx > 0 else 0.86), 0.017, 10)
-        for s in (-1, 1):
-            f.box("varnish", (0, s * 0.245, 0.635), (0.50, 0.05, 0.026), 0.012)
-        f.box("varnish", (0, 0, 0.40), (0.48, 0.48, 0.03), 0.01)
-        cushion(0.01, 0, 0.415, 0.46, 0.46, 0.075, r=0.03)
-        with f.turned((-0.21, 0, 0.62), "Y", -8):
-            f.box("cushion", (0, 0, 0.12), (0.035, 0.47, 0.30), 0.015, 4)
-
-
-def lounger(x, y, z, turn=0):
-    with f.turned((x, y, z), "Z", turn):
-        for s in (-1, 1):
-            f.box("varnish", (0, s * 0.31, 0.27), (1.95, 0.045, 0.06), 0.012)
-            for sx in (-0.8, 0.8):
-                f.rod("varnish", (sx, s * 0.31, 0), (sx, s * 0.31, 0.27), 0.022, 10)
-        cushion(0.34, 0, 0.29, 1.22, 0.62, 0.10, r=0.04)
-        with f.turned((-0.27, 0, 0.29), "Y", 32):
-            cushion(-0.36, 0, 0, 0.72, 0.62, 0.10, r=0.04)
-            f.box("accent", (-0.58, 0, 0.14), (0.24, 0.46, 0.09), 0.04, 4)
-        for k in range(3):
-            f.box("cushion", (0.78, 0, 0.405 + 0.025 * k), (0.30, 0.40 - 0.01 * k, 0.024), 0.011)
-
-
 def living():
-    sofa(-20.38, 0, MAIN, 3.9)
-    table(-18.75, 0, MAIN, 2.6, 1.15, turn=90)
-    for s in (-1, 0, 1):
-        dining_chair(-17.75, s * 0.75, MAIN, 180)
-    for s in (-1, 1):
-        dining_chair(-18.75, s * 1.75, MAIN, -90 * s)
-        sofa(-13.6, s * 2.3, MAIN, 1.5, turn=-90 * s)
-    table(-13.4, 0, UPPER, 3.8, 1.25)
-    for k in range(5):
-        for s in (-1, 1):
-            dining_chair(-14.9 + 0.75 * k, s * 0.98, UPPER, -90 * s)
-    for x, t in ((-15.75, 0), (-11.05, 180)):
-        dining_chair(x, 0, UPPER, t)
-    for k in range(4):
-        lounger(-9.9, -2.25 + 1.5 * k, SUN, 180)
     x = 2.4
     pool = [(1.05, 0), (1.04, -0.10), (1.02, -0.42), (0.74, -0.46), (0.70, -0.56), (0.02, -0.57)]
     circle = lambda r, h: [V((x + r * math.cos(t), r * math.sin(t), SUN + 0.61 + h)) for t in np.linspace(0, math.tau, 60, endpoint=False)]
@@ -431,11 +361,8 @@ def living():
     sheet("gloss", [rim(r, h) for r, h in ((1.42, 0.0), (1.42, 0.03), (1.37, 0.06), (1.37, 0.56), (1.31, 0.60))], (x, 0, SUN + 0.3), closed=True)
     sheet("varnish", [rim(r, h) for r, h in ((1.39, 0.595), (1.42, 0.605), (1.42, 0.625), (1.40, 0.635), (1.07, 0.635), (1.05, 0.625), (1.045, 0.60))], (x, 0, SUN - 30), closed=True)
     sheet("tile", [circle(r, h) for r, h in pool], (x, 0, SUN - 30), closed=True)
-    flat("pool", [p.xy for p in circle(1.045, 0)], SUN + 0.52)
     for s in (-1, 1):
-        cushion(4.15, s * 0.95, SUN + 0.30, 1.15, 1.75, 0.16)
-        f.box("gloss", (4.15, s * 0.95, SUN + 0.15), (1.2, 1.8, 0.30), 0.03, 4)
-        cushion(2.3, s * 2.35, SUN + 0.30, 2.2, 0.85, 0.16)
+        f.box("gloss", (4.46, s * 0.95, SUN + 0.15), (1.2, 1.8, 0.30), 0.03, 4)
         f.box("gloss", (2.3, s * 2.35, SUN + 0.15), (2.25, 0.9, 0.30), 0.03, 4)
     bar = [tuple(p) for p in rounded([(-2.1, 1.7, 0.4), (-3.3, 1.7, 0.2), (-3.3, -1.7, 0.2), (-2.1, -1.7, 0.4)], 8)]
     with f.turned((0, 0, SUN)):
@@ -443,25 +370,13 @@ def living():
         f.prism("stone", [(px + (0.06 if px > -2.7 else 0), py * 1.03) for px, py in bar], 1.02, 1.065, 0.012, 3)
         f.box("steel", (-2.8, 0.7, 1.068), (0.42, 0.62, 0.012), 0.004)
         f.tube("steel", f.curve([(-3.05, 0.7, 1.06), (-3.05, 0.7, 1.34), (-2.95, 0.7, 1.40), (-2.86, 0.7, 1.33)], 7), 0.012, 10)
-        for k in range(4):
-            y = -1.2 + 0.8 * k
-            f.lathe("steel", (-1.45, y, 0), (-1.45, y, 0.72), [(0.21, 0), (0.20, 0.02), (0.035, 0.05), (0.03, 1)], 28)
-            f.torus("steel", (-1.45, y, 0.28), (0, 0, 1), 0.15, 0.010, 32, 8)
-            f.lathe("cushion", (-1.45, y, 0.72), (-1.45, y, 0.81), [(0.18, 0), (0.20, 0.3), (0.20, 0.7), (0.16, 1)], 32)
-    for s in (-1, 1):
-        sofa(-5.0, s * 1.55, SUN, 1.5, turn=180, arms=(0, 0))
 
 
 def foredeck():
     z = FORE
-    sofa(13.0, 0, z, 3.0)
-    table(14.2, 0, z, 1.3, 0.7, 0.45, 90)
     outline = [tuple(p) for p in rounded([(17.1, 1.0, 0.6), (15.1, 1.7, 0.4), (15.1, -1.7, 0.4), (17.1, -1.0, 0.6)], 8)]
     with f.turned((0, 0, z)):
         f.prism("gloss", outline, 0, 0.32, 0.02, 3)
-        f.prism("cushion", [(16.05 + (px - 16.05) * 0.97, py * 0.97) for px, py in outline], 0.32, 0.47, 0.05, 4)
-        for s in (-1, 0, 1):
-            f.box("accent", (15.45, s * 0.85, 0.55), (0.30, 0.52, 0.13), 0.055, 4)
     for s in (-1, 1):
         x, y = 20.3, s * 0.62
         f.box("steel", (x, y, z + 0.02), (0.95, 0.58, 0.04), 0.012)
@@ -507,6 +422,62 @@ def side_gear():
                 f.lathe("steel", (x + d, s * (breadth(x, MAIN) - 0.33), MAIN), (x + d, s * (breadth(x, MAIN) - 0.33), MAIN + 0.24), [(0.06, 0), (0.045, 0.1), (0.045, 0.75), (0.065, 0.86), (0.055, 1)], 20)
 
 
+def deck_plan():
+    """the floors, walls and rails that loose things meet, for viewer/motoryacht/deck-plan.js"""
+    box = lambda x, y, long, wide: [V((x + a * long / 2, y + b * wide / 2)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    solids, fences = [], []
+    solid = lambda path, low, high: solids.append([round(low, 3), round(high, 3), [[round(p.x, 3), round(-p.y, 3)] for p in path if True]])
+
+    def fence(path, low, tops):
+        tops = tops if isinstance(tops, list) else [tops] * len(path)
+        fences.append([round(low, 3), [[round(p.x, 3), round(-p.y, 3), round(t, 3)] for p, t in zip(path, tops)]])
+    solid([V(p) for p in [(x, breadth(x, PLATFORM) - 0.05) for x in np.linspace(STERN, -19.7, 14)] + [(x, 0.05 - breadth(x, PLATFORM)) for x in np.linspace(-19.7, STERN, 14)]], -0.5, PLATFORM)
+    solid(closed_line(port_line(list(np.linspace(0.4, -19.72, 24)), MAIN, 0.05) + [V((-19.72, 2.35)), V((-20.92, 2.35))]), -0.5, MAIN)
+    solid(closed_line(port_line([x for x in stations(8.8, stem(FORE), 30)[::-1] if breadth(x, FORE) > 0.14], FORE, 0.05)), -0.5, FORE)
+    thin = lambda path, gap: [p for i, p in enumerate(path) if i == 0 or (p - path[i - 1]).length > gap]
+    solid(thin(UPPER_LINE, 0.02), UPPER - 0.30, UPPER)
+    solid(thin(SUN_LINE, 0.02), SUN - 0.28, SUN)
+    solid(thin(HARDTOP_LINE, 0.02), HARDTOP - 0.24, HARDTOP)
+    solid(box(-21.25, 0, 0.70, 4.70), PLATFORM, 3.31)
+    for s in (-1, 1):
+        for k in range(7):
+            x, z = -21.95 + 0.30 * k, PLATFORM + (MAIN - PLATFORM) / 7 * (k + 1)
+            outer = breadth(x, 1.5) - 0.05
+            solid(box((x - 19.72) / 2, s * (2.35 + outer) / 2, -19.72 - x, outer - 2.35), PLATFORM - 0.1, z)
+        solid(box(-15.1, s * 4.30, 2.6, 0.2), MAIN, 4.8)
+        solid(box(-10.9, s * 3.86, 2.6, 0.2), UPPER, SUN - 0.2)
+        solid(box(-4.6, s * 2.62, 2.4, 0.24), SUN, HARDTOP - 0.2)
+        solid(box(1.6, s * 1.95, 0.10, 0.10), SUN, HARDTOP - 0.2)
+        solid(box(4.46, s * 0.95, 1.2, 1.8), SUN, SUN + 0.30)
+        solid(box(2.3, s * 2.35, 2.25, 0.9), SUN, SUN + 0.30)
+        solid(box(20.3, s * 0.62, 0.95, 0.58), FORE, FORE + 0.55)
+        solid(box(-7.2, s * 3.95, 2.6, 0.56), UPPER, UPPER + 0.66)
+    solid(rounded(mirrored([(0.6, 3.42, 0.05), (-12.0, 3.42, 0.5)]), 4), MAIN, MAIN_TOP)
+    solid(closed_line(port_line(list(np.linspace(8.9, -0.28, 14)), 4.0, 0.0)), -0.5, UPPER - 0.1)
+    house = wheelhouse(z=UPPER)[0]
+    solid([V(house(house.long * k / 60, UPPER + 0.5)).xy for k in range(60)], UPPER, SUN - 0.2)
+    solid([V((2.4 + 1.40 * math.cos(t), 1.40 * math.sin(t))) for t in np.linspace(0, math.tau, 28, endpoint=False)], SUN, SUN + 0.635)
+    solid(rounded([(-2.1, 1.7, 0.4), (-3.3, 1.7, 0.2), (-3.3, -1.7, 0.2), (-2.1, -1.7, 0.4)], 4), SUN, SUN + 1.065)
+    solid(rounded([(17.1, 1.0, 0.6), (15.1, 1.7, 0.4), (15.1, -1.7, 0.4), (17.1, -1.0, 0.6)], 4), FORE, FORE + 0.32)
+    for s in (-1, 1):
+        xs = np.linspace(-0.3, -20.6, 30)
+        fence([V((x, s * (breadth(x, MAIN) - 0.17))) for x in xs], MAIN, [sheer(x) for x in xs])
+    bow = [x for x in stations(8.8, stem(FORE), 30) if breadth(x, FORE) > 0.14]
+    fence([V((x, breadth(x, FORE) - 0.17)) for x in bow] + [V((x, 0.17 - breadth(x, FORE))) for x in bow[::-1]], FORE, [sheer(x) for x in bow] + [sheer(x) for x in bow[::-1]])
+
+    def round_the_edge(path, keep, inset, low, tall):
+        run = part_of(path, keep)
+        fence(thin([p - m * inset for p, m in zip(run, open_normals(run))], 0.05), low, low + tall)
+    round_the_edge(UPPER_LINE, lambda p: p.x > -2.2, 0.22, UPPER, 0.94)
+    round_the_edge(UPPER_LINE, lambda p: p.x < -2.0, 0.17, UPPER, 1.04)
+    brow = rounded(mirrored([(6.0, 1.45, 0.9), (4.5, 3.30, 1.3), (-13.0, 3.50, 0.5)]))
+    round_the_edge(brow, lambda p: p.x > 0.4, 0.25, SUN, 1.08)
+    for s in (-1, 1):
+        fence([V((0.7, s * 3.30)), V((-1.8, s * 3.36))], SUN, SUN + 0.64)
+    round_the_edge(SUN_LINE, lambda p: p.x < -1.6, 0.22, SUN, 1.04)
+    return {"solids": solids, "fences": fences}
+
+
 VIEWS = {
     "quarter": ((-46, 40, 13), (0, 0, 3.6), 38), "bow": ((48, 34, 9), (2, 0, 3.8), 40), "anchor": ((21, 9, 5), (18.6, 2, 3.2), 45), "mast": ((-14, 9, 14), (-2.5, 0, 11.3), 45), "side": ((2, 74, 6), (0, 0, 4.6), 42), "stern": ((-37, 10, 8), (-18, 0, 3.2), 35),
     "above": ((-28, -24, 34), (0, 0, 5), 38), "wheel": ((22, 9, 9), (7, 0, 6.2), 38), "sun": ((-13, 10, 14), (-1, 0, 8), 32), "nose": ((31, 9, 10), (17, 0, 4.6), 35),
@@ -537,10 +508,53 @@ def picture_it(names):
         look(f"my-{name}", eye, to, lens, (1400, 860), 0.4)
 
 
+LIGHT_CELL = 0.5
+FLOORS = {"platform": (PLATFORM, -24.75, -20), "main": (MAIN, -21, 0), "upper": (UPPER, -17.5, 12), "sun": (SUN, -13, 8.5), "fore": (FORE, 9, 24.5)}
+
+
+def deck_light():
+    """how much daylight and lamplight falls on each deck, sampled from the bake"""
+    from mathutils.bvhtree import BVHTree
+    from mathutils.geometry import barycentric_transform
+    whole = bpy.data.objects["motoryacht"]
+    mesh, light = whole.data, np.load("/tmp/lv1/motoryacht_light.npy")
+    mesh.calc_loop_triangles()
+    tris = [tuple(t.vertices) for t in mesh.loop_triangles]
+    tree = BVHTree.FromPolygons([v.co for v in mesh.vertices], tris)
+    uv, size, out = mesh.uv_layers["light"].uv, light.shape[0], {}
+    for name, (z, x0, x1) in FLOORS.items():
+        columns, rows, cells = round((x1 - x0) / LIGHT_CELL) + 1, 19, []
+        for j in range(rows):
+            for i in range(columns):
+                spot, _, n, _ = tree.ray_cast(V((x0 + LIGHT_CELL * i, 4.5 - LIGHT_CELL * j, z + 1.2)), V((0, 0, -1)), 1.45)
+                if spot is None:
+                    cells.append(None)
+                    continue
+                t = mesh.loop_triangles[n]
+                p = barycentric_transform(spot, *(mesh.vertices[v].co for v in t.vertices), *(V((*uv[l].vector, 0)) for l in t.loops))
+                cells.append([round(float(c), 4) for c in light[min(int((1 - p.y) * size), size - 1), min(int(p.x * size), size - 1)]])
+        known = [c for c in cells if c]
+        middle = [round(float(np.median([c[k] for c in known])), 4) for k in (0, 1)]
+        out[name] = {"level": z, "x": x0, "columns": columns, "rows": rows, "light": [v for c in cells for v in (c or middle)]}
+    return out
+
+
+def write_plan(light):
+    where = Path(__file__).parent / "viewer" / "motoryacht" / "deck-plan.js"
+    if light is None and where.exists():
+        light = json.loads(where.read_text().split("export const LIT = ")[1])
+    plan = {**deck_plan(), "cell": LIGHT_CELL}
+    where.write_text(f"export const PLAN = {json.dumps(plan, separators=(',', ':'))}\nexport const LIT = {json.dumps(light or {}, separators=(',', ':'))}\n")
+    print("PLAN", len(plan["solids"]), len(plan["fences"]), where.stat().st_size)
+
+
 mode = sys.argv[sys.argv.index("--") + 1]
 if mode == "look":
     picture_it(sys.argv[sys.argv.index("--") + 2:] or list(VIEWS))
+elif mode == "plan":
+    write_plan(None)
 else:
     room.walls = {}
     bake("motoryacht", PARTS, mode, MOVING, [], COLOURS, {})
     print("MOVING", {k: (tuple(a), tuple(b)) for k, (a, b) in MOVING.items()})
+    write_plan(deck_light())

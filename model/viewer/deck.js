@@ -143,7 +143,7 @@ class Layer {
   }
 }
 
-function waterMaterial(layer, light, time) {
+function waterMaterial(layer, light, time, uUp) {
   const { start, cell, columns, rows, inside } = layer.flow, aboard = floats(columns, rows)
   inside.forEach((held, g) => { aboard.values[g * 4] = held })
   updateField(aboard)
@@ -151,7 +151,7 @@ function waterMaterial(layer, light, time) {
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: {
       uFlash: flash, uPour: squall, uLight: { value: light }, uGale: weather.uniforms.uGale, uFair: weather.uniforms.uFair, uLace: lace,
-      uSurface: { value: layer.surface }, uMotion: { value: layer.motion }, uTime: time, uUp: onDeck.uUp, uEyeDepth: onDeck.uEyeDepth, uBeneath: beneath.uBeneath, uAboard: { value: aboard },
+      uSurface: { value: layer.surface }, uMotion: { value: layer.motion }, uTime: time, uUp, uEyeDepth: onDeck.uEyeDepth, uBeneath: beneath.uBeneath, uAboard: { value: aboard },
       uGrid: { value: new THREE.Vector4(start, -cell * (rows - 1) / 2, 1 / cell, cell) }, uSize: { value: new THREE.Vector2(columns, rows) },
     },
     vertexShader: /* glsl */`
@@ -281,7 +281,7 @@ export const onDeck = { uEyeDepth: { value: -1 }, uUp: { value: new THREE.Vector
 
 const SEGMENTS = 10
 
-function createFalls(flow, light, time) {
+function createFalls(flow, light, time, uUp) {
   const { falls, cell, columns, x, z } = flow, at = new Map(falls.map((f, i) => [`${f.high},${f.axis},${f.out}`, i]))
   const beside = falls.map(f => [-1, 1].map(way => at.get(`${f.high + way * (f.axis ? 1 : columns)},${f.axis},${f.out}`) ?? -1))
   const strip = [], index = [], edge = [], facing = [], ends = [new Float32Array(falls.length * 4), new Float32Array(falls.length * 4)]
@@ -303,7 +303,7 @@ function createFalls(flow, light, time) {
   geometry.setIndex(index)
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uFlash: flash, uPour: squall, uLight: { value: light }, uGale: weather.uniforms.uGale, uFair: weather.uniforms.uFair, uLace: lace, uUp: onDeck.uUp, uTime: time },
+    uniforms: { uFlash: flash, uPour: squall, uLight: { value: light }, uGale: weather.uniforms.uGale, uFair: weather.uniforms.uFair, uLace: lace, uUp, uTime: time },
     vertexShader: /* glsl */`
       attribute vec2 edge;
       attribute vec3 facing;
@@ -384,8 +384,8 @@ function pastTheRail(heights, { inside, columns, rows }) {
 }
 
 export function createDeckWater(deck, hull, light, midships, washed) {
-  const wash = new HullWash(hull), last = deck.start + deck.cell * (deck.columns - 1), half = deck.cell * (deck.rows - 1) / 2
-  const sea = new SeaAlongside(deck.start, last, half), time = { value: 0 }
+  const wash = deck.heaves === false ? null : new HullWash(hull), last = deck.start + deck.cell * (deck.columns - 1), half = deck.cell * (deck.rows - 1) / 2
+  const sea = new SeaAlongside(deck.start, last, half, deck.soundings), time = { value: 0 }, uUp = wash ? onDeck.uUp : { value: new THREE.Vector3(0, 1, 0) }
   const railAt = x => {
     const along = clamp(x / hull.length, 0, 1) * (hull.sheer.length - 1), at = Math.min(Math.floor(along), hull.sheer.length - 2)
     return lerp(hull.sheer[at], hull.sheer[at + 1], along - at) - 0.05
@@ -396,21 +396,21 @@ export function createDeckWater(deck, hull, light, midships, washed) {
   const sheltered = Int32Array.from({ length: flow.n }, (_, g) => flow.hooded[g] ? flow.under[g] : flow.hooded[g + 1] && !flow.hooded[g - 1] && flow.x[g] < 4 ? g : -1)
   const lower = new Layer(flow, sheltered, Float32Array.from(deck.below, h => h / 1000))
   const meshes = [lower, upper].map((layer, i) => {
-    const mesh = new THREE.Mesh(layer.geometry(), waterMaterial(layer, light, time))
+    const mesh = new THREE.Mesh(layer.geometry(), waterMaterial(layer, light, time, uUp))
     mesh.frustumCulled = false
     mesh.renderOrder = 1 + i
     mesh.onBeforeRender = lookBeneath
     return mesh
   })
-  onDeck.uDeck.value = upper.surface
-  onDeck.uDeckGrid.value.set(deck.start - deck.cell / 2, -half - deck.cell / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows))
-  const swell = createField(wash.height, ACROSS, ACROSS, THREE.RedFormat)
+  if (wash) onDeck.uDeck.value = upper.surface
+  if (wash) onDeck.uDeckGrid.value.set(deck.start - deck.cell / 2, -half - deck.cell / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows))
+  const swell = wash && createField(wash.height, ACROSS, ACROSS, THREE.RedFormat)
   washed.uSwell.value = swell
   washed.uDrowned.value = upper.motion
 
-  const falls = createFalls(flow, light, time)
+  const falls = createFalls(flow, light, time, uUp)
   meshes.push(falls.mesh)
-  const heads = washed.uOverRail.value, seaAt = (x, z) => seenHeight(x, z) + wash.heightAt(x, z)
+  const heads = washed.uOverRail.value, seaAt = (x, z) => seenHeight(x, z) + (wash ? wash.heightAt(x, z) : 0)
   const beamAt = x => {
     const across = clamp(x / hull.length, 0, 0.9999) * (hull.columns - 1), i = Math.floor(across), row = clamp((railAt(x) - hull.bottom) / (hull.top - hull.bottom), 0, 0.9999) * (hull.rows - 1), j = Math.floor(row), a = across - i, b = row - j, o = j * hull.columns + i
     return lerp(lerp(hull.half[o], hull.half[o + 1], a), lerp(hull.half[o + hull.columns], hull.half[o + hull.columns + 1], a), b)
@@ -425,14 +425,14 @@ export function createDeckWater(deck, hull, light, midships, washed) {
       head.set(headAt(x, -beam), headAt(x, beam), headAt(0.01, 0))
     })
   }
-  const up = onDeck.uUp.value, turn = new THREE.Quaternion(), local = new THREE.Vector3(), waterPlane = new THREE.Vector4(), aboardPlane = new THREE.Vector4(), stream = [0, 0]
+  const up = uUp.value, turn = new THREE.Quaternion(), local = new THREE.Vector3(), waterPlane = new THREE.Vector4(), aboardPlane = new THREE.Vector4(), stream = [0, 0]
   return {
     flow, meshes,
     update(t, dt, ship, model) {
       time.value = t
       up.set(0, 1, 0).applyQuaternion(turn.setFromRotationMatrix(model.matrixWorld).invert())
       sea.update(model, up.y, wash)
-      wash.update(dt, ship, sea, midships, up.y > UPRIGHT)
+      wash?.update(dt, ship, sea, midships, up.y > UPRIGHT)
       lookOverRail(model)
       stream[0] = -ship.speed
       flow.update(dt, up, sea, stream, model.matrixWorld.elements[13])
@@ -441,6 +441,7 @@ export function createDeckWater(deck, hull, light, midships, washed) {
       lower.update(sea, dt)
       falls.update()
       for (const mesh of meshes) mesh.visible = up.y >= UPRIGHT
+      if (!wash) return
       updateField(swell, wash.height)
       washed.uSwellAt.value.set(wash.corner.x - SPREAD / 2, wash.corner.y - SPREAD / 2, 1 / (ACROSS * SPREAD), SPREAD)
     },

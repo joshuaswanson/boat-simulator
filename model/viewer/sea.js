@@ -684,7 +684,8 @@ export function createSea(hull, deck, light, washed, aboard) {
         hb = -1.0;
         #elif defined(SHIP)
         if (upright && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x && abs(b.z) < halfBreadth(vec3(b.x, min(b.y, rail(b.x)), 0.0)) - 0.03) {
-          held = smoothstep(0.0, 0.22, b.y - texture2D(uSolid, deckAt).r);
+          float floor_ = texture2D(uSolid, deckAt).r;
+          held = max(vPour > 0.9 ? smoothstep(0.0, 0.10, b.y - floor_) : 0.0, smoothstep(0.2, 0.7, texture2D(uDrowned, deckAt).a) * step(floor_, b.y));
           if (held < 0.01) discard;
         }
         hb = -1.0;

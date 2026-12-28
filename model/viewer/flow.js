@@ -51,9 +51,9 @@ export class SeaAlongside {
 
 export class DeckFlow {
   constructor(deck, rail) {
-    const { cell, start, columns, rows, inside, hooded, top, below } = deck, n = columns * rows
+    const { cell, start, columns, rows, inside, hooded, top, below, amidships = AMIDSHIPS, overwhelmed = OVERWHELMED, fastest = FASTEST, cockpit = true } = deck, n = columns * rows
     this.rail = rail
-    Object.assign(this, { cell, start, columns, rows, inside, hooded, n, volume: 0, stir: 0, shipped: 0, tumbled: false, owed: 0 })
+    Object.assign(this, { cell, start, columns, rows, inside, hooded, n, amidships, overwhelmed, fastest, volume: 0, stir: 0, shipped: 0, tumbled: false, owed: 0 })
     this.under = new Int32Array(n).fill(-1)
     const sheltered = []
     hooded.forEach((h, i) => { if (h) { this.under[i] = n + sheltered.length; sheltered.push(i) } })
@@ -69,7 +69,7 @@ export class DeckFlow {
     this.gutters = []
     for (let i = 0; i < this.count; i++) {
       if (this.open[i]) continue
-      if (this.bed[i] < 0.98 && this.x[i] > 1.4 && this.x[i] < 5 && Math.abs(this.z[i]) < 1.0) this.well.push(i)
+      if (cockpit && this.bed[i] < 0.98 && this.x[i] > 1.4 && this.x[i] < 5 && Math.abs(this.z[i]) < 1.0) this.well.push(i)
       else if (i < n && [1, -1, columns, -columns].some(d => inside[i + d] && this.bed[i + d] > this.bed[i] + 0.05 && [1, -1, columns, -columns].some(e => !inside[i + d + e]))) this.gutters.push(i)
     }
     this.floor = Math.min(...this.well.map(i => this.bed[i]))
@@ -140,7 +140,7 @@ export class DeckFlow {
   }
 
   step(dt, up, sea, stream) {
-    const { a, b, axis, sill, before, after, speed, moved, level, depth, froth, out, open, cell, bed } = this
+    const { a, b, axis, sill, before, after, speed, moved, level, depth, froth, out, open, cell, bed, fastest } = this
     for (let i = 0; i < this.count; i++) {
       level[i] = open[i] ? sea.at(this.x[i], this.z[i]) : bed[i] + depth[i]
       out[i] = 0
@@ -158,7 +158,7 @@ export class DeckFlow {
       const h = (u > 0 ? high : other) - s
       if (h < 1e-4) { speed[f] = 0; continue }
       u /= 1 + dt * (0.008 * Math.abs(u) / h + 2e-5 / (h * h))
-      u = u > FASTEST ? FASTEST : u < -FASTEST ? -FASTEST : u
+      u = u > fastest ? fastest : u < -fastest ? -fastest : u
       speed[f] = u
       moved[f] = u * h * dt / cell
       if (excess > 0 && (slope < 0) === (u > 0)) moved[f] -= Math.sign(slope) * SLUMP * Math.min(excess * cell, h)
@@ -241,7 +241,7 @@ export class DeckFlow {
   }
 
   letSeaIn(dt, up, sea) {
-    this.tipped = Math.max(1 - smoothstep(up.y, ...LAID_OVER), smoothstep(Math.min(...AMIDSHIPS.map(x => sea.at(x, 0))), ...OVERWHELMED))
+    this.tipped = Math.max(1 - smoothstep(up.y, ...LAID_OVER), smoothstep(Math.min(...this.amidships.map(x => sea.at(x, 0))), ...this.overwhelmed))
     this.reached.fill(0)
     if (!this.tipped) return
     const { n, columns, inside, open, under, bed, depth, froth, reached, queue, rail, x, z } = this

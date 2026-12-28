@@ -38,16 +38,6 @@ const tile = /* glsl */`
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75), 0.6 * max(seam(around, 0.05), seam(down, 0.05)));
   }`
 
-const pool = /* glsl */`
-  {
-    vec2 p = vYacht.xz * 9.0;
-    vec2 a = vec2(drift_(p + uTime * 1.3), drift_(p.yx - uTime * 1.1 + 9.0)) - 0.5, b = vec2(drift_(p * 2.7 - uTime * 1.9), drift_(p.yx * 2.7 + uTime * 2.3)) - 0.5;
-    bump_ = vec3(a.x + 0.6 * b.x, 0.0, a.y + 0.6 * b.y) * 0.26;
-    float caught = pow(1.0 - abs(2.0 * drift_(p * 0.9 + a * 1.5 + uTime * 0.4) - 1.0), 5.0);
-    diffuseColor.rgb *= 0.8 + 1.1 * caught;
-    glow_ = vec3(0.06, 0.62, 0.66) * (0.35 + 0.7 * caught) * uLit * 0.55;
-  }`
-
 const glazing = /* glsl */`
   {
     vec3 way = normalize(vYacht - uEye);
@@ -74,4 +64,4 @@ const glazing = /* glsl */`
     glow_ = room * vec3(1.0, 0.84, 0.62) * awake * through * (0.012 + 0.42 * uLit * uLit) * exp(-0.10 * reach);
   }`
 
-export const FACES_GLSL = { shared, teak, varnish, cloth, tile, pool, glazing }
+export const FACES_GLSL = { shared, teak, varnish, cloth, tile, glazing }

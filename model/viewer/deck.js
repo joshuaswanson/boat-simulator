@@ -54,7 +54,7 @@ class Layer {
     const seaCovers = (g, open) => smoothstep(open - this.rail[g % flow.columns], 0.03, 0.13) * (flow.inside[g] ? smoothstep(open - bed[g], 0.03, 0.13) : 1)
     const drown = (g, height, deep) => {
       const open = sea.at(flow.x[g], flow.z[g]), settled = this.exposed[g] * smoothstep(open - this.rail[g % flow.columns], 0, 0.1) * smoothstep(deep, 0.45, 0.9) * (1 - smoothstep(Math.abs(open - height), 0.12, 0.38))
-      const swept = (flow.reached[g] > 0 || !flow.inside[g]) * smoothstep(flow.tipped, 0, 0.35)
+      const swept = (flow.reached[g] > 0 || !flow.inside[g]) * (flow.unrailed ? 1 : smoothstep(flow.tipped, 0, 0.35))
       drowned[g] = Math.max(Math.min(drowned[g] + (Math.max(settled, swept) - drowned[g]) * (swept ? swiftly : ease), swept ? 1 : seaCovers(g, open)), 0)
       motion[g * 4 + 3] = drowned[g]
       surface[g * 4] = height + Math.max(open + 0.012 - height, 0) * smoothstep(drowned[g], 0.1, 0.5)
@@ -94,7 +94,7 @@ class Layer {
       motion[o + 2] = wall && own - height > DROP ? 1 : 0
       if (!drowned) return
       if (flooding) {
-        drowned[g] = flow.tipped > 0.35 ? 1 : Math.min(drowned[g] + (1 - drowned[g]) * ease, seaCovers(g, level[c]))
+        drowned[g] = flow.unrailed || flow.tipped > 0.35 ? 1 : Math.min(drowned[g] + (1 - drowned[g]) * ease, seaCovers(g, level[c]))
         motion[o + 3] = drowned[g]
         surface[o] += Math.max(level[c] - height, 0) * smoothstep(drowned[g], 0.1, 0.5)
       } else drown(g, surface[o], wall ? deep : 0)

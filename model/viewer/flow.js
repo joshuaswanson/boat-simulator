@@ -51,9 +51,9 @@ export class SeaAlongside {
 
 export class DeckFlow {
   constructor(deck, rail) {
-    const { cell, start, columns, rows, inside, hooded, top, below, amidships = AMIDSHIPS, overwhelmed = OVERWHELMED, fastest = FASTEST, cockpit = true, freeing = FREEING_PORTS } = deck, n = columns * rows
+    const { cell, start, columns, rows, inside, hooded, top, below, amidships = AMIDSHIPS, overwhelmed = OVERWHELMED, fastest = FASTEST, cockpit = true, freeing = FREEING_PORTS, unrailed = false } = deck, n = columns * rows
     this.rail = rail
-    Object.assign(this, { cell, start, columns, rows, inside, hooded, n, amidships, overwhelmed, fastest, freeing, volume: 0, stir: 0, shipped: 0, tumbled: false, owed: 0 })
+    Object.assign(this, { cell, start, columns, rows, inside, hooded, n, amidships, overwhelmed, fastest, freeing, unrailed, volume: 0, stir: 0, shipped: 0, tumbled: false, owed: 0 })
     this.under = new Int32Array(n).fill(-1)
     const sheltered = []
     hooded.forEach((h, i) => { if (h) { this.under[i] = n + sheltered.length; sheltered.push(i) } })
@@ -240,11 +240,8 @@ export class DeckFlow {
     return Math.sqrt(energy / mass)
   }
 
-  letSeaIn(dt, up, sea) {
-    this.tipped = Math.max(1 - smoothstep(up.y, ...LAID_OVER), smoothstep(Math.min(...this.amidships.map(x => sea.at(x, 0))), ...this.overwhelmed))
-    this.reached.fill(0)
-    if (!this.tipped) return
-    const { n, columns, inside, open, under, bed, depth, froth, reached, queue, rail, x, z } = this
+  reachIn(sea, sillAt) {
+    const { n, columns, inside, open, under, bed, reached, queue, x, z } = this
     let waiting = 0
     const enter = (g, sill) => {
       if (!inside[g] || reached[g] === AWASH) return
@@ -254,16 +251,31 @@ export class DeckFlow {
       reached[g] = AWASH
       queue[waiting++] = g
     }
-    for (let g = columns; g < n - columns; g++) if (inside[g] && (open[g - 1] || open[g + 1] || open[g - columns] || open[g + columns])) enter(g, rail[g % columns])
+    reached.fill(0)
+    for (let g = columns; g < n - columns; g++) if (inside[g] && (open[g - 1] || open[g + 1] || open[g - columns] || open[g + columns])) enter(g, sillAt(g))
     for (let k = 0; k < waiting; k++) for (const step of [1, -1, columns, -columns]) enter(queue[k] + step, -Infinity)
-    const filling = (1 - Math.exp(-10 * dt)) * this.tipped, shedding = 1 - Math.exp(-5 * dt * this.tipped)
-    for (let i = 0; i < this.count; i++) {
-      if (open[i]) continue
-      if (i < n && reached[i] === AWASH) {
-        depth[i] += (Math.max(sea.at(x[i], z[i]) - bed[i], 0) - depth[i]) * filling
-        froth[i] += (0.5 - froth[i]) * filling
-      } else if (depth[i] > CLINGING) depth[i] -= (depth[i] - CLINGING) * shedding
+  }
+
+  levelWithTheSea(sea, share) {
+    const { n, open, bed, depth, froth, reached, x, z } = this
+    for (let i = 0; i < n; i++) {
+      if (open[i] || reached[i] !== AWASH) continue
+      depth[i] += (Math.max(sea.at(x[i], z[i]) - bed[i], 0) - depth[i]) * share
+      froth[i] += (0.5 - froth[i]) * share
     }
+  }
+
+  letSeaIn(dt, up, sea) {
+    if (this.unrailed) {
+      this.reachIn(sea, () => -Infinity)
+      this.levelWithTheSea(sea, 1)
+    }
+    this.tipped = Math.max(1 - smoothstep(up.y, ...LAID_OVER), smoothstep(Math.min(...this.amidships.map(x => sea.at(x, 0))), ...this.overwhelmed))
+    if (!this.tipped) return
+    const { n, columns, open, depth, reached, rail } = this, shedding = 1 - Math.exp(-5 * dt * this.tipped)
+    this.reachIn(sea, g => rail[g % columns])
+    this.levelWithTheSea(sea, (1 - Math.exp(-10 * dt)) * this.tipped)
+    for (let i = 0; i < this.count; i++) if (!open[i] && !(i < n && reached[i] === AWASH) && depth[i] > CLINGING) depth[i] -= (depth[i] - CLINGING) * shedding
   }
 
   refill(sea) {
@@ -310,7 +322,7 @@ export class DeckFlow {
   }
 
   ease(up, sea) {
-    const { n, bed, depth, open, head, tilt, reach, sunken, x, z, cell } = this, near = FRONT * cell, far = near * Math.SQRT2
+    const { n, bed, depth, open, head, tilt, reach, reached, sunken, x, z, cell } = this, near = FRONT * cell, far = near * Math.SQRT2
     for (let i = 0; i < this.count; i++) head[i] = bed[i] + depth[i]
     for (let g = 0; g < n; g++) {
       tilt[g] = (x[g] * up.x + z[g] * up.z) / up.y
@@ -325,7 +337,7 @@ export class DeckFlow {
     this.sweep((g, a, b, c, d) => {
       if (!open[g]) reach[g] = Math.min(reach[g], Math.max(Math.min(reach[a] + near, reach[b] + near, reach[c] + far, reach[d] + far), bed[g] + tilt[g] + Math.min(depth[g], SHEET)))
     })
-    for (let g = 0; g < n; g++) if (!open[g]) head[g] = reach[g] - tilt[g]
+    for (let g = 0; g < n; g++) if (!open[g]) head[g] = this.unrailed && reached[g] === AWASH ? sea.at(x[g], z[g]) : reach[g] - tilt[g]
   }
 }
 

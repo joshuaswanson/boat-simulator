@@ -9,7 +9,7 @@ import { createMainsail } from './mainsail.js'
 import { rig, animateRig } from './rigging.js'
 import { createWash, squall, waterHeight, weather } from './sea.js'
 import { Ship } from './ship.js'
-import { createSpars, spars } from './spars.js'
+import { createSpars, spars, unrig } from './spars.js'
 import { rainfall } from './weather.js'
 import { soak } from './wetness.js'
 
@@ -194,6 +194,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       model = scene
       lines = hull
       rig.uSun.value.copy(light)
+      unrig()
       model.traverse(o => {
         if (!o.isMesh) return
         animateRig(o)

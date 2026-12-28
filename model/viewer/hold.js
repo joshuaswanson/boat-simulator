@@ -18,7 +18,7 @@ export function describe(stations) {
 function inWorker(shape) {
   const worker = new Worker(new URL('./tank-worker.js', import.meta.url), { type: 'module' })
   worker.postMessage({ shape })
-  return { ask(order, answer) { worker.onmessage = e => answer(e.data); worker.postMessage(order) } }
+  return { ask(order, answer) { worker.onmessage = e => answer(e.data); worker.postMessage(order) }, close: () => worker.terminate() }
 }
 
 export class Hold {

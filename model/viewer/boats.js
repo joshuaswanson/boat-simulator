@@ -1,16 +1,9 @@
-import * as carrier from './carrier.js'
-import * as longship from './longship.js'
-import * as motoryacht from './motoryacht.js'
-import * as oilrig from './oilrig.js'
-import * as rowboat from './rowboat.js'
-import * as yacht from './yacht.js'
-
 export const BOATS = {
-  rowboat: { title: 'Rowboat', ...rowboat },
-  yacht: { title: 'Sailboat', ...yacht },
-  longship: { title: 'Viking longship', ...longship },
-  motoryacht: { title: 'Motor yacht', ...motoryacht },
-  oilrig: { title: 'Oil rig', ...oilrig },
-  carrier: { title: 'Aircraft carrier', ...carrier },
+  rowboat: { title: 'Rowboat', fetch: () => import('./rowboat.js') },
+  yacht: { title: 'Sailboat', fetch: () => import('./yacht.js') },
+  longship: { title: 'Viking longship', fetch: () => import('./longship.js') },
+  motoryacht: { title: 'Motor yacht', fetch: () => import('./motoryacht.js') },
+  oilrig: { title: 'Oil rig', fetch: () => import('./oilrig.js') },
+  carrier: { title: 'Aircraft carrier', fetch: () => import('./carrier.js') },
 }
 export const FIRST = 'yacht'

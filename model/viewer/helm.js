@@ -45,6 +45,7 @@ export function createHelmView(canvas, ship, { eye = EYE, roundTheSheet = ROUND_
     camera.fov = field * zoom
     camera.updateProjectionMatrix()
   }
+  const leaving = new AbortController(), until = { signal: leaving.signal }
   const spread = () => {
     const [a, b] = drags.values()
     return Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -54,7 +55,7 @@ export function createHelmView(canvas, ship, { eye = EYE, roundTheSheet = ROUND_
     if (!active) return
     canvas.setPointerCapture(e.pointerId)
     drags.set(e.pointerId, [e.clientX, e.clientY])
-  })
+  }, until)
   canvas.addEventListener('pointermove', e => {
     const from = drags.get(e.pointerId)
     if (!active || !from) return
@@ -64,16 +65,17 @@ export function createHelmView(canvas, ship, { eye = EYE, roundTheSheet = ROUND_
     const apart = drags.size === 2 && spread()
     drags.set(e.pointerId, [e.clientX, e.clientY])
     if (apart) setZoom(zoom * apart / Math.max(spread(), 1))
-  })
-  for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, e => drags.delete(e.pointerId))
+  }, until)
+  for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, e => drags.delete(e.pointerId), until)
   canvas.addEventListener('wheel', e => {
     if (!active) return
     e.preventDefault()
     setZoom(zoom * Math.exp(clamp(e.deltaY, -60, 60) * 0.0025))
-  }, { passive: false })
+  }, { passive: false, ...until })
 
   return {
     camera,
+    release: () => leaving.abort(),
     get zoom() { return zoom },
     set zoom(wanted) { setZoom(wanted) },
     setActive(on) {

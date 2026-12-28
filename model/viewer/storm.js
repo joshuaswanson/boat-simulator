@@ -1,14 +1,15 @@
 import * as THREE from 'three'
+import { clearTheCard } from './ashore.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createMurk, createSea, createSky, flash, seenHeight, squall, submerged, updateSquall, setForce, weather } from './sea.js'
 import { createSpray, createSpindrift, createRain, shelter } from './weather.js'
 import { createLightning } from './lightning.js'
 import { createHelmView } from './helm.js'
-import { immersed } from './beneath.js'
+import { beneath, immersed } from './beneath.js'
 import { createShark } from './shark.js'
 import { createDolphins } from './dolphins.js'
 import { createWhale } from './whale.js'
-import { fill, onSetSail } from './title.js'
+import { createLine, fill, onSetSail } from './title.js'
 import { createPad } from './pad.js'
 import { createWaterline } from './waterline.js'
 import { createLens } from './lens.js'
@@ -17,6 +18,7 @@ import { BOATS, FIRST } from './boats.js'
 import { createPicker } from './picker.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
+const touchFirst = matchMedia('(pointer: coarse)').matches
 const LIGHT = new THREE.Vector3(0.62, 0.42, -0.66).normalize()
 const UP = new THREE.Vector3(0, 1, 0)
 
@@ -39,7 +41,7 @@ scene.add(ambient)
 
 const sun = new THREE.DirectionalLight(0xfff0dc, 1.5)
 sun.castShadow = true
-sun.shadow.mapSize.set(4096, 4096)
+sun.shadow.mapSize.setScalar(touchFirst ? 2048 : 4096)
 sun.shadow.bias = -0.0003
 sun.shadow.normalBias = 0.02
 sun.shadow.radius = 5
@@ -102,11 +104,15 @@ const HELM = { KeyA: 1, ArrowLeft: 1, KeyD: -1, ArrowRight: -1 }, THROTTLE = { K
 const held = new Set(), steering = document.querySelectorAll('#steering button'), views = document.querySelectorAll('#view button')
 const pad = createPad(document.getElementById('pad'))
 const drift = new THREE.Vector2(3, 0), spray = createSpray(drift), sound = createSound(document.getElementById('sound'))
-const fleet = Object.fromEntries(Object.entries(BOATS).map(([name, { createVessel, framing }]) => {
-  const vessel = createVessel({ renderer, scene, light: LIGHT, drift, spray, sound })
-  return [name, { framing, vessel, helm: createHelmView(renderer.domElement, vessel.ship, framing.seat) }]
-}))
-let { framing, vessel, helm, sea } = fleet[FIRST], { ship } = vessel, boat = ship.group
+async function hire(name) {
+  const { createVessel, framing } = await BOATS[name].fetch(), vessel = createVessel({ renderer, scene, light: LIGHT, drift, spray, sound })
+  return { name, framing, vessel, helm: createHelmView(renderer.domElement, vessel.ship, framing.seat) }
+}
+async function fitOut({ vessel }, progress) {
+  const { hull, deck } = await vessel.load(progress)
+  return createSea(hull, deck, LIGHT, vessel.washed, vessel.aboardWater.surface)
+}
+let { name: berthed, framing, vessel, helm } = await hire(FIRST), { ship } = vessel, boat = ship.group, sea
 const aboutShip = { velocity: drift, get heading() { return ship.heading }, get room() { return framing.room ?? 0 } }
 function frameBoat() {
   aimSun()
@@ -182,30 +188,70 @@ addEventListener('keydown', e => {
   setPaused(!paused)
 })
 const picker = createPicker(BOATS, FIRST, name => changeBoat(name))
-let justChanged = false
-function changeBoat(name) {
-  if (fleet[name].vessel === vessel) return
-  const { heading } = ship, { scale = 1 } = framing, seen = camera.position.clone().sub(controls.target), { zoom } = helm
+let justChanged = false, changing = false, chosen = FIRST, onDrawn = null
+const still = document.getElementById('still'), line = createLine(document.getElementById('changing')), nextFrame = () => new Promise(requestAnimationFrame)
+
+function holdPicture() {
+  const { domElement: seen } = renderer
+  Object.assign(still, { width: seen.width, height: seen.height })
+  still.getContext('2d').drawImage(seen, 0, 0)
+  line.empty()
+  document.body.classList.add('changing')
+}
+
+function putAshore() {
   helm.setActive(false)
+  helm.release()
+  vessel.release?.()
   scene.remove(vessel.root, sea.mesh)
-  ;({ framing, vessel, helm, sea } = fleet[name])
+  clearTheCard(scene, renderer, [surroundings, surroundings.texture, beneath.uBeneath.value])
+}
+
+async function changeTo(name) {
+  const { heading } = ship, { scale = 1 } = framing, seen = camera.position.clone().sub(controls.target), { zoom } = helm
+  putAshore()
+  const next = await hire(name)
+  sea = await fitOut(next, () => {})
+  ;({ name: berthed, framing, vessel, helm } = next)
   ;({ ship } = vessel)
   boat = ship.group
   vessel.embark(heading)
+  vessel.settle?.()
+  lastHeading = ship.heading
   scene.add(vessel.root, sea.mesh)
   frameBoat()
   camera.position.copy(controls.target).add(seen.multiplyScalar((framing.scale ?? 1) / scale))
   levelTarget()
   if (!aboard) glide.left = 1
-  justChanged = true
   castOff = 1
   raised = 0
   chasing = false
   if (auto) ship.holdCourse()
   setAboard(aboard)
   helm.zoom = zoom
+}
+
+async function changeBoat(name) {
+  chosen = name
   picker.show(name)
+  if (changing || onDrawn || chosen === berthed) return
+  await new Promise(drawn => { onDrawn = drawn })
+  THREE.DefaultLoadingManager.onProgress = (_, loaded, total) => line.fill(0.9 * loaded / Math.max(total, 4))
+  await nextFrame()
+  await nextFrame()
+  try {
+    while (chosen !== berthed) await changeTo(chosen)
+    await Promise.all([vessel.root, sea.mesh].map(part => renderer.compileAsync(part, camera, scene)))
+  } catch (e) {
+    return fail(e)
+  }
+  line.fill(1)
+  justChanged = true
+  changing = false
   sharpen()
+  await nextFrame()
+  await nextFrame()
+  document.body.classList.remove('changing')
 }
 const again = document.getElementById('again')
 again.addEventListener('click', () => { vessel.renew(); again.blur() })
@@ -214,7 +260,6 @@ const lens = createLens()
 const waterline = createWaterline()
 scene.add(spray.points, rain.lines, ...lens.meshes, waterline.mesh, ...lightning.objects)
 
-const touchFirst = matchMedia('(pointer: coarse)').matches
 document.body.classList.toggle('touch', touchFirst)
 addEventListener('pointerdown', e => { if (e.pointerType === 'touch') document.body.classList.add('touch') }, true)
 
@@ -363,12 +408,23 @@ function dive(aboardWater) {
   return depth
 }
 
+function drawScene() {
+  renderer.render(scene, aboard ? helm.camera : camera)
+  if (!onDrawn) return
+  holdPicture()
+  changing = true
+  onDrawn()
+  onDrawn = null
+}
+
+function fail(e) {
+  document.getElementById('error').textContent = 'The boat could not be loaded. Reload the page to try again.'
+  document.body.classList.add('stranded')
+  console.error(e)
+}
+
 async function start() {
-  await Promise.all(Object.entries(fleet).map(async ([name, member]) => {
-    const { hull, deck } = await member.vessel.load(name === FIRST ? share => { fill(0.95 * share) } : () => {})
-    member.sea = createSea(hull, deck, LIGHT, member.vessel.washed, member.vessel.aboardWater.surface)
-  }))
-  ;({ sea } = fleet[FIRST])
+  sea = await fitOut({ vessel }, share => { fill(0.95 * share) })
   scene.add(sea.mesh)
   const shark = createShark(renderer, scene)
   const dolphins = createDolphins(renderer, scene, aboutShip, splashOf, sound.splash)
@@ -383,7 +439,6 @@ async function start() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) castOff = 1
     approach(0)
   })
-  for (const waiting of Object.values(fleet)) if (waiting.vessel !== vessel) for (const part of [waiting.vessel.root, waiting.sea.mesh]) renderer.compileAsync(part, camera, scene)
   const advance = dt => {
     t += dt
     changeWeather(t, dt)
@@ -407,7 +462,8 @@ async function start() {
     document.body.classList.toggle('wrecked', Boolean(vessel.wrecked))
   }
   if (['127.0.0.1', 'localhost'].includes(location.hostname)) window.storm = {
-    fleet, changeBoat, weather, camera, controls, waterline, lens, dolphins, whale, setPaused, setAboard,
+    boats: BOATS, changeBoat, renderer, weather, camera, controls, waterline, lens, dolphins, whale, setPaused, setAboard,
+    get changing() { return changing },
     get ship() { return ship },
     get vessel() { return vessel },
     get helm() { return helm },
@@ -422,6 +478,7 @@ async function start() {
     },
   }
   renderer.setAnimationLoop(now => {
+    if (changing) return void (last = now)
     const { model, aboardWater } = vessel
     const dt = Math.min((now - last) / 1000, 0.05)
     keepUp((now - last) / 1000)
@@ -452,7 +509,7 @@ async function start() {
       else lens.update(paused ? 0 : dt, depth, helm.camera, rain)
       spray.resize(renderer.domElement.height, helm.camera.fov)
       vessel.sound(helm.camera)
-      return renderer.render(scene, helm.camera)
+      return drawScene()
     }
     spray.resize(renderer.domElement.height, camera.fov)
     const restore = ride()
@@ -461,12 +518,9 @@ async function start() {
     shark.update(paused ? 0 : dt, sunk, camera)
     lens.update(paused ? 0 : dt, sunk, camera)
     vessel.sound(camera)
-    renderer.render(scene, camera)
+    drawScene()
     restore()
   })
 }
 
-start().catch(e => {
-  document.getElementById('error').textContent = 'The boat could not be loaded. Reload the page to try again.'
-  console.error(e)
-})
+start().catch(fail)

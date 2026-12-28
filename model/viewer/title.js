@@ -1,16 +1,30 @@
-const line = document.getElementById('loading'), button = document.getElementById('go')
-let loaded = 0, shown = 0, last = performance.now()
+const button = document.getElementById('go')
 
-function draw(now) {
-  shown += (loaded - shown) * (1 - Math.exp(-5 * Math.min((now - last) / 1000, 0.1)))
-  last = now
-  if (shown > 0.999) shown = 1
-  line.style.setProperty('--loaded', shown)
-  if (shown < 1) requestAnimationFrame(draw)
+export function createLine(element) {
+  let loaded = 0, shown = 0, last = 0, drawing = false
+  function draw(now) {
+    shown += (loaded - shown) * (1 - Math.exp(-5 * Math.min((now - last) / 1000, 0.1)))
+    last = now
+    if (shown > 0.999) shown = 1
+    element.style.setProperty('--loaded', shown)
+    drawing = shown < 1
+    if (drawing) requestAnimationFrame(draw)
+  }
+  return {
+    fill(share) {
+      loaded = Math.min(Math.max(share, loaded), 1)
+      if (drawing) return
+      drawing = true
+      last = performance.now()
+      requestAnimationFrame(draw)
+    },
+    empty() {
+      loaded = shown = 0
+      element.style.setProperty('--loaded', 0)
+    },
+  }
 }
-requestAnimationFrame(draw)
-
-export const fill = share => { loaded = Math.min(share, 1) }
+export const { fill } = createLine(document.getElementById('loading'))
 
 export function onSetSail(begin) {
   fill(1)

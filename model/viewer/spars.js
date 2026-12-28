@@ -32,6 +32,8 @@ function rigLine(a, b, foot, top) {
 }
 const FORESTAY = rigLine(0, 1, STAY.foot, STAY.top)
 
+export const unrig = () => { lines.length = FORESTAY + 1 }
+
 export const TETHER_DECLARE = /* glsl */`
   attribute vec4 tether;
   uniform mat4 uSpar[2];

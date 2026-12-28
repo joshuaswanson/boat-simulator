@@ -132,6 +132,8 @@ const LONGSHIP_SEEN = /* glsl */`
     return true;
   }`
 
+const GALLEON_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 5.3').replace('> 0.2) return false', '> 0.4) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(mix(vec3(0.030, 0.021, 0.015), vec3(0.075, 0.046, 0.029), uFair), vec3(0.010), max(step(0.7, h.y) * step(h.y, 1.3), step(2.8, h.y) * step(h.y, 3.1)))')
+
 const LINER_SEEN = /* glsl */`
   bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
     vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way + 1e-5;
@@ -184,6 +186,7 @@ export const GREAT_SHIPS = {
   carrier: { ...SCALED, seen: CARRIER_SEEN, glow: NO_GLOW },
   liner: { ...SCALED, size: 0.8458, taller: 1.1, wake: 15, taper: 'mix(0.42, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.9, begins: 'smoothstep(14.0, 4.0, b.x + 5.0 * (roil - 0.5))', seen: LINER_SEEN, glow: NO_GLOW },
   longship: { ...SCALED, size: 0.0751, longer: 1.8, taller: 1.5, alongside: 1.2, wake: 13, jets: 4, step: 0.2, taper: 'mix(0.07, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.62, clearBeneath: 'collar *= smoothstep(-5.0, -0.8, d); foam *= smoothstep(-5.0, -0.8, d);', seen: LONGSHIP_SEEN, glow: NO_GLOW },
+  galleon: { ...SCALED, size: 0.1186, longer: 1.9, taller: 1.7, alongside: 1.25, wake: 17, jets: 7, step: 0.3, taper: 'mix(0.30, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.60, begins: 'smoothstep(12.0, -10.0, b.x + 26.0 * (roil - 0.5))', seen: GALLEON_SEEN, glow: NO_GLOW },
   ironclad: { ...SCALED, size: 0.2057, longer: 1.7, taller: 1.7, alongside: 1.25, wake: 44, jets: 25, step: 0.4, taper: 'mix(0.80, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.60, begins: 'smoothstep(4.0, -26.0, b.x - 86.0 * (1.0 - sqrt(max(1.0 - square(nearest / 63.0), 0.0))) + 52.0 * (roil - 0.5))', seen: IRONCLAD_SEEN, glow: NO_GLOW },
   yacht: { ...SCALED, size: 0.1451, longer: 2.2, taller: 2.1, alongside: 1.3, wake: 21, jets: 10.5, step: 0.3, taper: 'mix(0.66, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.8, begins: 'smoothstep(-1.0, -5.0, b.x) * smoothstep(0.0, -58.0, b.x + 56.0 * (roil - 0.5) - 13.0 * exp(-square((nearest - 10.5) / 6.0)))', clearBeneath: 'collar *= smoothstep(-0.9, 0.3, d) * smoothstep(5.0, 24.0, b.x); foam *= smoothstep(-0.9, 0.3, d);', seen: YACHT_SEEN, glow: YACHT_GLOW },
 }

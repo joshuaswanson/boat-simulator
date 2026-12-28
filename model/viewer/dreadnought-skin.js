@@ -20,7 +20,7 @@ const LOOKS = {
   wheel: { color: 0x74401f, roughness: 0.2, face: 'turned' }, wheelbrass: { color: 0xf3d6a0, roughness: 0.17, metalness: 1 }, wheelrope: { color: 0xb9a684, roughness: 0.95 }, bezel: { color: 0xf3d6a0, roughness: 0.15, metalness: 1 }, facing: { color: 0xffffff, roughness: 0.32, printed: 'dials' },
 }
 
-const NOISE = /* glsl */`
+export const NOISE = /* glsl */`
   float lump(vec3 p) {
     vec3 i = floor(p), f = p - i;
     f *= f * (3.0 - 2.0 * f);
@@ -109,7 +109,7 @@ const FACES = {
     }`,
 }
 
-const LIGHTING = /* glsl */`
+export const LIGHTING = /* glsl */`
   float open_ = pow(texture2D(uDay, vLight).r, 3.0), upward = dot(normalize(vUpright), normal), lamps_ = pow(texture2D(uLamps, vLight).r, 3.0) * ${LAMPS_BRIGHTEST.toFixed(3)};
   float shade_ = clamp(open_ / (${OPEN_SKY.toFixed(2)} * (0.65 + 0.35 * upward)), 0.0, 1.0);
   float shine_ = clamp(pow(clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0) + shade_, exp2(-16.0 * material.roughness - 1.0)) - 1.0 + shade_, 0.0, 1.0);

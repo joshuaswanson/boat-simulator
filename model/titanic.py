@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from motoryacht_kit import *
 from room_bake import assemble, bake, look
 from titanic_lines import A, B, BOAT, C, D, DRAUGHT, HALF, POST, STEM, STERN, breadth, clamp, ease, lerp, sheer, stem, stern
-from titanic_sidelights import A_WINDOWS, B_WINDOWS, C_ROUND, C_SQUARE, FORECASTLE, HULL, POOP
+from titanic_sidelights import A_WINDOWS, B_WINDOWS, C_FORWARD, C_ROUND, C_SMALL, C_SQUARE, FORECASTLE_PORT, FORECASTLE_STARBOARD, HULL, POOP
 
 COLOURS = {
     "hull": ((0.012, 0.012, 0.013), 0.4), "gold": ((0.55, 0.33, 0.05), 0.4), "white": ((0.80, 0.80, 0.77), 0.45), "red": ((0.20, 0.035, 0.022), 0.6), "pine": ((0.50, 0.37, 0.22), 0.7), "roof": ((0.36, 0.38, 0.39), 0.7),
@@ -18,8 +18,10 @@ COLOURS = {
 FUNNELS = (58.9, 22.7, -12.6, -47.9)
 RAKE = 0.1735
 AFT_OF_BRIDGE_DECK, FRONT, WELL, FORECASTLE_BREAK, POOP_BREAK = -85.9, 76.6, 79.2, 94.2, -102.0
-FORE_END, ENCLOSED = 74.4, 66.6
-STEERING = (74.1, 0, BOAT + sheer(75) + 1.26)
+FORE_END = 74.4
+BRIDGE_SWEEP, PROMENADE_SWEEP = 2.95, 0.95
+PROMENADE, ENCLOSED = (5.85, 8.28), (68.1, 66.8)
+CABINS = (-65.6, -63.6), (72.7, 70.6)
 at_level = lambda level: lambda x: level + sheer(x)
 SIDES = (1, -1)
 
@@ -70,6 +72,14 @@ def plating(mat, x0, x1, low, high, out=0.0, rows=1, step=2.0):
         sheet(mat, [[V((x, side * (breadth(x, min(z, 13.6)) + out), z)) for x in stations(x0, x1, step) for z in (lerp(low(x), high(x), r / rows),)] for r in range(rows + 1)], ((x0 + x1) / 2, 0, low((x0 + x1) / 2)))
 
 
+def quarter(sill, head, level, low, high, half):
+    """the plating that sweeps up in a quarter round where an open bay ends"""
+    for side in SIDES:
+        rows = [[V((x, side * half(x), level + sheer(x) + h)) for x, h in ((sill + (head - sill) * math.sin(t), high - (high - low) * math.cos(t)), (head, high - (high - low) * math.cos(t)))] for t in np.linspace(0, math.pi / 2, 13)]
+        for ref in (0, side * 60):
+            sheet("white", rows, (sill, ref, level))
+
+
 def around_the_stern(z):
     """points round the counter from the poop break on one side to the other"""
     xs = [lerp(POOP_BREAK, stern(z), 1 - (1 - k / 40) ** 2.4) for k in range(41)]
@@ -80,7 +90,9 @@ def around_the_stern(z):
 def white_works():
     c, b, a, boat = (at_level(v) for v in (C, B, A, BOAT))
     plating("white", AFT_OF_BRIDGE_DECK, WELL, c, b, rows=2)
-    plating("white", -60.5, 71.5, b, a, rows=2)
+    plating("white", CABINS[0][1], CABINS[1][1], b, a, rows=2)
+    for sill, head in CABINS:
+        quarter(sill, head, B, 1.12, A - B, lambda x: breadth(x, 13.4))
     plating("white", FORECASTLE_BREAK, stem(C + 3.75) - 0.02, c, b, rows=2, step=1.2)
     rows = [[V((p.x, p.y, lerp(C, B, h) + sheer(p.x))) for p in around_the_stern(12.4)] for h in (0, 0.5, 1)]
     sheet("white", rows, (-112, 0, 12))
@@ -90,8 +102,10 @@ def white_works():
         sheet("white", [[V((x, y, z + sheer(x))) for y in np.linspace(-wide, wide, 9)] for z in (z0, z1)], (x + back * 5, 0, 10))
 
 
-def deck(mat, x0, x1, level, over=0.0, camber=0.14, half=None):
+def deck(mat, x0, x1, level, over=0.0, camber=0.14, half=None, wells=()):
     wide = half or (lambda x: breadth(x, min(level + sheer(x), 13.6)) + over)
+    if wells:
+        return pierced(mat, x0, x1, wide, lambda x, y: level + sheer(x) + camber * (1 - (y / wide(x)) ** 2) * (wide(x) / HALF) ** 2, wells)
     rows = []
     for x in stations(x0, x1, 3.0):
         w = wide(x)
@@ -99,30 +113,53 @@ def deck(mat, x0, x1, level, over=0.0, camber=0.14, half=None):
     sheet(mat, rows, (0, 0, -300))
 
 
-def edging(x0, x1, level, over, thick=0.34, half=None):
+def pierced(mat, x0, x1, wide, height, wells, up=True):
+    """a deck of even breadth with (x0, x1, y0, y1) stairwells cut through it"""
+    w = wide(x0)
+    xs = sorted({*stations(x0, x1, 3.0), *(v for well in wells for v in well[:2])})
+    ys = sorted({*np.linspace(-w, w, 9), *(v for well in wells for v in well[2:])})
+    verts = [V((x, y, height(x, y))) for x in xs for y in ys]
+    n, faces = len(ys), []
+    for i, (xa, xb) in enumerate(zip(xs, xs[1:])):
+        for k, (ya, yb) in enumerate(zip(ys, ys[1:])):
+            if not any(a < (xa + xb) / 2 < b and c < (ya + yb) / 2 < d for a, b, c, d in wells):
+                q = [i * n + k, (i + 1) * n + k, (i + 1) * n + k + 1, i * n + k + 1]
+                faces.append(q if up else q[::-1])
+    f.add(mat, verts, faces)
+
+
+def edging(x0, x1, level, over, thick=0.34, half=None, wells=()):
     """the painted edge and underside of a deck that shows from outboard"""
     wide = half or (lambda x: breadth(x, 13.6) + over)
     for side in SIDES:
         sheet("white", [[V((x, side * wide(x), level + sheer(x) + d)) for x in stations(x0, x1, 3.0)] for d in (0.03, -thick)], (0, 0, level))
-    sheet("white", [[V((x, w * t, level + sheer(x) - thick)) for t in (-1, -0.5, 0, 0.5, 1) for w in (wide(x),)] for x in stations(x0, x1, 3.0)], (0, 0, 300))
+    if not wells:
+        return sheet("white", [[V((x, w * t, level + sheer(x) - thick)) for t in (-1, -0.5, 0, 0.5, 1) for w in (wide(x),)] for x in stations(x0, x1, 3.0)], (0, 0, 300))
+    pierced("white", x0, x1, wide, lambda x, y: level + sheer(x) - thick, wells, up=False)
+    for a, b, c, d in wells:
+        ring = [(a, c), (b, c), (b, d), (a, d)]
+        sheet("white", [[V((x, y, level + sheer(x) + h)) for x, y in ring] for h in (0.16, -thick)], ((a + b) / 2, (c + d) / 2, level), flip=True, closed=True)
 
 
 def boat_deck_half(x):
     return 14.3
 
 
-def front_at(y):
+def front_at(y, sweep=BRIDGE_SWEEP):
     """how far forward the curved face of the bridge stands"""
-    return 77.45 - 2.95 * (abs(y) / 14.3) ** 2.2
+    return 77.45 - sweep * (abs(y) / 14.3) ** 2.2
 
 
-def fore_edge(level, half, back, under=0.34):
+def fore_edge(level, half, back, sweep=BRIDGE_SWEEP, under=0.34):
     """a deck's curved forward end with its painted edge"""
     ys = np.linspace(-half, half, 37)
-    rows = [[V((lerp(back, front_at(y) - 0.05, t), y, level + sheer(back) + 0.02)) for y in ys] for t in (0, 1)]
+    rows = [[V((lerp(back, front_at(y, sweep) - 0.05, t), y, level + sheer(back) + 0.02)) for y in ys] for t in (0, 1)]
     sheet("pine", rows, (back, 0, -300))
     sheet("white", [[p - V((0, 0, under)) for p in row] for row in rows], (back, 0, 300))
     sheet("white", [[p + V((0, 0, h)) for p in rows[1]] for h in (0.03, -under)], (back - 20, 0, level))
+
+
+STAIRWELLS = [(-84.0, -81.35, y - 0.62, y + 0.62) for y in (11.6, -11.6)]
 
 
 def decks():
@@ -131,11 +168,11 @@ def decks():
     deck("pine", POOP_BREAK - 0.5, AFT_OF_BRIDGE_DECK + 0.5, C)
     deck("pine", STERN + 0.15, POOP_BREAK, B, half=lambda x: breadth(x, 12.4))
     deck("pine", AFT_OF_BRIDGE_DECK, WELL, B)
-    deck("pine", AFT_OF_BRIDGE_DECK, FORE_END, A, 0.25)
+    deck("pine", AFT_OF_BRIDGE_DECK, FORE_END, A, 0.25, wells=STAIRWELLS)
     deck("pine", -75.4, FORE_END, BOAT, 0.3, half=boat_deck_half)
-    edging(AFT_OF_BRIDGE_DECK, FORE_END, A, 0.25)
+    edging(AFT_OF_BRIDGE_DECK, FORE_END, A, 0.25, wells=STAIRWELLS)
     edging(-75.4, FORE_END, BOAT, 0.3, half=boat_deck_half)
-    fore_edge(A, 14.3, FORE_END)
+    fore_edge(A, 14.3, FORE_END, PROMENADE_SWEEP)
     fore_edge(BOAT, 14.3, FORE_END)
     for x, level, half in ((AFT_OF_BRIDGE_DECK, A, breadth(-85.9, 13.6) + 0.25), (-75.4, BOAT, 14.3)):
         sheet("white", [[V((x, y, level + sheer(x) + d)) for y in (-half, 0, half)] for d in (0.03, -0.34)], (x + 5, 0, level))
@@ -240,16 +277,17 @@ def side_lights():
             port(x, z, side, 0.17, "hull")
         for x in POOP:
             port(x, B + sheer(x) - 1.25, side, 0.17, "white")
-        for x in FORECASTLE:
+        for x in FORECASTLE_PORT if side > 0 else FORECASTLE_STARBOARD:
             port(x, B + sheer(x) - 1.25, side, 0.18, "white")
-        for x in C_ROUND:
-            port(x, C + sheer(x) + 1.55, side, 0.23, "white")
+        for xs, r in ((C_ROUND, 0.25), (C_FORWARD, 0.19), (C_SMALL, 0.13)):
+            for x in xs:
+                port(x, C + sheer(x) + 1.55, side, r, "white")
         for x in C_SQUARE:
-            framed("glass", x, breadth(x, 11) + 0.0, C + sheer(x) + 1.45, 0.75, 0.95, side)
+            framed("glass", x, breadth(x, 11) + 0.0, C + sheer(x) + 1.45, 0.62, 0.95, side)
         for x, w in B_WINDOWS:
             framed("glass", x, breadth(x, 13.4), B + sheer(x) + 1.45, w, 1.18, side)
         for x in A_WINDOWS:
-            framed("glass", x, 14.32, A + sheer(x) + 1.72, 0.66, 0.95, side)
+            framed("glass", x, 14.32, A + sheer(x) + 1.72, 0.80, 1.05, side)
         for k in range(26):
             x = -58.5 + 2.55 * k
             framed("glass", x + (0.4 if k % 3 else -0.3), 8.8, A + sheer(x) + 1.45, 1.05, 1.5, side, arched=True, bars=1, rim="teak")
@@ -267,34 +305,40 @@ def bridge_front(x, level, half, n, tall, w, h, up):
 def superstructure_sides():
     a = at_level(A)
     out = lambda x: breadth(x, 13.6) + 0.22
+    for sill, head in (PROMENADE, ENCLOSED):
+        quarter(sill, head, A, 1.08, BOAT - A - 0.3, out)
     for side in SIDES:
-        for x0, x1, low, high in ((-75.4, 7.2, 0.0, 1.08), (7.2, ENCLOSED, 0.0, BOAT - A - 0.3), (ENCLOSED, FORE_END, 0.0, 1.12)):
+        for x0, x1, low, high in ((-75.4, PROMENADE[1], 0.0, 1.08), (PROMENADE[1], ENCLOSED[1], 0.0, BOAT - A - 0.3), (ENCLOSED[1], front_at(14.3, PROMENADE_SWEEP), 0.0, 1.12)):
             xs = stations(x0, x1, 2.0)
             for skin, ref in ((out, 0), (lambda x: out(x) - 0.05, 60)):
                 sheet("white", [[V((x, side * skin(x), a(x) + h)) for x in xs] for h in (low, high)], (0, side * ref, A + 0.5))
             if high < 2:
                 f.tube("white", [V((x, side * (out(x) - 0.02), a(x) + high)) for x in xs], 0.05, 6)
-        for x in np.arange(-75.2, 7.3, 2.65):
+        for x in np.arange(PROMENADE[0] - 0.1, -75.4, -2.743):
             f.box("white", (x, side * (out(x) - 0.07), a(x) + (BOAT - A) / 2), (0.16, 0.12, BOAT - A - 0.2), 0.01, 1)
-        for x in (ENCLOSED, 68.4, 71.0, 73.6):
+        for x in (69.6, 72.0, 74.0):
             f.box("white", (x, side * (out(x) - 0.07), a(x) + (BOAT - A) / 2), (0.22, 0.12, BOAT - A - 0.2), 0.01, 1)
         b = at_level(B)
-        for x in list(np.arange(-85.6, -60.6, 2.5)) + [71.5, 73.4]:
+        for x in list(np.arange(-85.6, -66.0, 2.5)) + [73.4, 76.0]:
             f.box("white", (x, side * (breadth(x, 13.4) - 0.1), b(x) + (A - B) / 2), (0.16, 0.14, A - B - 0.2), 0.01, 1)
-        sheet("white", [[V((x, side * (breadth(x, 13.4) - 0.05), b(x) + h)) for x in stations(71.5, WELL, 1.5)] for h in (0, 1.15)], (0, 0, B))
-        sheet("white", [[V((x, side * (breadth(x, 13.4) - 0.1), b(x) + h)) for x in stations(71.5, WELL, 1.5)] for h in (0, 1.15)], (74, side * 60, B))
+        sheet("white", [[V((x, side * (breadth(x, 13.4) - 0.05), b(x) + h)) for x in stations(CABINS[1][1], WELL, 1.5)] for h in (0, 1.15)], (0, 0, B))
+        sheet("white", [[V((x, side * (breadth(x, 13.4) - 0.1), b(x) + h)) for x in stations(CABINS[1][1], WELL, 1.5)] for h in (0, 1.15)], (74, side * 60, B))
     for level, top in ((A, BOAT), (B, A)):
         x = 72.6 if level == A else 73.2
         wide = 14.1 if level == B else 8.8
-        sheet("white", [[V((x, y, z + sheer(x))) for y in np.linspace(-wide, wide, 7)] for z in (level, top - 0.3)], (x - 5, 0, level))
+        if level == B:
+            sheet("white", [[V((x, y, z + sheer(x))) for y in np.linspace(-wide, wide, 7)] for z in (level, top - 0.3)], (x - 5, 0, level))
         bridge_front(x, level, wide - 0.8, 9 if level == A else 11, top - level, 0.72, 1.0, 1.5)
     for skin, back in ((0.0, -8), (-0.06, 40)):
-        sheet("white", [[V((front_at(y) + skin, y, A + sheer(FORE_END) + h)) for y in np.linspace(-14.3, 14.3, 37)] for h in (-0.3, 1.12)], (FRONT + back, 0, A))
-        sheet("white", [[V((WELL + skin, y, B + sheer(WELL) + h)) for y in np.linspace(-13.7, 13.7, 9)] for h in (0, 1.12)], (WELL + back, 0, B))
+        sheet("white", [[V((front_at(y, PROMENADE_SWEEP) + skin, y, A + sheer(FORE_END) + h)) for y in np.linspace(-14.3, 14.3, 37)] for h in (-0.3, 1.12)], (FRONT + back, 0, A))
+        for span in clear_of_stairs(WELL, B, 13.7):
+            sheet("white", [[V((WELL + skin, y, B + sheer(WELL) + h)) for y in np.linspace(*span, 5)] for h in (0, 1.12)], (WELL + back, 0, B))
     for y in np.linspace(-13.9, 13.9, 8):
         f.box("white", (front_at(y) - 0.1, y, A + sheer(FORE_END) + 1.45), (0.14, 0.2, BOAT - A - 0.2), 0.01, 1)
     for x, back in ((WELL, 1), (AFT_OF_BRIDGE_DECK, -1), (POOP_BREAK, 1), (FORECASTLE_BREAK, -1)):
         for y in np.linspace(-9.5, 9.5, 8):
+            if any(abs(head[0] - x) < 0.3 and abs(abs(y) - off) < 0.95 for _, _, head, off, _ in FLIGHTS):
+                continue
             with f.wall((x, y, C + sheer(x) + 1.5), (0, back, 0), (0, 0, 1)):
                 window("glass", 0.55, 0.55, bars=0)
 
@@ -472,7 +516,7 @@ def rails():
         guard([(x, side * (breadth(x, 13.6) - 0.12), B + sheer(x) + 0.03) for x in stations(FORECASTLE_BREAK + 0.1, 132.6, 1.6)])
         guard([(x, side * 14.15, BOAT + sheer(x) + 0.03) for x in stations(-74.9, -70.0, 1.5)])
         guard([(x, side * (breadth(x, 13.6) + 0.1), A + sheer(x) + 0.03) for x in stations(AFT_OF_BRIDGE_DECK + 0.1, -75.6, 1.5)])
-        guard([(x, side * (breadth(x, 13.6) - 0.1), B + sheer(x) + 0.03) for x in stations(AFT_OF_BRIDGE_DECK + 0.1, -60.6, 1.5)])
+        guard([(x, side * (breadth(x, 13.6) - 0.1), B + sheer(x) + 0.03) for x in stations(AFT_OF_BRIDGE_DECK + 0.1, CABINS[0][1], 1.5)])
         solid = [(x, side * 14.2, BOAT + sheer(x)) for x in stations(-26.4, 24.8, 3)]
         for d, ref in ((0, 0), (-0.05, 60)):
             sheet("white", [[V(p) + V((0, side * d, h)) for p in solid] for h in (0, 1.1)], (0, side * ref, BOAT))
@@ -485,10 +529,15 @@ def rails():
         for name in ("lounge_roof", "smoke_roof", "officers"):
             x0, x1, y0, y1, tall = BOXES[name]
             y = y1 if side > 0 else y0
-            guard([(x, y, BOAT + sheer(x) + tall + 0.12) for x in stations(x0, x1, 3)], 1.0, 3, 1.8, "white")
+            for a, b in ((x0, STEPS_UP - 0.45), (STEPS_UP + 0.45, x1)) if name == "lounge_roof" else ((x0, x1),):
+                guard([(x, y, BOAT + sheer(x) + tall + 0.12) for x in stations(a, b, 3)], 1.0, 3, 1.8, "white")
     guard([(p.x * 0.999, p.y * 0.985, B + sheer(p.x) + 0.03) for p in around_the_stern(12.4)])
     for x, level, half in ((FORECASTLE_BREAK + 0.15, B, 11.0), (POOP_BREAK - 0.15, B, 11.6), (AFT_OF_BRIDGE_DECK + 0.1, B, 12.9), (AFT_OF_BRIDGE_DECK + 0.1, A, 13.2), (-75.3, BOAT, 14.1)):
-        guard([(x, y, level + sheer(x) + 0.03) for y in np.linspace(-half, half, 5)])
+        for span in clear_of_stairs(x, level, half):
+            guard([(x, y, level + sheer(x) + 0.03) for y in np.linspace(*span, 3)])
+    for a, b, c, d in STAIRWELLS:
+        z = lambda x: A + sheer(x) + 0.15
+        guard([(a, c, z(a)), (b + 0.05, c, z(b)), (b + 0.05, d, z(b)), (a, d, z(a))], 1.0, 4, 1.0)
 
 
 def cowl(x, y, z, tall, r, turn=0.0):
@@ -551,32 +600,67 @@ def compass_platform():
             f.tube("white", [V((x + sx * 2.0, sy * 2.0, z)), V((x + sx * 1.1, sy * 1.1, z + 3.4))], 0.07, 8)
             f.tube("white", [V((x + sx * 2.0, sy * 2.0, z)), V((x + sx * 1.1, -sy * 1.1, z + 3.4))], 0.03, 6)
     f.box("teak", (x, 0, z + 3.45), (2.7, 2.7, 0.12), 0.02, 1)
-    guard([(x + a, b, z + 3.5) for a, b in ((1.3, 1.3), (-1.3, 1.3), (-1.3, -1.3), (1.3, -1.3), (1.3, 1.3))], 1.0, 3, 1.3)
+    guard([(x + a, b, z + 3.5) for a, b in ((1.3, 0.42), (1.3, 1.3), (-1.3, 1.3), (-1.3, -1.3), (1.3, -1.3), (1.3, -0.42))], 1.0, 3, 1.3)
     f.lathe("teak", (x, 0, z + 3.5), (x, 0, z + 4.5), [(0.22, 0), (0.16, 0.2), (0.16, 0.9), (0.2, 1)], 12)
     f.lathe("brass", (x, 0, z + 4.5), (x, 0, z + 4.95), [(0.2, 0), (0.24, 0.2), (0.2, 0.6), (0.04, 1)], 14)
-    stairs(V((x - 4.0, 0, z)), V((x - 1.35, 0, z + 3.5)), 0.7)
+    stairs(V((x + 4.0, 0, z)), V((x + 1.35, 0, z + 3.51)), 0.7)
 
 
-def stairs(foot, head, wide, side=(0, 1, 0)):
-    s = V(side) * wide / 2
-    for d in (-1, 1):
-        f.tube("white", [foot + s * d, head + s * d], 0.05, 6)
-        f.tube("teak", [foot + s * d + V((0, 0, 0.95)), head + s * d + V((0, 0, 0.95))], 0.03, 6)
-        for t in (0.1, 0.5, 0.9):
-            p = foot.lerp(head, t) + s * d
-            f.tube("white", [p, p + V((0, 0, 0.95))], 0.02, 5)
-    n = max(int((head.z - foot.z) / 0.22), 1)
+def stairs(foot, head, wide):
+    """an inclined ladder between two decks: strings, level treads and handrails that turn down on to both decks"""
+    along = V((head.x - foot.x, head.y - foot.y, 0)).normalized()
+    aside, up = V((-along.y, along.x, 0)), V((0, 0, 1))
+    rise, run = head.z - foot.z, (head - foot).xy.length
+    n = max(round(rise / 0.215), 2)
+    for d in SIDES:
+        s = aside * (d * wide / 2)
+        inner, outer = s - aside * (d * 0.02), s + aside * (d * 0.02)
+        bottom, top = [foot + along * -0.10, foot + along * 0.16, head + along * 0.02 - up * 0.20, head + along * 0.02], None
+        top = [foot + along * -0.10 + up * 0.12, head + along * 0.02 + up * 0.02]
+        outline = [bottom[0], bottom[1], bottom[2], top[1], top[0]]
+        ring = [p + o for o in (inner, outer) for p in outline]
+        k = len(outline)
+        faces = [list(range(k)), list(range(k, 2 * k))[::-1]] + [[i, k + i, k + (i + 1) % k, (i + 1) % k] for i in range(k)]
+        f.add("white", ring, faces if d > 0 else [q[::-1] for q in faces])
+        rail = [foot - along * 0.12 + s, foot - along * 0.12 + s + up * 0.95, head + s + up * 1.02, head + along * 0.42 + s + up * 1.02, head + along * 0.42 + s]
+        f.tube("teak", rail[1:4], 0.030, 7)
+        f.tube("white", [p - up * 0.46 for p in rail[1:4]], 0.014, 5)
+        for a, b in ((rail[0], rail[1]), (rail[4], rail[3])):
+            f.tube("white", [a, b], 0.024, 6)
+        for t in (0.33, 0.67, 1.0):
+            p = foot.lerp(head, t) + s
+            f.tube("white", [p, p + up * lerp(0.95, 1.02, t)], 0.018, 5)
     for k in range(1, n):
-        p = foot.lerp(head, k / n)
-        with f.turned(p, "Z", math.degrees(math.atan2(head.y - foot.y, head.x - foot.x))):
-            f.box("teak", (0, 0, 0), (0.26, wide, 0.035), 0.004, 1)
+        p = foot + along * (run * k / n) + up * (rise * k / n)
+        with f.turned(p, "Z", math.degrees(math.atan2(along.y, along.x))):
+            f.box("teak", (0, 0, -0.018), (max(run / n + 0.03, 0.22), wide - 0.05, 0.036), 0.005, 1)
+
+
+STEPS_UP = 8.2
+FLIGHTS = (
+    ((90.9, C), 1, (FORECASTLE_BREAK, B), 6.5, 0.95), ((-98.8, C), -1, (POOP_BREAK, B), 3.9, 0.90), ((82.3, C), -1, (WELL, B), 4.5, 0.95),
+    ((-89.0, C), 1, (AFT_OF_BRIDGE_DECK, B), 5.0, 0.95), ((-84.45, B), 1, (-81.35, A), 11.6, 0.90), ((-78.5, A), 1, (-75.4, BOAT), 9.0, 0.90),
+)
+
+
+def clear_of_stairs(x, level, half):
+    """the stretches of an athwartships rail that leave the head of each stair open"""
+    cuts = sorted((s * off - wide / 2 - 0.06, s * off + wide / 2 + 0.06) for _, _, (at, top), off, wide in FLIGHTS for s in SIDES if top == level and abs(at - x) < 0.3)
+    edges = [-half, *(v for cut in cuts for v in cut), half]
+    return list(zip(edges[::2], edges[1::2]))
 
 
 def stairways():
     for side in SIDES:
-        for x0, l0, x1, l1, y in ((91.5, C, 94.4, B, 6.5), (-99.0, C, -102.2, B, 7.0), (82.0, C, 79.4, B, 8.6), (-88.9, C, -86.0, B, 8.6), (-79.4, B, -82.4 + 0.0, A, 11.6)):
-            stairs(V((x0, side * y, l0 + sheer(x0) + 0.05)), V((x1, side * y, l1 + sheer(x1) + 0.05)), 0.95)
-        stairs(V((-77.4, side * 9.4, A + sheer(-77) + 0.05)), V((-74.9, side * 9.4, BOAT + sheer(-75) + 0.05)), 0.9)
+        for (x0, low), _, (x1, high), y, wide in FLIGHTS:
+            stairs(V((x0, side * y, on_deck(low, x0, y))), V((x1, side * y, on_deck(high, x1, y))), wide)
+        stairs(V((STEPS_UP, side * 10.05, on_deck(BOAT, STEPS_UP, 10))), V((STEPS_UP, side * 8.9, BOAT + sheer(STEPS_UP) + 1.12)), 0.8)
+        stairs(V((-121.7, side * 7.5, on_deck(B, -121.7, 7.5))), V((-118.85, side * 7.5, B + 1.45 + 2.67)), 0.8)
+
+
+def on_deck(level, x, y):
+    """the cambered surface of a deck"""
+    return level + sheer(x) + 0.14 * (1 - (y / breadth(x, min(level + sheer(x), 13.6))) ** 2)
 
 
 def crane(x, y, z, turn, long=8.4):
@@ -647,8 +731,11 @@ def ground_tackle():
     f.rod("spar", (133.3, 0, z + 0.2), (133.3, 0, z + 5.0), 0.07, 10, r1=0.04)
     f.rod("spar", (-133.8, 0, B + 1.9), (-138.4, 0, B + 9.0), 0.10, 10, r1=0.05)
     f.box("white", (-118.0, 0, B + 1.45 + 2.6), (1.7, 21.0, 0.14), 0.03, 1)
-    guard([(-118.7, y, B + 1.45 + 2.7) for y in np.linspace(-10.4, 10.4, 7)])
-    guard([(-117.3, y, B + 1.45 + 2.7) for y in np.linspace(-10.4, 10.4, 7)])
+    for y0, y1 in ((-10.4, -7.95), (-7.05, 7.05), (7.95, 10.4)):
+        guard([(-118.75, y, B + 1.45 + 2.67) for y in np.linspace(y0, y1, 3)])
+    for y in (-10.4, 10.4):
+        guard([(-118.75, y, B + 1.45 + 2.67), (-117.3, y, B + 1.45 + 2.67)])
+    guard([(-117.3, y, B + 1.45 + 2.67) for y in np.linspace(-10.4, 10.4, 7)])
     for y in (-9.8, -6, 6, 9.8):
         f.rod("white", (-118, y, B + 1.3), (-118, y, B + 4.0), 0.07, 8)
     for y in (-1.5, 1.5):
@@ -773,50 +860,28 @@ def propeller(hub, r, blades, turn):
             sheet("bronze", rows, hub + V((d * 40, 0, 0)))
 
 
-def telegraph(x, y, z):
-    f.lathe("brass", (x, y, z), (x, y, z + 1.02), [(0.21, 0), (0.21, 0.03), (0.11, 0.08), (0.075, 0.2), (0.075, 0.82), (0.12, 0.9), (0.12, 1)], 20)
-    f.lathe("brass", (x, y - 0.11, z + 1.18), (x, y + 0.11, z + 1.18), [(0.17, 0), (0.205, 0.04), (0.205, 0.96), (0.17, 1)], 28)
-    for s in SIDES:
-        f.lathe("dial", (x, y + s * 0.111, z + 1.18), (x, y + s * 0.114, z + 1.18), [(0.165, 0), (0.165, 0.9), (0.001, 1)], 28)
-        f.rod("brass", (x, y + s * 0.135, z + 1.18), (x - 0.10, y + s * 0.135, z + 1.46), 0.013, 8)
-        f.lathe("teak", (x - 0.10, y + s * 0.135, z + 1.44), (x - 0.125, y + s * 0.135, z + 1.55), [(0.02, 0), (0.027, 0.5), (0.015, 1)], 10)
-        for k in range(9):
-            a = math.pi * (0.1 + 0.1 * k)
-            with f.wall((x + 0.12 * math.cos(a), y + s * 0.1155, z + 1.18 + 0.12 * math.sin(a)), (-s, 0, 0), (0, 0, 1)):
-                f.box("iron", (0, 0, 0), (0.006, 0.05, 0.001), 0.0002, 1)
-
-
-def wheel(x, y, z, r=0.62, mat="teak"):
-    for k in range(10):
-        a = math.tau * k / 10
-        out = V((0, math.cos(a), math.sin(a)))
-        c = V((x, y, z))
-        f.lathe(mat, c + out * 0.08, c + out * (r + 0.17), [(0.017, 0), (0.024, 0.25), (0.015, 0.55), (0.02, 0.76), (0.014, 0.8), (0.022, 0.9), (0.017, 1)], 24)
-    f.torus(mat, (x, y, z), (1, 0, 0), r, 0.032, 120, 20, 1.4)
-    f.torus("brass", (x + 0.034, y, z), (1, 0, 0), r, 0.010, 120, 10)
-    f.lathe("brass", (x - 0.07, y, z), (x + 0.07, y, z), [(0.02, 0), (0.09, 0.15), (0.09, 0.85), (0.02, 1)], 18)
-
-
 def navigating_bridge():
-    """the enclosed front of the bridge, its wing cabs, the wheelhouse behind and what stands between"""
+    """the open wings of the bridge and their cabs; titanic_bridge.py builds the enclosed middle"""
     z = BOAT + sheer(75) + 0.14
     tall, sill, head = 2.55, 1.12, 2.12
     middle_, cab = 7.2, 12.3
     ys = np.linspace(-14.3, 14.3, 45)
     outer = [V((front_at(y), y)) for y in ys]
-    spans = [[p for p in outer if abs(p.y) <= middle_ + 0.3], [p for p in outer if p.y >= cab], [p for p in outer if p.y <= -cab]]
+    cabs = [[p for p in outer if p.y >= cab], [p for p in outer if p.y <= -cab]]
+    wings = [[V((front_at(y), y)) for y in np.linspace(side * middle_, side * 14.3, 17)] for side in SIDES]
     for skin, ref in ((0.0, -20), (-0.07, 60)):
-        for span, low, high in [(outer, -0.6, sill)] + [(span, head, tall) for span in spans]:
+        for span, low, high in [(wing, -0.6, sill) for wing in wings] + [(span, head, tall) for span in cabs]:
             sheet("white", [[V((p.x + skin, p.y, z + h)) for p in span] for h in (low, high)], (77 + ref, 0, z))
-    sheet("teak", [[V((p.x + d, p.y, z + sill)) for p in outer] for d in (0.05, -0.12)], (77, 0, z - 40))
-    f.tube("teak", [V((p.x + 0.05, p.y, z + sill)) for p in outer], 0.03, 6)
-    for span in spans:
+    for wing in wings:
+        sheet("teak", [[V((p.x + d, p.y, z + sill)) for p in wing] for d in (0.05, -0.12)], (77, 0, z - 40))
+        f.tube("teak", [V((p.x + 0.05, p.y, z + sill)) for p in wing], 0.03, 6)
+    for span in cabs:
         sheet("teak", [[V((p.x + d, p.y, z + head)) for p in span] for d in (0.05, -0.12)], (77, 0, z + 40))
         f.tube("teak", [V((p.x + 0.05, p.y, z + head)) for p in span], 0.025, 6)
         for p in span[::2]:
             f.box("white", (p.x - 0.03, p.y, z + (sill + head) / 2), (0.10, 0.13, head - sill), 0.01, 1)
         sheet("windscreen", [[V((p.x - 0.02, p.y, z + h)) for p in span] for h in (sill, head)], (0, 0, z))
-        back = 66.6 if span is spans[0] else 72.0
+        back = 72.0
         for mat, h, up in (("roof", tall + 0.14, -300), ("white", tall, 300)):
             sheet(mat, [[V((p.x + 0.12, p.y, z + h)) for p in span], [V((back, p.y, z + h)) for p in span]], (70, 0, up))
         brim = [V((p.x + 0.12, p.y)) for p in span] + [V((back, span[-1].y)), V((back, span[0].y))]
@@ -828,40 +893,8 @@ def navigating_bridge():
             sheet("white", [[V((72.03 + skin, lerp(cab, 14.35, t) * side, z + h)) for t in (0, 1)] for h in (0, tall)], (72 + (60 if not skin else -60), side * 13, z))
         for x, w in ((72.05, 14.3), (74.4, 14.3), (72.05, cab), (75.3, cab)):
             f.box("white", (x, side * w, z + tall / 2), (0.14, 0.14, tall), 0.01, 1)
-        f.box("white", (73.0, side * (middle_ + 0.05), z + tall / 2), (0.12, 0.12, tall), 0.01, 1)
         f.box("navGreen" if side < 0 else "navRed", (73.4, y + side * 0.18, z + 0.65), (0.5, 0.24, 0.42), 0.04, 1)
         f.box("iron", (73.1, y + side * 0.18, z + 0.65), (0.12, 0.34, 0.62), 0.02, 1)
-        telegraph(75.35, side * 3.1, z)
-        telegraph(75.35, side * 1.65, z)
-    house_ring = rounded(mirrored([(71.5, 2.6, 0.2), (70.9, 4.2, 0.3), (66.9, 4.2, 0.1)]), 4)
-    gaps_z = (1.12, 2.06)
-    middle = (69, 0, z + 1)
-    path = house_ring
-    for skin, flip in ((0.0, False), (0.06, True)):
-        ring = [p - m * skin for p, m in zip(path, outward(path))]
-        for low, high in ((0, gaps_z[0]), (gaps_z[1], tall)):
-            sheet("white" if not skin else "teak", [[V((*p, z + h)) for p in ring] for h in (low, high)], middle, flip=flip, closed=True)
-        back = [p for p in ring if p.x < 67.4]
-        sheet("white" if not skin else "teak", [[V((67.0 + (0.06 if skin else 0), y, z + h)) for y in (-4.2, 0, 4.2)] for h in gaps_z], middle, flip=flip)
-    for y in np.linspace(-2.6, 2.6, 6):
-        f.box("teak", (71.47, y, z + 1.59), (0.09, 0.09, 0.96), 0.008, 1)
-    for side in SIDES:
-        for x in (67.0, 68.3, 69.6, 70.9):
-            f.box("teak", (x, side * 4.17, z + 1.59), (0.09, 0.09, 0.96), 0.008, 1)
-    sheet("pine", [[V((x, y, z + 0.01)) for y in (-4.1, 4.1)] for x in (66.9, 71.4)], (69, 0, -100))
-    wheel(69.9, 0, z + 1.12)
-    f.lathe("brass", (70.4, 0, z), (70.4, 0, z + 1.12), [(0.24, 0), (0.24, 0.05), (0.13, 0.1), (0.13, 0.9), (0.19, 1)], 20)
-    wheel(*STEERING, mat="wheel")
-    f.lathe("brass", (74.5, 0, z), (74.5, 0, z + 1.12), [(0.24, 0), (0.24, 0.05), (0.13, 0.1), (0.13, 0.9), (0.19, 1)], 20)
-    f.lathe("teak", (75.5, -0.0, z), (75.5, -0.0, z + 0.95), [(0.26, 0), (0.24, 0.06), (0.19, 0.12), (0.19, 0.92), (0.23, 1)], 8)
-    f.lathe("brass", (75.5, 0, z + 0.95), (75.5, 0, z + 1.34), [(0.23, 0), (0.235, 0.15), (0.225, 0.35), (0.20, 0.52), (0.16, 0.70), (0.11, 0.85), (0.06, 0.95), (0.02, 1)], 36)
-    for side in SIDES:
-        f.lathe("iron", (75.5, side * 0.20, z + 0.98), (75.5, side * 0.42, z + 0.98), [(0.03, 0), (0.09, 0.08), (0.125, 0.25), (0.14, 0.5), (0.125, 0.75), (0.09, 0.92), (0.03, 1)], 30)
-    for x in np.arange(68.2, 76.6, 1.4):
-        f.box("white", (x, 0, z + tall - 0.05), (0.10, 14.2, 0.18), 0.01, 1)
-    lamp = lambda x, y: f.lathe("lamp", (x, y, z + tall - 0.30), (x, y, z + tall - 0.14), [(0.001, 0), (0.09, 0.15), (0.11, 0.7), (0.12, 1)], 14)
-    for x, y in ((73.8, 4.4), (73.8, -4.4), (69.6, 0)):
-        lamp(x, y)
     f.box("white", (73.8, 0, z + tall + 0.55), (1.2, 1.2, 0.8), 0.05, 1)
 
 
@@ -879,10 +912,9 @@ def deck_lamps():
                 f.lathe("lamp", (x, y, BOAT + sheer(x) + 2.28), (x, y, BOAT + sheer(x) + 2.5), [(0.001, 0), (0.09, 0.15), (0.12, 0.6), (0.10, 1)], 12)
 
 
-MOVING = {"wheel": (V(STEERING), V((-1, 0, 0)))}
 VIEWS = {
     "side": ((0, 330, 24), (0, 0, 16), 42), "quarter": ((-215, 150, 62), (-15, 0, 12), 40), "bow": ((205, 95, 28), (62, 0, 13), 44), "bridge": ((112, 42, 42), (64, 0, 20), 40), "top": ((60, -45, 62), (15, 0, 18), 34),
-    "sterns": ((-185, -60, 16), (-112, 0, 10), 44), "wheel": ((73.0, 1.4, 20.5), (76.6, -0.8, 19.6), 20), "boats": ((22, 36, 30), (46, 10, 19), 46), "under": ((-165, 40, -14), (-110, 0, -4), 40), "promenade": ((-40, 60, 24), (-30, 10, 17), 50),
+    "sterns": ((-185, -60, 16), (-112, 0, 10), 44), "aftdecks": ((-104, 22, 27), (-83, 6, 13), 30), "poopdeck": ((-128, 20, 24), (-108, 2, 12), 28), "foredecks": ((98, 18, 22), (84, 3, 12), 26), "roof": ((14, -16, 26), (5, 0, 19), 30), "docking": ((-128, 13, 19), (-117, 4, 14), 28), "boats": ((22, 36, 30), (46, 10, 19), 46), "under": ((-165, 40, -14), (-110, 0, -4), 40), "promenade": ((-40, 60, 24), (-30, 10, 17), 50),
 }
 PARTS = (hull, white_works, decks, houses, side_lights, superstructure_sides, funnels, masts, boats, rails, ventilators, skylights, compass_platform, stairways, cargo, ground_tackle, benches, boat_deck_windows, lettered, running_gear, navigating_bridge, deck_lamps)
 
@@ -910,4 +942,4 @@ if __name__ == "__main__":
         picture_it(sys.argv[sys.argv.index("--") + 2:] or list(VIEWS))
     else:
         room.walls = {}
-        bake("titanic", PARTS, mode, MOVING, [], COLOURS, {})
+        bake("titanic", PARTS, mode, {}, [], COLOURS, {})

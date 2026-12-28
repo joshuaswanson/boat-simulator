@@ -2,6 +2,7 @@ import { LINES } from './titanic/lines.js'
 
 export { LINES }
 export const STERN = LINES.stern, STEM = STERN + LINES.length, POST = -125.6, WELL_DECK = 9.3, BOAT_DECK = 17.68, BRIDGE_FLOOR = 18.55, FUNNEL_TOP = 42.1
+export const STEERING = { x: 74.45, y: BRIDGE_FLOOR + 1.18, z: 0 }
 
 export function breadth(x, y) {
   const { stern, length, bottom, top, columns, rows, half } = LINES, u = (x - stern) / length * (columns - 1), v = Math.min(Math.max((y - bottom) / (top - bottom), 0), 1) * (rows - 1)

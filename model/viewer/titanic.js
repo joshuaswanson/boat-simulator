@@ -10,9 +10,10 @@ import { createWalls } from './motoryacht-rain.js'
 import { openWater } from './open-water.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { createSplashes } from './spectacle.js'
+import { printDials } from './titanic-dials.js'
 import { Liner } from './titanic-motion.js'
-import { BOAT_DECK, BRIDGE_FLOOR, FUNNEL_TOP, LINES, STERN, WELL_DECK } from './titanic-plan.js'
-import { skin, worn } from './titanic-skin.js'
+import { BOAT_DECK, BRIDGE_FLOOR, FUNNEL_TOP, LINES, STEERING, STERN, WELL_DECK } from './titanic-plan.js'
+import { indoors, skin, worn } from './titanic-skin.js'
 import { rainfall } from './weather.js'
 import { UNWIPED, wetGlass } from './wipers.js'
 
@@ -26,7 +27,7 @@ export const framing = {
   closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25,
   astern: new THREE.Vector3(-258, 62, 84), asternTarget: new THREE.Vector3(0, 16, 0), arrived: 3, riding: [70, 240],
   shadow: { left: -150, right: 150, top: 112, bottom: -80, near: -200, far: 290 }, softness: 0.14, sunTarget: 14, room: 52,
-  seat: { eye: new THREE.Vector3(72.7, BRIDGE_FLOOR + 1.74, 0), roundTheSheet: 0, lookAhead: -0.07, steadying: 0 },
+  seat: { eye: new THREE.Vector3(72.6, BRIDGE_FLOOR + 1.76, 0), roundTheSheet: 0, lookAhead: -0.12, steadying: 0 },
 }
 
 const LAMPS = [
@@ -34,6 +35,7 @@ const LAMPS = [
   { x: 73.4, y: BRIDGE_FLOOR + 0.65, z: 14.75, size: 0.5, colour: 0x18ff60 }, { x: 73.4, y: BRIDGE_FLOOR + 0.65, z: -14.75, size: 0.5, colour: 0xff2a18 },
   ...Array.from({ length: 20 }, (_, k) => -72 + 7.65 * k).filter(x => x < 6 || x > 66).flatMap(x => [-1, 1].map(side => ({ x, y: BOAT_DECK - 0.55, z: 11.6 * side, size: 0.16, colour: WARM, downward: true }))),
 ]
+const OUTSIDE = new Set(['white', 'roof', 'windscreen'])
 const SMOKING = [58.9, 22.7, -12.6].map(x => new THREE.Vector3(x - (FUNNEL_TOP - BOAT_DECK - 2.6) * 0.1735, FUNNEL_TOP - 0.4, 0))
 
 async function loadPicture(renderer, name) {
@@ -43,12 +45,28 @@ async function loadPicture(renderer, name) {
   return map
 }
 
+function dress(scene, material, panes) {
+  const skins = {}
+  scene.updateMatrixWorld(true)
+  scene.traverse(part => {
+    if (!part.isMesh) return
+    const { name } = part.material
+    part.material = skins[name] ??= material(name)
+    part.castShadow = !part.material.transparent && name !== 'lamp'
+    part.receiveShadow = true
+    part.frustumCulled = false
+    if (part.material.transparent) part.renderOrder = -0.5
+    if (name === 'windscreen') panes.push(part)
+  })
+}
+
 export function createVessel({ renderer, light, drift, spray, sound }) {
   const ship = new Liner(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
-  const running = { uHigh: { value: 1 }, uLit: worn.uLit, uTime: worn.uTime, uWet: worn.uWet }, smoke = createFunnelSmoke(SMOKING, ship, drift), turned = new THREE.Quaternion(), AXLE = new THREE.Vector3(1, 0, 0)
-  const indoors = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(indoors.negate())
-  let wheel, still, sounder, slam = 0, sinceSplash = 9
+  const running = { uHigh: { value: 1 }, uLit: worn.uLit, uTime: worn.uTime, uWet: worn.uWet }, smoke = createFunnelSmoke(SMOKING, ship, drift), wheel = new THREE.Group()
+  const middle = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.negate())
+  let sounder, slam = 0, sinceSplash = 9
   fromStern.position.x = STERN
+  wheel.position.copy(STEERING)
   model.position.x = -STERN
   fromStern.add(model)
   boat.add(fromStern)
@@ -94,7 +112,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     worn.uWet.value = damp(worn.uWet.value, rainfall(), rainfall() > worn.uWet.value ? 0.6 : 0.03, dt)
     worn.uTime.value = t
     washed.uWay.value = Math.abs(ship.speed)
-    wheel.quaternion.copy(still).multiply(turned.setFromAxisAngle(AXLE, 4.2 * ship.rudder))
+    wheel.rotation.x = indoors.uTurned.value = 4.2 * ship.rudder
     smoke.advance(dt)
   }
 
@@ -107,25 +125,18 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       uShelter.value.set(reach.x, reach.y, reach.z, 1)
     },
     async load() {
-      const [{ scene: liner }, day, lamps] = await Promise.all([new GLTFLoader().setPath('titanic/').setMeshoptDecoder(MeshoptDecoder).loadAsync('titanic.glb'), loadPicture(renderer, 'day'), loadPicture(renderer, 'lamps')])
-      const skins = {}, panes = []
-      worn.uDay.value = day
-      worn.uLamps.value = lamps
-      liner.updateMatrixWorld(true)
-      liner.traverse(part => {
-        if (!part.isMesh) return
-        const { name } = part.material
-        part.material = skins[name] ??= skin(name)
-        part.castShadow = !part.material.transparent && name !== 'lamp'
-        part.receiveShadow = true
-        part.frustumCulled = false
-        if (part.material.transparent) part.renderOrder = -0.5
-        if (name === 'windscreen') panes.push(part)
-      })
-      wheel = liner.getObjectByName('wheel')
-      still = wheel.quaternion.clone()
-      const { roofs, glass } = createWalls(liner, panes), wet = wetGlass(glass, worn.uWet, worn.uTime, { front: 1000, floor: 0, middle: 0 }, UNWIPED)
-      model.add(liner, wet, createLamps(LAMPS, running), createSplashes(roofs, running, { count: 12000, above: WELL_DECK - 0.4, dry: INSIDE, smallest: 0 }))
+      const models = new GLTFLoader().setPath('titanic/').setMeshoptDecoder(MeshoptDecoder), whole = new THREE.Group(), panes = [], turning = []
+      const [{ scene: liner }, { scene: bridge }, ...light] = await Promise.all([models.loadAsync('titanic.glb'), models.loadAsync('bridge.glb'), ...['day', 'lamps', 'bridge-day', 'bridge-lamps'].map(name => loadPicture(renderer, name))])
+      ;[worn.uDay.value, worn.uLamps.value, indoors.uDay.value, indoors.uLamps.value] = light
+      dress(liner, name => skin(name), panes)
+      const print = printDials()
+      dress(bridge, name => skin(name, { lights: indoors, inside: !OUTSIDE.has(name), print }), panes)
+      bridge.traverse(part => { if (part.isMesh && part.material.name.startsWith('wheel')) turning.push(part) })
+      whole.add(liner, bridge, wheel)
+      whole.updateMatrixWorld(true)
+      for (const part of turning) wheel.attach(part)
+      const { roofs, glass } = createWalls(whole, panes), wet = wetGlass(glass, worn.uWet, worn.uTime, { front: 1000, floor: 0, middle: 0 }, UNWIPED)
+      model.add(whole, wet, createLamps(LAMPS, running), createSplashes(roofs, running, { count: 12000, above: WELL_DECK - 0.4, dry: INSIDE, smallest: 0 }))
       sounder = createSounder(renderer, boat, model)
       return { hull: { ...LINES, kind: 'liner' }, deck: { cell: 1, start: 0, columns: 2, rows: 2, top: flat, below: flat, hooded: flat } }
     },

@@ -159,6 +159,62 @@ SUN_LINE = rounded(mirrored([(8.45, 1.7, 0.7), (6.9, 3.35, 1.0), (4.2, 3.78, 1.2
 HARDTOP_LINE = rounded(mirrored([(2.9, 2.1, 0.9), (-6.6, 2.75, 1.1)]))
 
 
+BOW_GAPS, SUN_GAP = [(-2.75, -1.95), (1.95, 2.75)], (-2.42, -1.70)
+AT_THE_BOW, AT_THE_STAIR = lambda p: p.x > 6, lambda p: p.x < -11
+BOW_STEPS, FLIGHT = [(UPPER - (UPPER - FORE) * (k + 1) / 3, 0.31 * (k + 1)) for k in range(2)], {"foot": -15.22, "head": -12.52, "rises": 13}
+
+
+def bow_edge(side, reach):
+    """the brow of the upper deck across one of the gaps in its bulwark, `reach` metres further forward"""
+    low, high = next(g for g in BOW_GAPS if g[0] * side > 0)
+    front = [p for p in part_of(UPPER_LINE, lambda p: p.x > -2.2) if AT_THE_BOW(p)]
+    ahead = open_normals(front)
+    out = []
+    for y in np.linspace(low + 0.02, high - 0.02, 9):
+        k = min(range(len(front) - 1), key=lambda i: 0 if min(front[i].y, front[i + 1].y) <= y <= max(front[i].y, front[i + 1].y) else 1)
+        t = (y - front[k].y) / (front[k + 1].y - front[k].y)
+        out.append(front[k].lerp(front[k + 1], t) + ahead[k].lerp(ahead[k + 1], t).normalized() * reach)
+    return out
+
+
+def step_outline(side, back, reach):
+    return bow_edge(side, back) + bow_edge(side, reach)[::-1]
+
+
+def treads():
+    """the far edge, near edge and height of every step up to the sun deck"""
+    n = FLIGHT["rises"]
+    going = (FLIGHT["head"] - FLIGHT["foot"]) / (n - 1)
+    return [(FLIGHT["foot"] + going * k, FLIGHT["foot"] + going * (k + 1), UPPER + (SUN - UPPER) * (k + 1) / n) for k in range(n - 1)]
+
+
+def ways():
+    """the steps down to the foredeck and the stair up to the sun deck"""
+    for side in (-1, 1):
+        for z, reach in BOW_STEPS:
+            f.prism("gloss", [tuple(p) for p in step_outline(side, -0.35, reach)], FORE - 0.01, z - 0.022, 0.012, 2)
+            f.prism("teak", [tuple(p) for p in step_outline(side, reach - 0.33, reach + 0.012)], z - 0.024, z, 0.006, 2)
+        for end in (0, -1):
+            at = lambda reach, z: V((*bow_edge(side, reach)[end], z))
+            f.tube("steel", f.curve([at(-0.20, UPPER + 0.965), at(0.02, UPPER + 0.965), at(0.20, UPPER + 0.90), at(0.72, FORE + 0.92), at(0.86, FORE + 0.80), at(0.88, FORE + 0.6), at(0.88, FORE)], 7), 0.021, 12)
+            f.lathe("steel", at(0.88, FORE), at(0.88, FORE + 0.02), [(0.05, 0), (0.05, 0.5), (0.03, 1)], 18)
+    y0, y1 = SUN_GAP
+    steps = treads()
+    for x0, x1, z in steps:
+        f.box("teak", ((x0 + x1) / 2 + 0.01, (y0 + y1) / 2, z - 0.02), (x1 - x0 + 0.05, y1 - y0 - 0.05, 0.04), 0.010)
+        f.box("lamp", (x0 - 0.014, (y0 + y1) / 2, z - 0.030), (0.006, 0.07, 0.008), 0.002, 1)
+    slope = (SUN - UPPER) / (FLIGHT["head"] - FLIGHT["foot"])
+    x0, x1 = FLIGHT["foot"] - 0.05, FLIGHT["head"] + 0.04
+    line = lambda x: UPPER + 0.12 + slope * (x - FLIGHT["foot"])
+    for y in (y0, y1):
+        with f.wall((0, y + 0.02, 0), (1, 0, 0), (0, 0, 1)):
+            f.prism("gloss", [(x0, UPPER), (x0 + 0.20, UPPER), (x1, line(x1) - 0.27), (x1, SUN - 0.01), (x1 - 0.14, SUN - 0.01), (x0, line(x0) + 0.08)], 0, 0.04, 0.010, 2)
+        hand = lambda x: V((x, y, line(x) + 0.86))
+        f.tube("steel", f.curve([V((x0 - 0.02, y, UPPER + 0.02)), V((x0 - 0.02, y, UPPER + 0.5)), V((x0 - 0.02, y, UPPER + 0.86)), V((x0 + 0.05, y, UPPER + 1.0)), hand(x0 + 0.22), hand(x1 - 0.42), V((x1 - 0.1, y, SUN + 0.99)), V((x1 + 0.24, y, SUN + 1.02))], 8), 0.021, 12)
+        for x in (x0 + 0.9, x0 + 1.75):
+            f.rod("steel", (x, y, line(x) + 0.02), (x, y, hand(x).z), 0.014, 12)
+
+
 def spots(path, inset, z, every, keep=lambda p: True):
     inner = [p - m * inset for p, m in zip(path, outward(path))]
     ring = inner + inner[:1]
@@ -187,15 +243,35 @@ def part_of(path, keep):
     return out
 
 
-def bulwark(path, z, tall, lean, mat="gloss", cap="steel", inset=0.10):
+def parted(path, gaps, within):
+    """an open line broken wherever it crosses one of the spans of y in `gaps`"""
+    runs, run = [], []
+    shut = lambda p: not (within(p) and any(a < p.y < b for a, b in gaps))
+    for a, b in zip(path, path[1:]):
+        cuts = sorted({0.0, 1.0, *(t for y in sum(gaps, ()) if abs(b.y - a.y) > 1e-9 for t in [(y - a.y) / (b.y - a.y)] if 0 < t < 1)})
+        for t0, t1 in zip(cuts, cuts[1:]):
+            if shut(a.lerp(b, (t0 + t1) / 2)):
+                run += [a.lerp(b, t0)] if not run else []
+                run.append(a.lerp(b, t1))
+            elif run:
+                runs.append(run)
+                run = []
+    return runs + ([run] if run else [])
+
+
+def bulwark(path, z, tall, lean, mat="gloss", cap="steel", inset=0.10, middle=None):
     m = open_normals(path)
     row = lambda o, h: [V((*(p + d * o), z + h)) for p, d in zip(path, m)]
-    middle = sum(path, V((0, 0))) / len(path)
+    middle = middle or sum(path, V((0, 0))) / len(path)
     ref = (middle.x, middle.y, z)
     sheet(mat, [row(-inset, 0), row(-inset - lean, tall)], ref)
     sheet(mat, [row(-inset - 0.13, 0), row(-inset - 0.13 - lean, tall)], ref, flip=True)
     sheet(mat, [row(-inset - lean, tall), row(-inset - lean - 0.02, tall + 0.02), row(-inset - lean - 0.11, tall + 0.02), row(-inset - lean - 0.13, tall)], (middle.x, middle.y, -50))
     f.tube(cap, [p + V((0, 0, 0.045)) for p in row(-inset - lean - 0.065, tall)], 0.024, 12)
+    for i, along in ((0, path[0] - path[1]), (-1, path[-1] - path[-2])):
+        end = [row(-inset, 0)[i], row(-inset - lean, tall)[i], row(-inset - lean - 0.02, tall + 0.02)[i], row(-inset - lean - 0.11, tall + 0.02)[i], row(-inset - lean - 0.13, tall)[i], row(-inset - 0.13, 0)[i]]
+        facing = (end[1] - end[0]).cross(end[-1] - end[0]).dot(V((*along, 0))) > 0
+        f.add(mat, end, [list(range(6)) if facing else list(range(6))[::-1]])
 
 
 def open_normals(path):
@@ -221,7 +297,8 @@ def lofts():
         for y in (-1.2, 1.2):
             f.lathe("lamp", (x, y, under + 0.002), (x, y, under - 0.006), [(0.05, 0), (0.05, 1)], 16)
     front = part_of(UPPER_LINE, lambda p: p.x > -2.2)
-    bulwark(front, UPPER, 0.92, 0.04)
+    for run in parted(front, BOW_GAPS, AT_THE_BOW):
+        bulwark(run, UPPER, 0.92, 0.04, middle=V((4.0, 0)))
     aft = [V((*(p - m * 0.17), UPPER)) for p, m in zip(part_of(UPPER_LINE, lambda p: p.x < -2.0), open_normals(part_of(UPPER_LINE, lambda p: p.x < -2.0)))]
     rail(aft, 1.02, glazed=True)
     brow = rounded(mirrored([(6.0, 1.45, 0.9), (4.5, 3.30, 1.3), (-13.0, 3.50, 0.5)]))
@@ -235,7 +312,8 @@ def lofts():
     sheet("smoked", [screen(-0.282, 0.66), screen(-0.442, 1.08)], c, flip=True)
     f.tube("steel", screen(-0.436, 1.085), 0.016, 10)
     aft = part_of(SUN_LINE, lambda p: p.x < -1.6)
-    rail([V((*(p - d * 0.22), SUN)) for p, d in zip(aft, open_normals(aft))], 1.02, glazed=True)
+    for run in parted([p - d * 0.22 for p, d in zip(aft, open_normals(aft))], [SUN_GAP], AT_THE_STAIR):
+        rail([V((*p, SUN)) for p in run], 1.02, glazed=True)
 
 
 COLOURS["smoked"] = ((0.02, 0.025, 0.03), 0.03)
@@ -425,7 +503,7 @@ def foredeck():
 def side_gear():
     for s in (-1, 1):
         for x in (-6.5, -7.9):
-            with f.turned((x, s * 3.95, UPPER + 0.38), "X", 0):
+            with f.turned((x, s * 3.17, SUN + 0.38), "X", 0):
                 f.lathe("gloss", (-0.55, 0, 0), (0.55, 0, 0), [(0.02, 0), (0.24, 0.015), (0.28, 0.05), (0.28, 0.485), (0.295, 0.49), (0.295, 0.51), (0.28, 0.515), (0.28, 0.95), (0.24, 0.985), (0.02, 1)], 40)
                 for d in (-0.32, 0.32):
                     f.torus("steel", (d, 0, 0), (1, 0, 0), 0.285, 0.010, 44, 8)
@@ -465,9 +543,13 @@ def deck_plan():
         solid(box(4.46, s * 0.95, 1.2, 1.8), SUN, SUN + 0.30)
         solid(box(2.3, s * 2.35, 2.25, 0.9), SUN, SUN + 0.30)
         solid(box(20.3, s * 0.62, 0.95, 0.58), FORE, FORE + 0.55)
-        solid(box(-7.2, s * 3.95, 2.6, 0.56), UPPER, UPPER + 0.66)
+        solid(box(-7.2, s * 3.17, 2.6, 0.56), SUN, SUN + 0.66)
+        for z, reach in BOW_STEPS:
+            solid(step_outline(s, -0.35, reach), FORE - 0.02, z)
     solid(rounded(mirrored([(0.6, 3.42, 0.05), (-12.0, 3.42, 0.5)]), 4), MAIN, MAIN_TOP)
     solid(closed_line(port_line(list(np.linspace(8.9, -0.28, 14)), 4.0, 0.0)), -0.5, UPPER - 0.1)
+    for x0, x1, z in treads():
+        solid(box((x0 + x1) / 2, sum(SUN_GAP) / 2, x1 - x0, SUN_GAP[1] - SUN_GAP[0]), z - 0.2, z)
     house = wheelhouse(z=UPPER)[0]
     solid([V(house(house.long * k / 60, UPPER + 0.5)).xy for k in range(60)], UPPER, SUN - 0.2)
     solid([V((2.4 + 1.40 * math.cos(t), 1.40 * math.sin(t))) for t in np.linspace(0, math.tau, 28, endpoint=False)], SUN, SUN + 0.635)
@@ -479,24 +561,26 @@ def deck_plan():
     bow = [x for x in stations(8.8, stem(FORE), 30) if breadth(x, FORE) > 0.14]
     fence([V((x, breadth(x, FORE) - 0.17)) for x in bow] + [V((x, 0.17 - breadth(x, FORE))) for x in bow[::-1]], FORE, [sheer(x) for x in bow] + [sheer(x) for x in bow[::-1]])
 
-    def round_the_edge(path, keep, inset, low, tall):
-        run = part_of(path, keep)
-        fence(thin([p - m * inset for p, m in zip(run, open_normals(run))], 0.05), low, low + tall)
-    round_the_edge(UPPER_LINE, lambda p: p.x > -2.2, 0.22, UPPER, 0.94)
+    def round_the_edge(path, keep, inset, low, tall, gaps=(), within=lambda p: False):
+        edge = part_of(path, keep)
+        for run in parted([p - m * inset for p, m in zip(edge, open_normals(edge))], list(gaps), within):
+            fence(thin(run, 0.05), low, low + tall)
+    round_the_edge(UPPER_LINE, lambda p: p.x > -2.2, 0.22, UPPER, 0.94, BOW_GAPS, AT_THE_BOW)
     round_the_edge(UPPER_LINE, lambda p: p.x < -2.0, 0.17, UPPER, 1.04)
     brow = rounded(mirrored([(6.0, 1.45, 0.9), (4.5, 3.30, 1.3), (-13.0, 3.50, 0.5)]))
     round_the_edge(brow, lambda p: p.x > 0.4, 0.25, SUN, 1.08)
     for s in (-1, 1):
         fence([V((0.7, s * 3.30)), V((-1.8, s * 3.36))], SUN, SUN + 0.64)
-    round_the_edge(SUN_LINE, lambda p: p.x < -1.6, 0.22, SUN, 1.04)
+    round_the_edge(SUN_LINE, lambda p: p.x < -1.6, 0.22, SUN, 1.04, [SUN_GAP], AT_THE_STAIR)
     return {"solids": solids, "fences": fences}
 
 
 VIEWS = {
+    "bowsteps": ((17.5, 5.5, 8.6), (12.0, 1.4, 5.0), 34), "sunstair": ((-20.5, -7.5, 9.6), (-13.2, -1.6, 6.4), 34), "fromabove": ((5.5, 0.6, 9.3), (13.0, 1.6, 4.6), 30), "stairside": ((-16.8, 0.2, 6.75), (-12.6, -2.2, 6.6), 24),
     "quarter": ((-46, 40, 13), (0, 0, 3.6), 38), "bow": ((48, 34, 9), (2, 0, 3.8), 40), "anchor": ((21, 9, 5), (18.6, 2, 3.2), 45), "mast": ((-14, 9, 14), (-2.5, 0, 11.3), 45), "side": ((2, 74, 6), (0, 0, 4.6), 42), "stern": ((-37, 10, 8), (-18, 0, 3.2), 35),
     "buoy": ((-10.6, 6.4, 6.9), (-8.8, 3.2, 6.2), 40), "above": ((-28, -24, 34), (0, 0, 5), 38), "wheel": ((22, 9, 9), (7, 0, 6.2), 38), "sun": ((-13, 10, 14), (-1, 0, 8), 32), "nose": ((31, 9, 10), (17, 0, 4.6), 35),
 }
-PARTS = (hull, stern, decks, lofts, houses, wings, mast, living, foredeck, side_gear)
+PARTS = (hull, stern, decks, lofts, houses, wings, mast, living, foredeck, side_gear, ways)
 
 
 def picture_it(names):

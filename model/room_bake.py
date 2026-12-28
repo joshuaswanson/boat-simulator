@@ -147,10 +147,12 @@ def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES):
 
     ramp.inputs["To Min"].default_value, ramp.inputs["To Max"].default_value = 0.3, 1.0
     daylight = baked("day")
-    links.remove(sky.inputs["Strength"].links[0])
-    sky.inputs["Strength"].default_value = 0
-    bpy.data.materials["lamp"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 5
-    lamplight = baked("lamps")
+    lamplight = np.zeros_like(daylight)
+    if "lamp" in bpy.data.materials:
+        links.remove(sky.inputs["Strength"].links[0])
+        sky.inputs["Strength"].default_value = 0
+        bpy.data.materials["lamp"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 5
+        lamplight = baked("lamps")
     print("LIGHT", np.percentile(daylight, [50, 90, 99]), np.percentile(lamplight, [50, 90, 99]))
     np.save(f"/tmp/lv1/{name}_light.npy", np.dstack([daylight, lamplight]).astype(np.float16))
     whole.data.uv_layers.active = whole.data.uv_layers["surface"]

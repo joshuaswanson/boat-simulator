@@ -5,6 +5,7 @@ import { ACROSS, DROP, DeckFlow, HullWash, SPREAD, SeaAlongside } from './flow.j
 import { RAIL_STATIONS, SKY_GLSL, UPRIGHT, flash, lace, seenHeight, squall, weather } from './sea.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
+const POURS = 1.1, POURING = 0.06
 const FALL = 0.12
 const WET = 0.002
 const REACH = 0.12
@@ -73,9 +74,32 @@ class Layer {
       lay(g, wet.length ? Math.min(wet.reduce((sum, h) => sum + head[h], 0) / wet.length, bed[g]) : bed[g], 0, 0, 0, 0)
     }
     for (const [g, near] of order) {
-      const mean = (values, k) => near.reduce((sum, h) => sum + values[h * 4 + k], 0) / near.length, roughly = sea.at(x[g], z[g]), sill = rail[g % columns], outside = roughly > sill - 0.4 ? sea.exactly(x[g], z[g], roughly) : roughly, over = smoothstep(outside - sill, -0.02, 0.06)
-      lay(g, lerp(mean(surface, 0), Math.max(outside, mean(surface, 0)), over), Math.max(mean(surface, 1), 0.3 * over), lerp(mean(surface, 2), 1, over), mean(motion, 0), mean(motion, 1))
+      const mean = (values, k) => near.reduce((sum, h) => sum + values[h * 4 + k], 0) / near.length, inner = mean(surface, 0)
+      const roughly = sea.at(x[g], z[g]), sill = rail[g % columns], outside = roughly > sill - 0.4 ? sea.exactly(x[g], z[g], roughly) : roughly, over = smoothstep(outside - sill, -0.02, 0.06), pours = smoothstep(inner - Math.max(outside, sill), 0.02, 0.25)
+      const brim = lerp(inner, Math.max(outside, sill + POURING), Math.max(over, pours))
+      lay(g, brim, Math.max(mean(surface, 1), 0.3 * over), lerp(mean(surface, 2), 1, Math.max(over, pours)), mean(motion, 0), mean(motion, 1))
     }
+    this.pourAway(surface, bed)
+  }
+
+  pourAway(surface, bed) {
+    const { flow: { columns, inside, cell }, shown, drawn } = this, steps = [1, columns, columns + 1, columns - 1].map(step => [step, POURS * cell * (step === 1 || step === columns ? 1 : Math.SQRT2)])
+    const lower = (g, way) => {
+      let height = surface[g * 4]
+      for (const [step, fall] of steps) {
+        const h = g + way * step
+        if (drawn[h]) height = Math.min(height, surface[h * 4] + fall)
+      }
+      if (height >= surface[g * 4] - 1e-3) return
+      if (inside[g]) {
+        height = Math.max(height, Math.min(bed[g], surface[g * 4]))
+        surface[g * 4 + 1] = Math.max(Math.min(surface[g * 4 + 1], height - bed[g]), 0.12)
+      }
+      surface[g * 4 + 2] = Math.max(surface[g * 4 + 2], smoothstep(surface[g * 4] - height, 0.05, 0.5))
+      surface[g * 4] = height
+    }
+    for (const g of shown) lower(g, -1)
+    for (let i = shown.length - 1; i >= 0; i--) lower(shown[i], 1)
   }
 
   update(sea, dt) {

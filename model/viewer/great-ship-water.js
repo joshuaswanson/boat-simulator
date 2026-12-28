@@ -28,7 +28,7 @@ const CARRIER_SEEN = /* glsl */`
     return false;
   }`
 
-const YACHT_SEEN = /* glsl */`
+const MEETS_HOUSE = /* glsl */`
   void clip(vec3 p, vec3 v, vec3 out_, float at, inout float enters, inout float leaves) {
     float away = at - dot(p, out_), rate = dot(v, out_), t = away / (abs(rate) < 1e-5 ? 1e-5 : rate);
     if (rate < 0.0) enters = max(enters, t); else leaves = min(leaves, t);
@@ -47,7 +47,9 @@ const YACHT_SEEN = /* glsl */`
     }
     hit = p + v * t;
     return t > 0.0 && t < leaves;
-  }
+  }`
+
+const YACHT_SEEN = /* glsl */`${MEETS_HOUSE}
   bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
     vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way + 1e-5, hit;
     float side = p.z > 0.0 ? 1.0 : -1.0, t, sunny = 0.62 + 0.75 * max(normalize(mat3(uToBoat) * uLight).z * side, 0.0);
@@ -77,6 +79,39 @@ const YACHT_SEEN = /* glsl */`
       || meetsHouse(p, v, vec3(18.2, 9.76, -2.7), vec3(27.7, 10.05, 2.7), vec4(0.0, 0.0, 1.0, 1.0), t, hit) || meetsHouse(p, v, vec3(18.4, 7.6, -2.74), vec3(20.5, 9.8, 2.74), vec4(-0.4, -0.6, 0.0, 0.0), t, hit)
       || meetsHouse(p, v, vec3(20.3, 10.0, -0.75), vec3(23.3, 13.1, 0.75), vec4(0.1, 0.78, 0.0, 0.0), t, hit) || meetsHouse(p, v, vec3(20.9, 11.2, -2.2), vec3(22.0, 12.4, 2.2), vec4(0.0, 0.0, 0.3, 0.3), t, hit)) { seen = white * mix(0.8, 0.45, step(0.5, -normalize(v).y)); return true; }
     return false;
+  }`
+
+const IRONCLAD_SEEN = /* glsl */`${MEETS_HOUSE}
+  bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
+    vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way + 1e-5, hit;
+    float side = p.z > 0.0 ? 1.0 : -1.0, t, nearest = 1e4, sunny = 0.62 + 0.75 * max(normalize(mat3(uToBoat) * uLight).z * side, 0.0), lit = mix(0.42, 1.0, uFair) * sunny;
+    vec3 pale = vec3(0.215, 0.212, 0.190) * lit, grey = vec3(0.088) * lit, olive = vec3(0.036, 0.039, 0.028) * lit;
+    seen = vec3(0.0);
+    if (-v.z * side > 0.02) {
+      t = max((p.z * side - 13.2) / (-v.z * side), 0.0);
+      for (int i = 0; i < 6; i++) {
+        vec3 h = p + v * t;
+        t = max(t + (h.z * side - max(halfBreadth(vec3(clamp(h.x, 0.3, uHull.x - 0.3), clamp(h.y, 0.0, uHull.z), 0.0)), 0.0)) / (-v.z * side) * 0.8, 0.0);
+      }
+      vec3 h = p + v * t;
+      float wide = halfBreadth(vec3(h.x, clamp(h.y, 0.0, uHull.z), 0.0));
+      if (h.x > 0.0 && h.x < uHull.x && h.y < rail(h.x) + 0.1 && wide > 0.05 && abs(h.z * side - wide) < 0.8) {
+        seen = mix(mix(mix(mix(olive, pale, smoothstep(3.5, 3.7, h.y)), olive, smoothstep(7.6, 7.8, h.y)), grey, smoothstep(10.1, 10.3, h.y)), pale, smoothstep(12.5, 12.7, h.y));
+        nearest = t;
+      }
+    }
+    #define BLOCK(low, high, ends, paint) if (meetsHouse(p, v, low, high, ends, t, hit) && t < nearest) { nearest = t; seen = paint; }
+    BLOCK(vec3(29.2, 3.4, -16.6), vec3(39.4, 12.4, 16.6), vec4(-0.45, -0.45, 3.0, 3.0), mix(pale, grey, smoothstep(7.2, 7.6, hit.y)))
+    BLOCK(vec3(29.2, 12.4, -16.4), vec3(39.4, 17.6, 16.4), vec4(0.1, 0.1, 3.0, 3.0), pale)
+    BLOCK(vec3(31.0, 17.6, -14.4), vec3(37.6, 24.6, 14.4), vec4(0.1, 0.3, 2.0, 2.0), pale)
+    BLOCK(vec3(11.7, 3.9, -17.0), vec3(19.5, 11.4, 17.0), vec4(0.0, 0.0, 2.6, 2.6), pale)
+    BLOCK(vec3(15.3, 14.0, -6.2), vec3(30.8, 22.6, 6.2), vec4(0.0, 0.0, 0.8, 0.3), mix(grey, pale, smoothstep(18.4, 18.8, hit.y)))
+    BLOCK(vec3(24.8, 14.0, -5.6), vec3(36.0, 27.2, 5.6), vec4(0.0, 0.0, 2.2, 2.2), mix(grey, olive, smoothstep(24.0, 24.4, hit.y)))
+    BLOCK(vec3(26.0, 27.2, -4.4), vec3(35.4, 33.0, 4.4), vec4(0.0, 0.3, 1.8, 1.8), mix(pale, vec3(0.42, 0.03, 0.015) * lit, step(28.4, hit.y) * step(hit.y, 29.9)))
+    BLOCK(vec3(40.1, 14.0, -7.4), vec3(46.4, 24.6, 7.4), vec4(0.0, 0.0, 0.3, 0.3), pale)
+    BLOCK(vec3(47.1, 14.0, -6.5), vec3(53.6, 20.7, 6.5), vec4(0.0, 0.2, 0.3, 0.3), pale)
+    BLOCK(vec3(6.0, 14.0, -3.1), vec3(11.4, 20.0, 3.1), vec4(0.2, 0.0, 0.3, 0.3), pale)
+    return nearest < 1e4;
   }`
 
 const LONGSHIP_SEEN = /* glsl */`
@@ -149,6 +184,7 @@ export const GREAT_SHIPS = {
   carrier: { ...SCALED, seen: CARRIER_SEEN, glow: NO_GLOW },
   liner: { ...SCALED, size: 0.8458, taller: 1.1, wake: 15, taper: 'mix(0.42, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.9, begins: 'smoothstep(14.0, 4.0, b.x + 5.0 * (roil - 0.5))', seen: LINER_SEEN, glow: NO_GLOW },
   longship: { ...SCALED, size: 0.0751, longer: 1.8, taller: 1.5, alongside: 1.2, wake: 13, jets: 4, step: 0.2, taper: 'mix(0.07, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.62, clearBeneath: 'collar *= smoothstep(-5.0, -0.8, d); foam *= smoothstep(-5.0, -0.8, d);', seen: LONGSHIP_SEEN, glow: NO_GLOW },
+  ironclad: { ...SCALED, size: 0.2057, longer: 1.7, taller: 1.7, alongside: 1.25, wake: 44, jets: 25, step: 0.4, taper: 'mix(0.80, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.60, begins: 'smoothstep(4.0, -26.0, b.x - 86.0 * (1.0 - sqrt(max(1.0 - square(nearest / 63.0), 0.0))) + 52.0 * (roil - 0.5))', seen: IRONCLAD_SEEN, glow: NO_GLOW },
   yacht: { ...SCALED, size: 0.1451, longer: 2.2, taller: 2.1, alongside: 1.3, wake: 21, jets: 10.5, step: 0.3, taper: 'mix(0.66, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.8, begins: 'smoothstep(-1.0, -5.0, b.x) * smoothstep(0.0, -58.0, b.x + 56.0 * (roil - 0.5) - 13.0 * exp(-square((nearest - 10.5) / 6.0)))', clearBeneath: 'collar *= smoothstep(-0.9, 0.3, d) * smoothstep(5.0, 24.0, b.x); foam *= smoothstep(-0.9, 0.3, d);', seen: YACHT_SEEN, glow: YACHT_GLOW },
 }
 const n = v => v.toFixed(5)

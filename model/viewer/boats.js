@@ -3,6 +3,7 @@ export const BOATS = {
   yacht: { title: 'Sailboat', fetch: () => import('./yacht.js') },
   longship: { title: 'Viking longship', fetch: () => import('./longship.js') },
   motoryacht: { title: 'Motor yacht', fetch: () => import('./motoryacht.js') },
+  dreadnought: { title: 'Dreadnought', fetch: () => import('./dreadnought.js') },
   oilrig: { title: 'Oil rig', fetch: () => import('./oilrig.js') },
   titanic: { title: 'Titanic', fetch: () => import('./titanic.js') },
   carrier: { title: 'Aircraft carrier', fetch: () => import('./carrier.js') },

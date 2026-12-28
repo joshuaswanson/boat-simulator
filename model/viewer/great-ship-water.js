@@ -103,16 +103,16 @@ const YACHT_GLOW = /* glsl */`
   vec3 shipGlow(vec3 b, float foam) {
     float aft = max(-0.4 - b.x, 0.0), spread = 0.0;
     for (int i = -2; i <= 2; i++) { vec2 d = vec2(aft - 0.6, (b.z - 1.35 * float(i)) * 1.5); spread += exp(-dot(d, d) / (0.8 + 0.9 * aft)) * exp(-aft / 4.5); }
-    vec3 lit = vec3(0.004, 0.115, 0.165) * spread * step(b.x, 0.3) * (0.55 + 0.9 * foam);
+    vec3 lit = vec3(0.004, 0.115, 0.165) * spread * smoothstep(0.5, -5.0, b.x) * (0.55 + 0.9 * foam);
     float beside = max(besideHull(b.xz / SIZE, 1.0) * SIZE, 0.0), along = smoothstep(-3.0, 4.0, b.x) * smoothstep(38.0, 30.0, b.x);
     return uDeckLit * (lit + vec3(1.0, 0.74, 0.44) * along * exp(-beside / 3.2) * (0.012 + 0.10 * foam));
   }`
 
-const SCALED = { size: 1, longer: 1, taller: 1, alongside: 1, wake: 14.5, jets: 6.5, step: 1, taper: '1.0', churn: 1, clearBeneath: '' }
+const SCALED = { size: 1, longer: 1, taller: 1, alongside: 1, wake: 14.5, jets: 6.5, step: 1, taper: '1.0', churn: 1, begins: 'smoothstep(10.0, 5.0, b.x)', clearBeneath: '' }
 export const GREAT_SHIPS = {
   carrier: { ...SCALED, seen: CARRIER_SEEN, glow: NO_GLOW },
   longship: { ...SCALED, size: 0.0751, longer: 1.8, taller: 1.5, alongside: 1.2, wake: 13, jets: 4, step: 0.2, taper: 'mix(0.07, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.62, clearBeneath: 'collar *= smoothstep(-5.0, -0.8, d); foam *= smoothstep(-5.0, -0.8, d);', seen: LONGSHIP_SEEN, glow: NO_GLOW },
-  yacht: { ...SCALED, size: 0.1451, longer: 2.2, taller: 2.1, alongside: 1.3, wake: 21, jets: 10.5, step: 0.3, clearBeneath: 'collar *= smoothstep(-5.0, -0.8, d); foam *= smoothstep(-5.0, -0.8, d);', seen: YACHT_SEEN, glow: YACHT_GLOW },
+  yacht: { ...SCALED, size: 0.1451, longer: 2.2, taller: 2.1, alongside: 1.3, wake: 21, jets: 10.5, step: 0.3, taper: 'mix(0.66, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.8, begins: 'smoothstep(-1.0, -5.0, b.x) * smoothstep(0.0, -58.0, b.x + 56.0 * (roil - 0.5) - 13.0 * exp(-square((nearest - 10.5) / 6.0)))', clearBeneath: 'collar *= smoothstep(-0.9, 0.3, d) * smoothstep(5.0, 24.0, b.x); foam *= smoothstep(-0.9, 0.3, d);', seen: YACHT_SEEN, glow: YACHT_GLOW },
 }
 const n = v => v.toFixed(5)
 
@@ -177,10 +177,10 @@ export const greatShipGlsl = (trail, ship) => /* glsl */`
       lon = (uRun.y - aft) / SIZE;
       still /= SIZE;
       aft /= ${n(ship.size * ship.longer)};
-      float astern = smoothstep(10.0, 5.0, b.x) * min(power, 1.15) * (1.0 - smoothstep(420.0, 590.0, aft));
+      float roil = vnoise(still * 0.10) * 0.45 + vnoise(still * 0.27 + 5.0) * 0.33 + vnoise(still * 0.71 + 9.0) * 0.22;
+      float astern = ${ship.begins} * min(power, 1.15) * (1.0 - smoothstep(420.0, 590.0, aft));
       float bank = aside > 0.0 ? 7.3 : 61.7, wander = vnoise(vec2(lon * 0.036, bank)) * 0.6 + vnoise(vec2(lon * 0.13, bank)) * 0.4 - 0.5;
       float taper = ${ship.taper}, body = ${n(ship.wake)} * taper + 0.052 * aft + (3.0 + 9.0 * smoothstep(0.0, 160.0, aft)) * wander * taper, across = nearest / body;
-      float roil = vnoise(still * 0.10) * 0.45 + vnoise(still * 0.27 + 5.0) * 0.33 + vnoise(still * 0.71 + 9.0) * 0.22;
       float streaks = vnoise(vec2(lon * 0.030, aside * 0.42 + 2.5 * roil)) * 0.6 + vnoise(vec2(lon * 0.085, aside * 1.10 + 3.0 * roil)) * 0.4;
       float inside = 1.0 - smoothstep(0.72, 1.06, across + 0.35 * (roil - 0.5)), fresh = exp(-aft / 62.0), old = exp(-aft / 260.0);
       float jets = exp(-square((nearest - ${n(ship.jets)}) / 5.5)) * fresh, rim = exp(-square((across - 0.93) / 0.13)) * old;

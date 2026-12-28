@@ -24,6 +24,8 @@ export class Displacement {
     this.group = new THREE.Group()
     this.group.rotation.order = 'YZX'
     this.group.matrixAutoUpdate = false
+    this.run = new THREE.Vector2()
+    this.laid = 0
     this.trail = Array.from({ length: TRAIL }, () => new THREE.Vector4())
     this.history = Array.from({ length: TRAIL }, () => new THREE.Vector3())
     this.spots = spec.sides.flatMap(x => [-1, 1].map(side => {
@@ -117,7 +119,12 @@ export class Displacement {
   leaveTrail(dt) {
     const { stern, step, full } = this.spec.wake, h = this.history, c = Math.cos(this.heading), s = Math.sin(this.heading), power = clamp(Math.abs(this.speed) / full, 0, 1.3)
     for (const p of h) p.z *= Math.exp(-dt / 90)
-    if (Math.hypot(origin.x + stern * c - h[0].x, origin.y - stern * s - h[0].y) > step) h.unshift(h.pop().set(origin.x + stern * c, origin.y - stern * s, power))
+    const fresh = Math.hypot(origin.x + stern * c - h[0].x, origin.y - stern * s - h[0].y)
+    this.run.set(this.run.x + this.speed * dt, this.laid + fresh)
+    if (fresh > step) {
+      this.laid += fresh
+      h.unshift(h.pop().set(origin.x + stern * c, origin.y - stern * s, power))
+    }
     this.trail[0].set(stern * c, -stern * s, 0, power)
     for (let i = 1, length = 0; i < TRAIL; i++) {
       const p = h[i - 1], x = p.x - origin.x, z = p.y - origin.y

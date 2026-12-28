@@ -68,6 +68,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   root.add(boat)
   washed.uDrowned.value = createField(new Float32Array(4), 1, 1, THREE.RGBAFormat)
   washed.uWay = { value: 0 }
+  washed.uRun = { value: ship.run }
   washed.uDeckLit = worn.uLit
   const aboardWater = openWater(model)
 

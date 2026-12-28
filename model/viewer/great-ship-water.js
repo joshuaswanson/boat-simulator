@@ -99,6 +99,7 @@ const n = v => v.toFixed(5)
 
 export const greatShipGlsl = (trail, ship) => /* glsl */`
   uniform float uWay;
+  uniform vec2 uRun;
   const float STEM = 317.0, SIZE = ${n(ship.size)};
   #define FROUDE (uWay * ${n(ship.size ** -0.5)})
   float square(float v) { return v * v; }
@@ -124,7 +125,7 @@ export const greatShipGlsl = (trail, ship) => /* glsl */`
   float shipFoam(vec3 from_, vec2 at, float web, vec4 trail_[${trail}], float far, out float milky) {
     vec3 b = from_ / SIZE;
     float s = STEM - b.x, d = besideHull(b.xz, 1.0), beside = smoothstep(3.0, 9.0, b.x), way = clamp(FROUDE / 9.0, 0.0, 1.5), foam = 0.0;
-    vec2 flow = vec2(b.x + uTime * FROUDE, b.z);
+    vec2 flow = vec2(b.x + uRun.x / SIZE, b.z);
     milky = 0.0;
     float rough_ = vnoise(flow * vec2(0.16, 0.30)) * 0.6 + vnoise(flow * vec2(0.45, 0.9)) * 0.4;
     if (s > -5.0 && s < 330.0 && d < 60.0) {
@@ -150,12 +151,11 @@ export const greatShipGlsl = (trail, ship) => /* glsl */`
           aft = mix(trail_[i].z, trail_[i + 1].z, h);
           power = mix(trail_[i].w, trail_[i + 1].w, h);
           aside = dot(at - from, vec2(-dir.y, dir.x));
-          lon = dot(still, dir);
         }
       }
       nearest /= SIZE;
       aside /= SIZE;
-      lon /= SIZE;
+      lon = (uRun.y - aft) / SIZE;
       still /= SIZE;
       aft /= ${n(ship.size * ship.longer)};
       float astern = smoothstep(10.0, 5.0, b.x) * min(power, 1.15) * (1.0 - smoothstep(420.0, 590.0, aft));

@@ -6,20 +6,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from longship_lines import HALF_LENGTH, KEEL, LAP, PROFILE, STRAKES, THICK, clamp, edge, landing, lerp, section, sheer, spline
+from longship_carving import dragon, scroll
 from motoryacht_kit import *
 from room_bake import assemble, bake, look
 
 SHEET = 32
 OAK, PINE, IRON = ((0.115, 0.062, 0.032), 0.62), ((0.27, 0.165, 0.085), 0.72), ((0.045, 0.040, 0.037), 0.55, 0.6)
 COLOURS = {
-    "strake": OAK, "oarstrake": OAK, "banner": OAK, "oak": OAK, "scaled": OAK, "carved": OAK, "ember": ((0.9, 0.22, 0.02), 0.6), "pine": PINE, "deck": PINE, "spar": ((0.30, 0.185, 0.095), 0.62), "iron": IRON, "rope": ((0.20, 0.145, 0.085), 0.9),
+    "strake": OAK, "oarstrake": OAK, "banner": OAK, "oak": OAK, "carved": OAK, "ember": ((0.9, 0.22, 0.02), 0.6), "pine": PINE, "deck": PINE, "spar": ((0.30, 0.185, 0.095), 0.62), "iron": IRON, "rope": ((0.20, 0.145, 0.085), 0.9),
     "rudder": OAK, "tiller": ((0.20, 0.115, 0.058), 0.5),
 }
 RUDDER_X, MAST_X, MAST_TOP, DECK = -9.55, 0.45, 11.7, 0.24
 PORTS = [-7.55 + 0.98 * i for i in range(16)]
 FRAMES = [-8.8 + 0.98 * i for i in range(19)]
 OAR_STRAKE = 13
-COLLARS = (3.09, 3.17, 3.44, 3.52)
 TORCHES = [(x, side) for x in (-9.9, 8.7) for side in (-1, 1)]
 STARBOARD = -1
 deck_at = lambda x: DECK + 0.62 * (abs(x) / 9.3) ** 3.2
@@ -134,7 +134,7 @@ def keel_and_stems():
     row = lambda p, n, deep, foot, waist, head: [p + n * h + V((0, y, 0)) for y, h in ((-foot, 0.012), (-foot * 0.7, 0), (foot * 0.7, 0), (foot, 0.012), (waist, deep * 0.72), (head, deep), (-head, deep), (-waist, deep * 0.72))]
     centre = lambda c: V((c.x * 0.93, 0, c.z + 0.18 if abs(c.x) < 8 else c.z))
     for sign in (-1, 1):
-        path = [V((0, 0, KEEL))] + stem_path(sign, spline([(11.9, 3.62), (11.895, 3.8), (11.885, 4.0)], 4))
+        path = [V((0, 0, KEEL))] + stem_path(sign, [])
         rows = []
         for i, p in enumerate(path):
             t = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
@@ -143,26 +143,6 @@ def keel_and_stems():
             up = clamp((p.z - 0.4) / 3.6)
             rows.append(row(p, n, lerp(0.37, 0.30, up), 0.052, lerp(0.062, 0.070, up), lerp(0.10, 0.075, up)))
         skin_of("oak", rows, centre, closed=True)
-
-
-def loft(mat, spine, sizes, ref=None, sides=14, square=2.6):
-    """an animal's trunk: sizes are half breadth, half depth"""
-    rows = []
-    for i, p in enumerate(spine):
-        t = (spine[min(i + 1, len(spine) - 1)] - spine[max(i - 1, 0)]).normalized()
-        n = t.cross(V((0, 1, 0))).normalized()
-        w, h = sizes[i]
-        ring = []
-        for k in range(sides):
-            a = math.tau * k / sides
-            c, s = math.cos(a), math.sin(a)
-            ring.append(p + V((0, 1, 0)) * (math.copysign(abs(c) ** (2 / square), c) * w) + n * (math.copysign(abs(s) ** (2 / square), s) * h))
-        rows.append(ring)
-    near = lambda c: min(spine, key=lambda q: (q - c).length)
-    skin_of(mat, rows, near, closed=True)
-    for ring, end in ((rows[0], spine[0]), (rows[-1], spine[-1])):
-        inner = [end.lerp(p, 0.02) for p in ring]
-        skin_of(mat, [ring, inner], near if end is spine[0] else (lambda c: spine[-2]), closed=True)
 
 
 def taper(mat, path, radii, sides=12, squash=1.0):
@@ -183,90 +163,18 @@ def along(points, steps=8):
     return [V(p[:3]) for p in rows], [p[3] for p in rows]
 
 
-def fin(mat, root, tip, wide, thick, sweep):
-    """a flat spine rising from root to tip, `wide` along `sweep`"""
-    root, tip, sweep = V(root), V(tip), V(sweep).normalized()
-    side, rows = sweep.cross(tip - root).normalized(), []
-    for t in np.linspace(0, 1, 7):
-        c, w = root.lerp(tip, t) - sweep * wide * 0.55 * t * t, wide * (1 - t) ** 0.8 + 0.004
-        rows.append([c + sweep * w * math.cos(a) + side * thick * (1 - 0.85 * t) * math.sin(a) for a in np.linspace(0, math.tau, 10, endpoint=False)])
-    skin_of(mat, rows, lambda c: root.lerp(tip, 0.4), closed=True)
-
-
-def crest(spine, sizes, first, last, every, high, back):
-    """a row of spines down the outside of a neck or tail"""
-    run, due = 0.0, 0.0
-    for i in range(1, len(spine) - 1):
-        run += (spine[i] - spine[i - 1]).length
-        if i < first or i > last or run < due:
-            continue
-        t = (spine[i + 1] - spine[i - 1]).normalized()
-        n = t.cross(V((0, 1, 0))).normalized() * back
-        k = math.sin(math.pi * clamp((i - first) / (last - first), 0.12, 0.88))
-        base = spine[i] + n * sizes[i][1] * 0.86
-        fin("scaled", base, base + n * high * k - t * high * 0.35 * k, every * 0.50, 0.022, t)
-        due = run + every
-
-
-side_view = lambda pts, steps=10: [V((x, 0, z)) for x, z in spline(pts, steps)]
-girths = lambda pts, steps=10: [(max(a, 0.006), max(b, 0.006)) for a, b in spline(pts, steps)]
-
-
-def beast():
-    """the prow: a roaring dragon"""
-    neck = side_view([(11.76, 3.05), (11.84, 3.55), (11.80, 4.10), (11.62, 4.65), (11.52, 5.20), (11.66, 5.72), (12.02, 6.08), (12.42, 6.17)])
-    thick = girths([(0.085, 0.17), (0.125, 0.24), (0.165, 0.27), (0.180, 0.265), (0.185, 0.26), (0.200, 0.27), (0.230, 0.27), (0.215, 0.22)])
-    loft("scaled", neck, thick, sides=26, square=2.2)
-    crest(neck, thick, 12, 66, 0.15, 0.13, 1)
-    skull = side_view([(12.10, 6.06), (12.36, 6.13), (12.66, 6.10), (12.96, 6.01), (13.26, 5.96), (13.50, 5.97), (13.68, 5.93), (13.76, 5.85)])
-    loft("scaled", skull, girths([(0.18, 0.18), (0.270, 0.225), (0.262, 0.185), (0.200, 0.135), (0.165, 0.112), (0.172, 0.118), (0.140, 0.095), (0.055, 0.040)]), sides=26, square=2.5)
-    jaw = side_view([(12.22, 5.92), (12.44, 5.74), (12.70, 5.56), (12.98, 5.42), (13.24, 5.345), (13.37, 5.355), (13.43, 5.37)])
-    loft("scaled", jaw, girths([(0.19, 0.15), (0.215, 0.115), (0.185, 0.080), (0.145, 0.062), (0.120, 0.058), (0.075, 0.044), (0.012, 0.010)]), sides=22, square=2.5)
-    gape = side_view([(12.34, 5.93), (12.60, 5.79), (12.86, 5.66), (13.08, 5.61), (13.26, 5.66), (13.40, 5.74)])
-    loft("carved", gape, girths([(0.10, 0.045), (0.105, 0.034), (0.090, 0.028), (0.070, 0.022), (0.045, 0.016), (0.022, 0.010)]), sides=14, square=2.2)
-    loft("carved", side_view([(12.18, 5.98), (12.40, 5.92), (12.66, 5.83)]), girths([(0.17, 0.16), (0.19, 0.15), (0.13, 0.05)]), sides=16)
-    for s in (-1, 1):
-        horn, girth = along([(12.24, 0.16 * s, 6.24, 0.098), (11.98, 0.27 * s, 6.44, 0.092), (11.62, 0.37 * s, 6.56, 0.074), (11.24, 0.40 * s, 6.72, 0.050), (10.98, 0.36 * s, 7.00, 0.024), (10.92, 0.32 * s, 7.20, 0.003)], 9)
-        taper("carved", horn, girth, sides=16)
-        for i in range(3, 24, 2):
-            f.torus("carved", horn[i], horn[i + 1] - horn[i - 1], girth[i] - 0.002, 0.0085, 20, 6)
-        taper("carved", *along([(12.36, 0.15 * s, 5.99, 0.055), (12.06, 0.37 * s, 5.96, 0.046), (11.84, 0.45 * s, 6.03, 0.026), (11.72, 0.47 * s, 6.14, 0.003)]))
-        taper("carved", *along([(12.44, 0.10 * s, 5.80, 0.046), (12.16, 0.29 * s, 5.62, 0.036), (12.00, 0.35 * s, 5.55, 0.018), (11.90, 0.37 * s, 5.55, 0.003)]))
-        taper("scaled", *along([(12.24, 0.20 * s, 6.25, 0.03), (12.44, 0.245 * s, 6.305, 0.066), (12.64, 0.250 * s, 6.265, 0.066), (12.84, 0.200 * s, 6.165, 0.045), (12.98, 0.150 * s, 6.105, 0.016)]), sides=14)
-        eye = V((12.62, 0.232 * s, 6.165))
-        f.lathe("carved", eye - V((0.02, 0.05 * s, 0)), eye + V((0.030, 0.055 * s, 0.012)), [(0.058, 0), (0.066, 0.35), (0.061, 0.62), (0.053, 0.76), (0.048, 0.70), (0.043, 0.82), (0.028, 0.95), (0.020, 0.99), (0.017, 0.80), (0.002, 0.76)], 26)
-        taper("scaled", *along([(12.46, 0.262 * s, 6.12, 0.016), (12.60, 0.272 * s, 6.095, 0.026), (12.74, 0.250 * s, 6.095, 0.018), (12.80, 0.235 * s, 6.11, 0.006)]))
-        taper("scaled", *along([(13.44, 0.070 * s, 6.05, 0.02), (13.54, 0.100 * s, 6.075, 0.052), (13.64, 0.105 * s, 6.045, 0.046), (13.70, 0.09 * s, 5.99, 0.018)]))
-        f.lathe("carved", (13.655, 0.112 * s, 6.045), (13.685, 0.126 * s, 6.05), [(0.024, 0), (0.026, 0.6), (0.018, 1)], 12)
-        for x, long, r in ((12.74, 0.10, 0.022), (12.85, 0.13, 0.024), (12.96, 0.11, 0.021), (13.07, 0.12, 0.022), (13.18, 0.10, 0.020), (13.29, 0.11, 0.021), (13.41, 0.25, 0.034), (13.54, 0.17, 0.027), (13.64, 0.11, 0.020)):
-            at = min(range(len(skull)), key=lambda i: abs(skull[i].x - x))
-            half, deep = girths([(0.18, 0.18), (0.270, 0.225), (0.262, 0.185), (0.200, 0.135), (0.165, 0.112), (0.172, 0.118), (0.140, 0.095), (0.055, 0.040)])[at]
-            top = V((x, s * half * 0.80, skull[at].z - deep * 0.72))
-            taper("carved", *along([(*top, r), (top.x + 0.012, top.y + 0.010 * s, top.z - long * 0.55, r * 0.72), (top.x - 0.022, top.y, top.z - long, 0.002)], 5), sides=9)
-        for x, long, r in ((12.72, 0.08, 0.019), (12.82, 0.10, 0.020), (12.92, 0.09, 0.019), (13.02, 0.10, 0.019), (13.12, 0.12, 0.022), (13.22, 0.21, 0.030), (13.31, 0.11, 0.019)):
-            at = min(range(len(jaw)), key=lambda i: abs(jaw[i].x - x))
-            half, deep = girths([(0.19, 0.15), (0.215, 0.115), (0.185, 0.080), (0.145, 0.062), (0.120, 0.058), (0.075, 0.044), (0.012, 0.010)])[at]
-            low = V((x, s * half * 0.76, jaw[at].z + deep * 0.66))
-            taper("carved", *along([(*low, r), (low.x + 0.012, low.y + 0.010 * s, low.z + long * 0.55, r * 0.72), (low.x - 0.015, low.y, low.z + long, 0.002)], 5), sides=9)
-    for z in COLLARS:
-        at = min(range(len(neck)), key=lambda i: abs(neck[i].z - z))
-        w, h = thick[at]
-        f.tube("carved", [neck[at] + V((math.sin(a) * (h + 0.012), math.cos(a) * (w + 0.012), 0)) for a in np.linspace(0, math.tau, 40, endpoint=False)], 0.030, 8, closed=True)
-
-
-def tail():
-    """the stern post: the tail wound into a scroll"""
-    turns = [(-0.35 + math.tau * 1.62 * k / 26, k / 26) for k in range(27)]
-    scroll = [(-11.80 + lerp(0.62, 0.10, t ** 0.85) * math.cos(a), 5.42 + lerp(0.62, 0.10, t ** 0.85) * math.sin(a)) for a, t in turns]
-    spine = side_view([(-11.76, 3.05), (-11.84, 3.55), (-11.74, 4.10), (-11.46, 4.66), *scroll], 6)
-    sizes = girths([(0.085, 0.17), (0.120, 0.23), (0.145, 0.23), (0.145, 0.20), *((lerp(0.140, 0.075, t), lerp(0.165, 0.052, t ** 0.8)) for _, t in turns)], 6)
-    loft("scaled", spine, sizes, sides=24, square=2.2)
-    crest(spine, sizes, 8, 92, 0.15, 0.10, -1)
-    f.lathe("carved", spine[-1] - V((0, 0.10, 0)), spine[-1] + V((0, 0.10, 0)), [(0.02, 0), (0.060, 0.08), (0.085, 0.25), (0.085, 0.75), (0.060, 0.92), (0.02, 1)], 24)
-    for z in COLLARS:
-        at = min(range(len(spine)), key=lambda i: abs(spine[i].z - z))
-        w, h = sizes[at]
-        f.tube("carved", [spine[at] + V((math.sin(a) * (h + 0.012), math.cos(a) * (w + 0.012), 0)) for a in np.linspace(0, math.tau, 40, endpoint=False)], 0.030, 8, closed=True)
+def carving(cut, kept=0.22):
+    points, quads, grain = cut()
+    mesh = bpy.data.meshes.new("block")
+    mesh.from_pydata(points.tolist(), [], quads.tolist())
+    block = bpy.data.objects.new("block", mesh)
+    bpy.context.scene.collection.objects.link(block)
+    block.modifiers.new("fewer", "DECIMATE").ratio = kept
+    pared = block.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    points, faces = np.array([v.co for v in pared.vertices]), [tuple(p.vertices) for p in pared.polygons]
+    faces = np.array([t for q in faces for t in ([q] if len(q) == 3 else [(q[0], q[1], q[2]), (q[0], q[2], q[3])])])
+    bpy.data.objects.remove(block)
+    f.add("carved", [V(p) for p in points], faces.tolist(), [[(u / SHEET + 0.5, (v + 2) / SHEET + 0.5) for u, v in face] for face in grain(points[faces])])
 
 
 def torch_at(x, side):
@@ -474,8 +382,9 @@ def anchor():
 
 
 MOVING = {}
-PARTS = [planking, keel_and_stems, beast, tail, torches, framing, decking, gunwale, mast_step, mast, rigging, steering, anchor]
+PARTS = [planking, keel_and_stems, lambda: carving(dragon), lambda: carving(scroll), torches, framing, decking, gunwale, mast_step, mast, rigging, steering, anchor]
 VIEWS = {
+    "beast": ((15.5, -8.0, 5.6), (11.9, 0, 4.0), 44), "post": ((-15.5, -8.0, 5.6), (-11.5, 0, 4.0), 44), "maw": ((15.6, -2.9, 6.3), (12.5, 0, 5.75), 62), "inboard": ((4.5, -1.6, 4.4), (11.6, 0, 3.4), 30),
     "side": ((3, -26, 5.5), (0, 0, 2.6), 34), "bow": ((21, -9, 4.2), (6, 0, 1.6), 38), "head": ((16.0, -4.0, 6.0), (12.4, 0, 5.7), 48), "tail": ((-15.0, -5.0, 5.0), (-11.6, 0, 4.8), 40), "deck": ((-7.6, 0.5, 2.6), (3, 0, 0.6), 22),
     "prow": ((6.5, 0.9, 2.6), (11.4, -0.2, 1.2), 26), "helm": ((-6.6, 1.0, 2.6), (-10.5, -0.8, 0.9), 24),
     "midship": ((3.4, -1.5, 2.1), (-1.5, 0.9, 0.2), 24), "stern": ((-18, -7.5, 3.6), (-8, 0, 1.2), 40), "plank": ((5.2, -5.0, 1.0), (4.2, -2.2, 0.4), 40),

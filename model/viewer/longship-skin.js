@@ -5,7 +5,7 @@ export const worn = { uDay: { value: null }, uToShip: { value: new THREE.Matrix4
 
 const OAK = { wood: 'oak', tint: [0.80, 0.72, 0.66], across: 0.62, along: 1.9, relief: 1.0 }, PINE = { wood: 'pine', across: 0.40, along: 1.5, relief: 0.8 }
 const LOOKS = {
-  strake: { ...OAK, face: 'riveted' }, oarstrake: { ...OAK, face: 'riveted' }, banner: { ...OAK, face: 'banner' }, oak: OAK, scaled: { ...OAK, tint: [1.55, 1.30, 1.06], across: 0.5, along: 1.6, relief: 0.8, gloss: 0.8, face: 'scaled' }, carved: { ...OAK, tint: [1.80, 1.52, 1.24], across: 0.4, along: 1.3, relief: 0.7, gloss: 0.8, face: 'carved' }, rudder: { ...OAK, along: 1.4 }, tiller: { ...OAK, tint: [1.5, 1.35, 1.15], relief: 0.35, gloss: 0.7 },
+  strake: { ...OAK, face: 'riveted' }, oarstrake: { ...OAK, face: 'riveted' }, banner: { ...OAK, face: 'banner' }, oak: OAK, carved: { ...OAK, tint: [1.02, 0.90, 0.80], face: 'carved' }, rudder: { ...OAK, along: 1.4 }, tiller: { ...OAK, tint: [1.5, 1.35, 1.15], relief: 0.35, gloss: 0.7 },
   pine: PINE, deck: { ...PINE, face: 'trodden' }, spar: { ...PINE, tint: [0.92, 0.80, 0.64], gloss: 0.85, relief: 0.6 }, oar: { ...PINE, tint: [1.0, 0.92, 0.80], across: 0.3, relief: 0.5 },
   chest: { ...OAK, tint: [1.45, 1.28, 1.08], across: 0.34, along: 1.1 }, lime: { ...PINE, across: 0.22, along: 0.8 }, ...Object.fromEntries(['shieldRed', 'shieldBlue', 'shieldBlack', 'shieldGold'].map(face => [face, { ...PINE, across: 0.22, along: 0.8, face }])),
   horn: { color: 0xcbb488, roughness: 0.42, face: 'grown' },
@@ -42,21 +42,16 @@ const FACES = {
     vec3 coat = mix(vec3(0.30, 0.018, 0.012), vec3(0.62, 0.34, 0.06), max(gold, line)) * (0.55 + 1.6 * dot(diffuseColor.rgb, vec3(0.8)));
     diffuseColor.rgb = mix(coat, diffuseColor.rgb * 0.9, bare);
   }`,
-  scaled: /* glsl */`{
-    vec2 p = metres_ / vec2(0.066, 0.052), best = vec2(0.0);
-    float lift = -1.0, tone = 0.0;
-    for (int i = 0; i < 3; i++) {
-      float row = floor(p.x) + float(i) - 1.0;
-      vec2 c = vec2(row + 0.15, floor(p.y - 0.5 * mod(row, 2.0)) + 0.5 + 0.5 * mod(row, 2.0)), d = vec2((p.x - c.x) / 1.25, (p.y - c.y) / 0.62);
-      float r = length(d), on = step(r, 1.0) * step(0.0, d.x + 0.35);
-      if (on > 0.5 && lift < 0.0) { lift = r; best = d; tone = chance_(c + 7.0); }
+  carved: /* glsl */`{
+    vec2 cut_ = metres_ / vec2(0.17, 0.075) + 0.5 * vec2(drift_(metres_ * 5.0), drift_(metres_ * 5.0 + 9.0)), cell_ = floor(cut_), nearest_ = vec2(0.0);
+    float least_ = 9.0;
+    for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) {
+      vec2 c = cell_ + vec2(i, j), d = cut_ - c - 0.2 - 0.6 * vec2(chance_(c), chance_(c + 17.0));
+      if (dot(d, d) < least_) { least_ = dot(d, d); nearest_ = d; }
     }
-    float near = 1.0 - smoothstep(0.25, 0.9, fwidth(p.x));
-    float worn_ = drift_(vShip.xy * 3.0 + vShip.z * 4.0), cut = lift < 0.0 ? 0.42 : 1.0 - 0.50 * smoothstep(0.80, 0.98, lift) + 0.10 * smoothstep(0.85, 0.4, lift);
-    diffuseColor.rgb *= mix(0.88, cut * (0.94 + 0.12 * tone), near) * (0.80 + 0.36 * worn_);
-    leans_ += lift < 0.0 ? vec2(0.0) : best * 0.42 * near;
+    leans_ += nearest_ * vec2(0.10, 0.20) * (1.0 - smoothstep(0.2, 0.8, fwidth(cut_.y)));
+    diffuseColor.rgb *= 0.86 + 0.28 * drift_(vShip.xy * 3.0 + vShip.z * 4.0);
   }`,
-  carved: 'diffuseColor.rgb *= 0.78 + 0.40 * drift_(vShip.xy * 4.0 + vShip.z * 6.0);',
   glowing: /* glsl */`{
     float heat = smoothstep(0.35, 0.80, drift_(vShip.xy * 45.0 + vShip.z * 38.0) * 0.6 + drift_(vShip.zy * 110.0) * 0.4);
     totalEmissiveRadiance = mix(vec3(0.02, 0.002, 0.0), vec3(1.3, 0.30, 0.015), heat) * step(0.02, uFires[0].w + uFires[2].w);

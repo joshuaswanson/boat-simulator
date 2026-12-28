@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { WIND, waterHeight, weather } from './sea.js'
 import { Stowage } from './stowage.js'
 
+const LASHING = [0.4, 25], FRAYS_FROM = 0.5, MOST_FRAYING = 1.2
 const { clamp, smoothstep } = THREE.MathUtils
 const G = 9.81, AIR = 0.42, SEAWATER = 500, STEP = 1 / 120, MOST_STEPS = 6, ROUNDS = 6, SLOP = 0.006, FASTEST = 38
 const DRIFTS_AWAY = 240, SINKS = 9, STILL = 0.045, SECONDS_TO_SETTLE = 0.8, SECONDS_TO_WEDGE = 1.6, ROOM = 0.35
@@ -47,6 +48,8 @@ class Thing {
     this.homeX = this.x
     this.homeY = this.y
     this.homeZ = this.z
+    this.frayed = 0
+    this.lashing = LASHING[0] * (LASHING[1] / LASHING[0]) ** Math.random()
   }
 
   turn() {
@@ -239,7 +242,15 @@ export class Loose {
     return felt
   }
 
+  staysLashed(thing, dt) {
+    const { mass, grip } = thing.kind, f = this.motion.at(thing.x, thing.y, thing.z, this.held), pull = this.push(thing, this.felt)
+    const load = Math.hypot(f[0] * mass + pull[0], f[1] * mass + pull[1], f[2] * mass + pull[2]) / grip
+    thing.frayed += Math.min(Math.max(load - FRAYS_FROM, 0), MOST_FRAYING) * dt
+    return thing.frayed < thing.lashing
+  }
+
   holds(thing, dt) {
+    if (thing.kind.hung && thing.stowed) return this.staysLashed(thing, dt)
     const lately = 1 - Math.exp(-dt / LEANED_ON)
     thing.leanX += (thing.pushX / dt - thing.leanX) * lately
     thing.leanY += (thing.pushY / dt - thing.leanY) * lately

@@ -1,15 +1,17 @@
 import * as THREE from 'three'
-import { advanceBreaker } from './breaker.js'
+import { advanceBreaker, breaker, breakerForce } from './breaker.js'
 import { Displacement } from './displacement.js'
-import { breadth } from './longship-plan.js'
+import { STERN, breadth, sheerAt } from './longship-plan.js'
 import { WIND, advanceSea, waterHeight, weather } from './sea.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 const POLAR = [[0, 0], [48, 0.15], [66, 2.5], [85, 3.9], [110, 4.9], [140, 5.4], [180, 4.7]]
-const CLOSEST = THREE.MathUtils.degToRad(76), SECONDS_TO_REEF = 14, RUNS_OFF_FROM = 8.5, QUARTERING = 0.35, RESPITE = 16, DEEPEST = 25
-const FLOATS = 77, AWASH = 24, SECONDS_AWASH = 8, FLOODED_LIST = 0.05
-const FALLS = 5.5, LIFTS = 10, SWIFTEST = 4, NODS = 0.5, NOD = 0.42, TIPS = 1.3
+const CLOSEST = THREE.MathUtils.degToRad(76), SECONDS_TO_REEF = 14, RUNS_OFF_FROM = 7, QUARTERING = 0.7, RESPITE = 8, DEEPEST = 25
+const FLOATS = 77, AWASH = 30, SECONDS_AWASH = 6, SECONDS_TO_SETTLE = 1.2
+const TONNES = 20, STIFF_ACROSS = 3, STIFF_ALONG = 24, MOST_LIST = 0.6, MOST_TRIM = 0.2, BAILED_PER_SECOND = 0.02
+const SHOVE = 0.5, TURNS_OVER_AT = [1.05, 0.55], CAPSIZED = 2.7
+const FALLS = 5.5, LIFTS = 10, SWIFTEST = 4, NODS = 1.3, NOD = 1.0, TIPS = 1.3
 const ROWED = 2.4, STROKES_PER_SECOND = 0.40, OARS_IN = [5.2, 5.9], SAIL_LEAN = 1.0, HULL_LEAN = 0.10
 
 const LONGSHIP = {
@@ -19,6 +21,13 @@ const LONGSHIP = {
   heave: { stiffness: 21, damping: 5.6, felt: 0.98 }, pitch: { stiffness: 11, damping: 4.2, felt: 0.95 }, roll: { stiffness: 6.5, damping: 2.5, felt: 0.66 }, lean: { outward: 0.16, wind: HULL_LEAN },
   wake: { stern: -11.6, step: 2.7, full: 4.6 },
 }
+
+const FRAMES = Array.from({ length: 21 }, (_, i) => {
+  const x = -11 + 1.1 * i, wide = breadth(x, 0), held = [0]
+  for (let y = 0.05; y < sheerAt(x); y += 0.1) held.push(held.at(-1) + 0.2 * Math.max(breadth(x, y) - wide, 0))
+  return { x, wide, held }
+})
+const PLANE = FRAMES.reduce((sum, { wide }) => sum + 2 * wide, 0), LEVER = FRAMES.reduce((sum, { x, wide }) => sum + 2 * wide * x * x, 0)
 
 const canvasFor = force => force < 5.5 ? 1 : force < 7 ? 0.72 : force < 9.5 ? 0.46 : force < 11 ? 0.24 : 0
 
@@ -40,7 +49,7 @@ export class Longship extends Displacement {
   }
 
   renew() {
-    Object.assign(this, { power: 1, rowing: 1 - smoothstep(weather.force, ...OARS_IN), flood: 0, awash: 0, foundering: 0, respite: RESPITE, canvas: canvasFor(weather.force) })
+    Object.assign(this, { power: 1, rowing: 1 - smoothstep(weather.force, ...OARS_IN), flood: 0, awash: 0, foundering: 0, over: 0, overSide: 1, list: 0, dip: 0, respite: RESPITE, canvas: canvasFor(weather.force) })
     super.renew()
     this.heave.value = waterHeight(0, 0, this.spec.shortest)
   }
@@ -86,21 +95,58 @@ export class Longship extends Displacement {
 
   float(beamwind, dt) {
     const was = [this.heave.speed, this.pitch.speed, this.roll.speed]
+    if (!this.foundering) this.liftOnFlare()
     super.float(beamwind, dt)
     this.heave.speed = clamp(this.heave.speed, Math.max(was[0] - FALLS * dt, -SWIFTEST), Math.min(was[0] + LIFTS * dt, SWIFTEST))
     this.pitch.speed = clamp(this.pitch.speed, Math.max(was[1] - NODS * dt, -NOD), Math.min(was[1] + NODS * dt, NOD))
     this.roll.speed = clamp(this.roll.speed, was[2] - TIPS * dt, was[2] + TIPS * dt)
+    if (this.respite || this.foundering) return
+    const abeam = breaker.dx * Math.sin(this.heading) + breaker.dz * Math.cos(this.heading)
+    this.roll.speed += SHOVE * breakerForce() * abeam * dt
+    if (Math.abs(this.roll.value) < lerp(...TURNS_OVER_AT, clamp(this.flood / AWASH, 0, 1))) return
+    this.overSide = Math.sign(this.roll.value)
+    this.over = this.foundering = dt
+  }
+
+  carry({ count, open, depth, x, z, cell }, dt) {
+    let volume = 0, across = 0, along = 0
+    for (let i = 0; i < count; i++) {
+      if (open[i]) continue
+      volume += depth[i]
+      across += depth[i] * z[i]
+      along += depth[i] * (x[i] + STERN)
+    }
+    const area = cell ** 2, laden = TONNES + volume * area, ease = 1 - Math.exp(-dt / SECONDS_TO_SETTLE)
+    this.flood = volume * area
+    this.list += (clamp(across * area / (laden * STIFF_ACROSS), -MOST_LIST, MOST_LIST) - this.list) * ease
+    this.dip += (clamp(along * area / (laden * STIFF_ALONG), -MOST_TRIM, MOST_TRIM) - this.dip) * ease
+    if (!volume || this.foundering) return
+    const kept = this.respite ? Math.exp(-0.36 * dt) : Math.max(1 - BAILED_PER_SECOND * dt / this.flood, 0)
+    for (let i = 0; i < count; i++) if (!open[i]) depth[i] *= kept
+  }
+
+  liftOnFlare() {
+    const c = Math.cos(this.heading), s = Math.sin(this.heading)
+    let lift = 0, along = 0
+    for (const { x, held } of FRAMES) {
+      const deep = clamp((waterHeight(x * c, -x * s, this.spec.shortest) - this.heave.value - this.pitch.value * x) * 10, 0, held.length - 1.001), i = Math.floor(deep), volume = lerp(held[i], held[i + 1], deep - i)
+      lift += volume
+      along += volume * x
+    }
+    this.settled -= lift / PLANE
+    this.trim += along / LEVER
   }
 
   takeOnWater(dt) {
     this.respite = Math.max(this.respite - dt, 0)
-    this.flood = Math.min(this.flood, this.respite ? 12 : 40)
-    this.awash = Math.max(this.awash + (this.flood > AWASH ? dt : -2 * dt), 0)
+    if (this.respite) this.flood = Math.min(this.flood, 12)
+    this.awash = Math.max(this.awash + (this.flood > AWASH ? (this.flood / AWASH) ** 3 : -2) * dt, 0)
     if (this.awash > SECONDS_AWASH || this.foundering) this.foundering += dt
     const going = this.foundering
     this.settled = Math.min(this.flood / FLOATS, 0.9) + Math.min(0.025 * going ** 2, DEEPEST)
-    this.trim = 0.55 * smoothstep(going, 0, 16)
-    this.loll = this.tack * (FLOODED_LIST * clamp(this.flood / AWASH, 0, 1) + 0.75 * smoothstep(going, 1, 14))
+    if (this.over) this.over += dt
+    this.trim = -this.dip - 0.55 * (Math.sign(this.dip) || 1) * smoothstep(going, 0, 16)
+    this.loll = this.over ? this.overSide * CAPSIZED * smoothstep(this.over, 0, 4) : this.list + (Math.sign(this.list) || this.tack) * 0.75 * smoothstep(going, 1, 14)
   }
 
   get launching() { return this.respite > RESPITE - 5 }

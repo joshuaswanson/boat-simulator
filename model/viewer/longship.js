@@ -20,7 +20,7 @@ import { rainfall } from './weather.js'
 const { clamp, damp, smoothstep } = THREE.MathUtils
 const OUTBOARD = new Set(['rudder', 'tiller'])
 const UP = new THREE.Vector3(0, 1, 0)
-const GONE_UNDER = 7, DECKS_UNDER = 1.6, SECONDS_BEFORE_ANOTHER = 3, BAILED_PER_SECOND = 0.03
+const GONE_UNDER = 7, DECKS_UNDER = 1.6, SECONDS_BEFORE_ANOTHER = 3
 const TEXTURES = ['oak', 'pine', 'wool'].flatMap(name => [`${name}-colour`, `${name}-relief`])
 
 export const framing = {
@@ -128,14 +128,6 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     })
   }
 
-  function weigh(dt) {
-    let volume = 0
-    for (let i = 0; i < flow.count; i++) if (!flow.open[i]) volume += flow.depth[i]
-    const kept = Math.exp(-BAILED_PER_SECOND * (ship.respite ? 12 : 1) * dt)
-    for (let i = 0; i < flow.count; i++) flow.depth[i] *= kept
-    ship.flood = volume * flow.cell ** 2
-  }
-
   function boil(dt) {
     const rising = smoothstep(ship.foundering, 0, 6) * (1 - smoothstep(ship.deep, 6, 18))
     for (let i = 0; i < rising * 1500 * dt; i++) {
@@ -214,7 +206,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       sinceKnock += dt
       model.updateWorldMatrix(true, false)
       deckWater.update(t, dt, ship, fromStern)
-      weigh(dt)
+      ship.carry(flow, dt)
       loose.update(t, dt, flow, worn.uWet.value)
       work(t, dt)
       gear.show(dt)

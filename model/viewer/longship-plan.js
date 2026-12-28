@@ -25,5 +25,5 @@ export function deckHeights() {
     inside.push(aboard ? 1 : 0)
     top.push(1000 * (!aboard ? -0.9 : Math.abs(z) > wide - GUNWALE || Math.abs(x) > 11.1 ? sheer : deckAt(x)))
   }
-  return { cell: CELL, start, columns, rows, inside, hooded: Array(columns * rows).fill(0), top, below: top, cockpit: false, undecked: true, heaves: false, freeing: 0.02, soundings: 26, amidships: [8, 12, 16], overwhelmed: [1.45, 2.0], fastest: 5 }
+  return { cell: CELL, start, columns, rows, inside, hooded: Array(columns * rows).fill(0), top, below: top, cockpit: false, undecked: true, heaves: false, freeing: 0, soundings: 26, amidships: [8, 12, 16], overwhelmed: [1.45, 2.0], fastest: 5 }
 }

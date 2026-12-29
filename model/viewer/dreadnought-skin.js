@@ -2,10 +2,11 @@ import * as THREE from 'three'
 import { BRIDGE_FLOOR, CEILING, HEAD, ROOM, SILL, TOWER_X } from './dreadnought-plan.js'
 import { DIALS_GLSL, pointers } from './dreadnought-dials.js'
 import { FACES_GLSL } from './motoryacht-faces.js'
+import { SOAKING_GLSL } from './soaking.js'
 
 const OPEN_SKY = 0.91, LAMPS_BRIGHTEST = 0.03, STRIPS_BRIGHTEST = 0.12
 export const worn = {
-  uDay: { value: null }, uLamps: { value: null }, uToShip: { value: new THREE.Matrix4() }, uLit: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uBreeze: { value: 0.4 },
+  uDay: { value: null }, uLamps: { value: null }, uToShip: { value: new THREE.Matrix4() }, uLit: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uBreeze: { value: 0.4 }, uSoaking: { value: null }, uSoakedAlong: { value: new THREE.Vector2() },
 }
 export const indoors = { ...worn, ...pointers, uDay: { value: null }, uLamps: { value: null }, uLit: { value: 0.6 } }
 
@@ -17,10 +18,9 @@ const LOOKS = {
   banner: { color: new THREE.Color(1.9, 1.9, 1.9), roughness: 0.9, printed: 'banner', cloth: true, both: true }, rope: { color: 0x77746a, roughness: 0.95, face: 'laid', thread: true }, chain: { color: 0x676660, roughness: 0.48, metalness: 0.5 }, bronze: { color: 0xb07d3c, roughness: 0.3, metalness: 1 }, brass: { color: 0xc9a468, roughness: 0.24, metalness: 1 },
   visor: { color: 0x9c0f06, roughness: 0.08, emissive: 0xff1c08, glow: 0.8, clear: true, both: true, visor: true }, lamp: { color: 0xf3ead8, roughness: 0.5, emissive: 0xffd9a0, glow: 2.6 },
   navRed: { color: 0x9c1610, roughness: 0.3, emissive: 0xff2010, glow: 2.2 }, navGreen: { color: 0x0f7a34, roughness: 0.3, emissive: 0x10ff50, glow: 1.6 },
-  slab: { color: 0x9b9682, roughness: 0.52, face: 'cabin' }, steel: { color: 0x787d6e, roughness: 0.46, face: 'cabin' }, ribs: { color: 0x474d47, roughness: 0.38, face: 'cabin' }, overhead: { color: 0xb9b5a2, roughness: 0.6, face: 'cabin' },
-  floor: { color: 0x38261f, roughness: 0.34, face: 'polished' }, inlay: { color: 0x5b5e5d, roughness: 0.28, metalness: 0.5 }, leather: { color: 0x43281c, roughness: 0.40, face: 'hide' }, rubbers: { color: 0x151515, roughness: 0.62 },
-  wheel: { color: 0x1c1d1e, roughness: 0.34 }, wheelworn: { color: 0x8c8f8e, roughness: 0.30, metalness: 0.5 }, bezel: { color: 0x7f8281, roughness: 0.30, metalness: 0.5 }, gun: { color: 0x3a3d3e, roughness: 0.4, metalness: 0.55, face: 'cabin' }, worn: { color: 0x8c8f8e, roughness: 0.30, metalness: 0.5 },
-  warning: { color: 0x8f1b10, roughness: 0.40, emissive: 0xff2410, glow: 0.35 }, pilot: { color: 0xc9d0d2, roughness: 0.3, emissive: 0xdcecff, glow: 1.5 }, amber: { color: 0xa8660f, roughness: 0.3, emissive: 0xff9a28, glow: 1.4 }, plaque: { color: 0xa8aaa4, roughness: 0.42 },
+  leather: { color: 0x6a2c1c, roughness: 0.42, face: 'hide' }, rubbers: { color: 0x151515, roughness: 0.62 },
+  wheel: { color: 0xa82410, roughness: 0.36 }, wheelworn: { color: 0xa3a29c, roughness: 0.42, metalness: 0.25 }, coal: { color: 0x141416, roughness: 0.45 }, bezel: { color: 0x7f8281, roughness: 0.30, metalness: 0.5 },
+  warning: { color: 0x8f1b10, roughness: 0.40, emissive: 0xff2410, glow: 0.35 }, amber: { color: 0xa8660f, roughness: 0.3, emissive: 0xff9a28, glow: 1.4 },
   chart: { color: 0xffffff, roughness: 0.85, printed: 'chart' }, wood: { color: 0x65412a, roughness: 0.42, face: 'joinery' }, facing: { color: 0xffffff, roughness: 0.26, printed: 'dials', emissive: 0xffffff, glow: 0.22, dials: true },
 }
 
@@ -64,7 +64,10 @@ const FACES = {
       float head_ = 1.0 - smoothstep(0.075, 0.10, length(rivet));
       bump_ += (vec3(1.0, 0.0, 0.0) * rivet.x * (abs(off) > 0.01 ? 0.5 : 1.0) + vec3(0.0, 1.0, 0.0) * rivet.y) * 9.0 * head_ * seen_(0.05);
       diffuseColor.rgb *= 1.0 - 0.30 * (smoothstep(0.16, 0.10, length(rivet)) - head_) * near_;
-      float wash = smoothstep(1.7, 0.2, vShip.y + 0.7 * lump(vShip * vec3(1.1, 0.6, 1.1)));
+      vec2 sea_ = vShip.y - soaking_(vShip);
+      float ragged = 0.7 * lump(vShip * vec3(1.1, 0.6, 1.1)), wash = smoothstep(0.45, 0.0, sea_.x + 0.5 * ragged), drenched_ = smoothstep(0.8, -0.1, sea_.y + 1.3 * ragged);
+      diffuseColor.rgb *= 1.0 - 0.32 * drenched_ * (1.0 - wash);
+      gloss_ *= mix(1.0, 0.45, drenched_);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.030, 0.040, 0.026), 0.6 * wash);
     }`,
   gunmetal: /* glsl */`
@@ -85,22 +88,6 @@ const FACES = {
       wood = mix(wood, vec3(dot(wood, vec3(0.4))) * vec3(1.25, 1.05, 0.9), 0.42 * smoothstep(0.35, 0.75, drift_(vShip.xz * 0.55)));
       diffuseColor.rgb = mix(wood, vec3(0.018), max(seam(across, 0.045), seam(butt, 0.0022) * fine) * smoothstep(0.6, 0.8, facing_.y));
       diffuseColor.rgb *= 1.0 - 0.42 * soaked_;
-    }`,
-  cabin: /* glsl */`
-    {
-      diffuseColor.rgb *= 0.86 + 0.16 * lump(vShip * 1.4) + 0.10 * lump(vShip * 7.0);
-      float chipped = smoothstep(0.84, 0.87, lump(vShip * 9.0) * 0.6 + lump(vShip * 31.0) * 0.4) * seen_(0.05);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.080, 0.070, 0.062), 0.6 * chipped);
-      bump_ += (vec3(lump(vShip * 60.0), lump(vShip * 60.0 + 20.0), lump(vShip * 60.0 + 40.0)) - 0.5) * 0.05 * seen_(0.02);
-      gloss_ = 0.88 + 0.3 * lump(vShip * 5.0);
-    }`,
-  polished: /* glsl */`
-    {
-      vec2 slab_ = vShip.xz / 0.764, near_ = 1.0 - smoothstep(0.05, 0.6, fwidth(slab_) * 40.0), joint = abs(fract(slab_) - 0.5);
-      float open_joint = max(smoothstep(0.4965, 0.4985, joint.x) * near_.x, smoothstep(0.4965, 0.4985, joint.y) * near_.y) * step(0.9, facing_.y);
-      diffuseColor.rgb *= 0.86 + 0.20 * lump(vShip * 2.2) + 0.08 * chance(floor(slab_));
-      diffuseColor.rgb *= 1.0 - 0.7 * open_joint;
-      gloss_ = 0.8 + 0.5 * lump(vShip * 3.1 + 9.0) + 0.35 * smoothstep(0.62, 0.80, lump(vShip * vec3(1.3, 1.0, 4.0) + 30.0)) + 3.0 * open_joint;
     }`,
   joinery: /* glsl */`
     {
@@ -144,9 +131,8 @@ const INDOORS = /* glsl */`
     vec3 seen = vec3(0.10), tubes = vec3(0.0);
     if (reach == far.y) {
       if (way.y > 0.0) {
-        vec2 at_ = vec2(hit.x - ${n(TOWER_X)}, abs(hit.z));
-        float inner = 1.0 - smoothstep(0.05, 0.07 + soft, abs(at_.y - 0.62)), outer = (1.0 - smoothstep(0.05, 0.07 + soft, abs(at_.y - 2.52))) * (1.0 - smoothstep(1.2, 1.3 + soft, abs(at_.x))), beams = smoothstep(0.26 - soft, 0.28 + soft, abs(abs(at_.x) - 1.58)) * (1.0 - smoothstep(3.3, 3.4 + soft, abs(at_.x)));
-        tubes = vec3(0.90, 0.97, 1.05) * (inner * beams + outer) * mix(11.0, 0.6, smoothstep(0.18, 0.36, material.roughness)) * 0.12 / (0.12 + soft);
+        float off_ = length(hit.xz - vec2(${n(TOWER_X)}, 0.0));
+        tubes = vec3(1.0, 0.80, 0.52) * (1.0 - smoothstep(0.20, 0.30 + soft, off_)) * mix(9.0, 0.6, smoothstep(0.18, 0.36, material.roughness)) * 0.25 / (0.25 + soft);
       }
     } else {
       float round_ = (atan(hit.z, hit.x - ${n(TOWER_X)}) / 0.7854), post = abs(fract(round_ * 3.0) - 0.5), forward_ = 1.0 - smoothstep(2.3, 2.5, abs(round_));
@@ -155,7 +141,7 @@ const INDOORS = /* glsl */`
     vec3 bounced = seen * open_sky + (tubes + 0.05) * uLit * 0.8;
     float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 5.0);
     reflectedLight.indirectSpecular = bounced * clamp(10.0 * open_ + lamps_ / 0.006, 0.06, 1.0) * mix(material.specularColor, vec3(1.0), grazing * pow(1.0 - material.roughness, 2.0)) * mix(1.0, 0.45, material.roughness);
-    reflectedLight.indirectDiffuse = (reflectedLight.indirectDiffuse - warm_ * diffuseColor.rgb) * vec3(2.0, 2.05, 2.1) + warm_ * vec3(0.48, 0.67, 1.10) * diffuseColor.rgb;
+    reflectedLight.indirectDiffuse = (reflectedLight.indirectDiffuse - warm_ * diffuseColor.rgb) * vec3(3.1, 3.2, 3.3) + warm_ * vec3(1.55, 1.68, 1.95) * diffuseColor.rgb;
     float shaded_ = smoothstep(0.02, 0.08, open_) * (1.0 - smoothstep(${n(HEAD - 0.1)}, ${n(HEAD + 0.1)}, vShip.y));
     reflectedLight.directDiffuse *= shaded_;
     reflectedLight.directSpecular *= shaded_;
@@ -172,20 +158,20 @@ export function skin(name, { lights = worn, inside = false, prints = {} } = {}) 
   const material = new THREE.MeshStandardMaterial({ ...look, emissive, emissiveIntensity: glow, transparent: Boolean(clear), depthWrite: !clear, side: both ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true })
   if (printed) material.map = prints[printed]
   material.name = name
-  material.customProgramCacheKey = () => `dreadnought ${face ?? ''}${glow ? 'glow' : ''}${thread ? 'thread' : ''}${cloth ? 'cloth' : ''}${visor ? 'visor' : ''}${dials ? 'dials' : ''}${inside ? 'inside' : ''}${inside && name === 'lamp' ? 'cold' : ''}`
+  material.customProgramCacheKey = () => `dreadnought ${face ?? ''}${glow ? 'glow' : ''}${thread ? 'thread' : ''}${cloth ? 'cloth' : ''}${visor ? 'visor' : ''}${dials ? 'dials' : ''}${inside ? 'inside' : ''}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, lights)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nuniform float uTime, uBreeze;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
+      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nuniform float uTime, uBreeze;\ncentroid varying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}${cloth ? HUNG : ''}vLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}${NOISE}${dials ? DIALS_GLSL : ''}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime;\ncentroid varying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}${NOISE}${face === 'plated' ? SOAKING_GLSL : ''}${dials ? DIALS_GLSL : ''}`)
       .replace('#include <map_fragment>', dials ? 'diffuseColor.rgb *= dial_(map, vMapUv);' : '#include <map_fragment>')
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0)) * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${visor ? VISOR : ''}${FACES[face] ?? ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(roughness * gloss_, min(roughness, 0.30), 0.85 * soaked_), 0.04, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);')
       .replace('#include <aomap_fragment>', inside ? LIGHTING.replace(`* ${LAMPS_BRIGHTEST.toFixed(3)}`, `* ${STRIPS_BRIGHTEST.toFixed(3)}`) + INDOORS : LIGHTING)
-      .replace('#include <emissivemap_fragment>', visor ? 'totalEmissiveRadiance *= gl_FrontFacing ? 0.10 + 0.9 * uLit * uLit : 0.0;' : `totalEmissiveRadiance *= ${!glow ? '0.0' : dials ? 'diffuseColor.rgb * uLit' : inside && name === 'lamp' ? 'uLit * vec3(0.95, 1.45, 3.0)' : inside ? '(0.45 + 0.55 * uLit)' : 'uLit * uLit'};`)
+      .replace('#include <emissivemap_fragment>', visor ? 'totalEmissiveRadiance *= gl_FrontFacing ? 0.10 + 0.9 * uLit * uLit : 0.0;' : `totalEmissiveRadiance *= ${!glow ? '0.0' : dials ? 'diffuseColor.rgb * uLit' : inside ? '(0.45 + 0.55 * uLit)' : 'uLit * uLit'};`)
   }
   return material
 }

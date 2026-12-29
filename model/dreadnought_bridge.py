@@ -8,15 +8,12 @@ from dreadnought import *
 
 FLOOR, CEILING, IN = BALCONY + 0.05, CAB_TOP - 0.2, CAB - 0.22
 TALL, LOW, HIGH = CEILING - FLOOR, SILL - FLOOR, HEAD - FLOOR
-FLAT, REACH, BEAM = IN * math.cos(math.pi / 8), 1.27, IN * math.sin(math.pi / 8)
+FLAT, HALF = IN * math.cos(math.pi / 8), IN * math.sin(math.pi / 8)
 WHEEL = V((TOWER.x + 2.85, 0, FLOOR + 1.12))
-STATION, BAYS = 0.78, (-0.82, 0.0, 0.82)
-DAIS, STEP = (-2.45, -0.22), 0.15
-STEEL, BLACK, LEATHER = (0.30, 0.30, 0.29), (0.022, 0.023, 0.022), (0.060, 0.026, 0.014)
+STEEL = (0.30, 0.30, 0.29)
 COLOURS.update({
-    "slab": ((0.40, 0.385, 0.30), 0.5), "steel": ((0.27, 0.29, 0.23), 0.5), "ribs": ((0.070, 0.080, 0.068), 0.4), "overhead": ((0.54, 0.52, 0.42), 0.6), "floor": ((0.070, 0.030, 0.016), 0.35), "wood": ((0.17, 0.070, 0.028), 0.45), "inlay": (STEEL, 0.3),
-    "gun": ((0.055, 0.057, 0.058), 0.35), "worn": (STEEL, 0.3), "wheel": (BLACK, 0.35), "wheelworn": (STEEL, 0.3), "bezel": (STEEL, 0.35), "facing": ((0.03, 0.03, 0.03), 0.4), "leather": (LEATHER, 0.5), "chart": ((0.60, 0.55, 0.42), 0.8),
-    "pilot": ((0.6, 0.65, 0.7), 0.3), "amber": ((0.6, 0.25, 0.03), 0.3), "warning": ((0.30, 0.02, 0.012), 0.45), "plaque": ((0.35, 0.35, 0.33), 0.4), "rubbers": ((0.012, 0.012, 0.012), 0.8),
+    "wheel": ((0.42, 0.03, 0.015), 0.4), "wheelworn": ((0.36, 0.36, 0.355), 0.35), "bezel": (STEEL, 0.35), "facing": ((0.03, 0.03, 0.03), 0.4), "leather": ((0.11, 0.035, 0.018), 0.5), "chart": ((0.60, 0.55, 0.42), 0.8),
+    "wood": ((0.17, 0.070, 0.028), 0.45), "amber": ((0.6, 0.25, 0.03), 0.3), "warning": ((0.45, 0.02, 0.012), 0.4), "rubbers": ((0.012, 0.012, 0.012), 0.8), "coal": ((0.012, 0.012, 0.013), 0.6),
 })
 CELLS = {"boiler": (0, 1), "knots": (1, 1), "rudder": (2, 1), "compass": (0, 0), "orders": (1, 0), "revs": (2, 0)}
 z = lambda h: FLOOR + h
@@ -25,7 +22,7 @@ eight = lambda r: ring_of(TOWER, r)
 
 @contextmanager
 def at_side(k, back=0.0):
-    """a frame on the inside of one of the eight walls, looking inward"""
+    """a frame on the inside of one of the eight walls, looking inward: right, up, towards the middle"""
     a = math.radians(45 * k)
     way = V((math.cos(a), math.sin(a), 0))
     with f.wall(V((*TOWER, FLOOR)) + way * (FLAT - back), UP.cross(-way), UP):
@@ -33,507 +30,401 @@ def at_side(k, back=0.0):
 
 
 @contextmanager
-def leaning(u, low, high):
-    """a frame in the middle of a sloping face given by its lower and upper (depth, height)"""
-    (w0, h0), (w1, h1) = low, high
-    with f.wall((u, (h0 + h1) / 2, (w0 + w1) / 2), (1, 0, 0), V((0, h1 - h0, w1 - w0))):
+def at_corner(k):
+    """the same in the corner after wall `k`"""
+    a = math.radians(45 * k + 22.5)
+    way = V((math.cos(a), math.sin(a), 0))
+    with f.wall(V((*TOWER, FLOOR)) + way * IN, UP.cross(-way), UP):
         yield
 
 
-def profile(mat, section, u0, u1, bevel=0.012, segments=2):
-    """a (depth, height) section carried along the wall"""
-    with f.wall((u1, 0, 0), (0, 0, 1), (0, 1, 0)):
-        f.prism(mat, section, 0, u1 - u0, bevel, segments)
-
-
-def block(mat, u0, u1, h0, h1, w0, w1, r=0.012, segments=2):
-    f.box(mat, ((u0 + u1) / 2, (h0 + h1) / 2, (w0 + w1) / 2), (u1 - u0, h1 - h0, w1 - w0), r, segments)
-
-
-def heads(points, r=0.016, mat="slab", out=(0, 0, 1)):
+def heads(points, r=0.030, mat="plate", out=(0, 0, 1)):
+    """fat domed bolts"""
     for p in points:
-        f.lathe(mat, V(p) - V(out) * 0.004, V(p) + V(out) * r * 0.62, [(r, 0), (r * 0.94, 0.4), (r * 0.62, 0.8), (r * 0.12, 1)], 8)
+        f.lathe(mat, V(p) - V(out) * 0.006, V(p) + V(out) * r * 0.8, [(r, 0), (r * 0.98, 0.35), (r * 0.72, 0.75), (r * 0.12, 1)], 14)
 
 
-def screws(points, r=0.007, mat="worn"):
-    for x, y, h in points:
-        f.lathe(mat, (x, y, h - 0.002), (x, y, h + r * 0.7), [(r, 0), (r, 0.6), (r * 0.6, 1)], 6)
+def around(at, r, n, out=(0, 0, 1), turn=0.5):
+    at, out = V(at), V(out).normalized()
+    side = out.orthogonal().normalized()
+    return [at + (side * math.cos(math.tau * (k + turn) / n) + out.cross(side) * math.sin(math.tau * (k + turn) / n)) * r for k in range(n)]
 
 
-def disc(cell, r, height, n=48):
-    """a printed dial lying in the present frame"""
+def gauge(cell, r, stand=0.10):
+    """a black-faced dial in a fat round case, lying in the present frame"""
     across, up = CELLS[cell]
-    ring = [(math.cos(a), math.sin(a)) for a in np.linspace(0, math.tau, n, endpoint=False)]
-    f.add("facing", [V((r * x, r * y, height)) for x, y in ring], [list(range(n))], [[((across + 0.5 + 0.475 * x) / 3, (up + 0.5 + 0.475 * y) / 2) for x, y in ring]])
+    f.lathe("dark", (0, 0, 0), (0, 0, stand), [(r * 1.26, 0), (r * 1.34, 0.25), (r * 1.34, 0.65), (r * 1.22, 0.94), (r * 1.04, 1)], 56)
+    f.torus("barrel", (0, 0, stand), (0, 0, 1), r * 1.08, r * 0.085, 64, 12)
+    ring = [(math.cos(a), math.sin(a)) for a in np.linspace(0, math.tau, 56, endpoint=False)]
+    f.add("facing", [V((r * 1.02 * x, r * 1.02 * y, stand + 0.004)) for x, y in ring], [list(range(56))], [[((across + 0.5 + 0.475 * x) / 3, (up + 0.5 + 0.475 * y) / 2) for x, y in ring]])
 
 
-def gauge(cell, r, rim=0.030):
-    """a black-faced dial in a bolted steel case, lying in the present frame"""
-    f.lathe("gun", (0, 0, -0.05), (0, 0, 0.030), [(r + rim, 0), (r + rim, 0.80), (r + rim * 0.7, 1)], 56)
-    f.torus("bezel", (0, 0, 0.031), (0, 0, 1), r + 0.007, 0.0085, 64, 10)
-    disc(cell, r, 0.0315, 56)
-    if rim > 0.02:
-        screws([((r + rim * 0.74) * math.cos(a), (r + rim * 0.74) * math.sin(a), 0.028) for a in np.linspace(math.pi / 8, math.tau + math.pi / 8, 8, endpoint=False)], 0.006)
+def bulb(mat, at, out, r):
+    """a round lamp in a collar behind two crossed bars"""
+    at, out = V(at), V(out).normalized()
+    f.lathe("dark", at, at + out * r * 0.7, [(r * 1.45, 0), (r * 1.5, 0.4), (r * 1.2, 1)], 32)
+    f.lathe(mat, at + out * r * 0.5, at + out * r * 1.7, [(r, 0), (r, 0.3), (r * 0.8, 0.68), (r * 0.42, 0.92), (0.001, 1)], 32)
+    side = out.orthogonal().normalized()
+    for s in (side, out.cross(side)):
+        f.tube("barrel", [at + out * r * 0.6 + s * math.cos(a) * r * 1.22 + out * math.sin(a) * r * 1.32 for a in np.linspace(0, math.pi, 20)], r * 0.09, 10)
 
 
-def lampline(mats, at, r=0.011):
-    for (u, v), mat in zip(at, mats):
-        f.lathe("bezel", (u, v, -0.002), (u, v, 0.009), [(r * 1.45, 0), (r * 1.45, 0.5), (r * 1.12, 1)], 18)
-        f.lathe(mat, (u, v, 0.006), (u, v, 0.018), [(r, 0), (r * 0.9, 0.5), (r * 0.5, 0.88), (0.001, 1)], 16)
+def handwheel(at, out, r, mat="redpaint", spokes=5):
+    at, out = V(at), V(out).normalized()
+    f.torus(mat, at, out, r, r * 0.135, 48, 14)
+    f.lathe(mat, at - out * r * 0.18, at + out * r * 0.22, [(r * 0.22, 0), (r * 0.26, 0.5), (r * 0.16, 1)], 20)
+    for p in around(at, r, spokes, out):
+        f.tube(mat, [at, p], r * 0.085, 10)
 
 
-def toggle(u, v, up):
-    f.lathe("worn", (u, v, -0.002), (u, v, 0.012), [(0.013, 0), (0.013, 0.6), (0.009, 1)], 6)
-    f.lathe("worn", (u, v, 0.008), (u, v + (0.016 if up else -0.016), 0.050), [(0.0042, 0), (0.0052, 0.6), (0.0078, 0.88), (0.003, 1)], 12)
+def flange(at, along, r):
+    at, along = V(at), V(along).normalized()
+    f.lathe("plate", at - along * r * 0.30, at + along * r * 0.30, [(r * 1.30, 0), (r * 1.42, 0.12), (r * 1.42, 0.88), (r * 1.30, 1)], 32)
 
 
-def knob(u, v, r, turn=0.0):
-    f.lathe("bezel", (u, v, -0.001), (u, v, 0.004), [(r * 1.5, 0), (r * 1.5, 1)], 32)
-    f.lathe("rubbers", (u, v, 0.002), (u, v, 0.026), [(r * 1.1, 0), (r * 1.05, 0.25), (r * 0.9, 0.35), (r * 0.86, 0.9), (r * 0.7, 1)], 24)
-    with f.turned((u, v, 0.027), "Z", turn):
-        f.box("plaque", (0, r * 0.45, 0.0005), (r * 0.14, r * 0.7, 0.002), 0.0005, 1)
+def bellows(path, r, mat="dark"):
+    """a ribbed hose"""
+    spine = f.curve(path, 10)
+    f.tube(mat, spine, r * 0.86, 20)
+    long, last = 0.0, spine[0]
+    for a, b in zip(spine, spine[1:]):
+        long += (b - a).length
+        if (b - last).length > r * 0.42:
+            f.torus(mat, b, b - a, r * 0.90, r * 0.17, 24, 8)
+            last = b
 
 
-def pilaster(k):
-    """a stepped square pier in one corner, footed and capped"""
-    with f.turned((*TOWER, FLOOR), "Z", 22.5 + 45 * k):
-        for wide, front, back, r in ((0.62, 0.27, 0.10, 0.014), (0.42, 0.37, 0.20, 0.014), (0.20, 0.44, 0.30, 0.012)):
-            f.box("slab", (IN - (front + back) / 2, 0, TALL / 2), (front - back, wide, TALL), r, 2)
-        for wide, front, low, high in ((0.72, 0.42, 0.0, 0.16), (0.68, 0.46, 0.10, 0.30), (0.70, 0.46, TALL - 0.44, TALL - 0.30), (0.76, 0.52, TALL - 0.32, TALL)):
-            f.box("ribs" if low < 1 else "slab", (IN - (front + 0.13) / 2, 0, (low + high) / 2), (front - 0.13, wide, high - low), 0.016, 2)
-        for s in SIDES:
-            heads([(IN - 0.27, s * 0.26, h) for h in np.arange(0.42, TALL - 0.5, 0.155)], 0.015, out=(-1, 0, 0))
-        f.box("ribs", (IN - 0.4415, 0, TALL / 2 - 0.07), (0.005, 0.030, TALL - 0.82), 0.001, 1)
+def cell(u0, u1, h0, h1, hole=None, mat="light"):
+    """a slab of armour, pierced by a rounded opening (middle u, middle h, wide, tall, corner)"""
+    if not hole:
+        return f.add(mat, [(u0, h0, 0), (u1, h0, 0), (u1, h1, 0), (u0, h1, 0)], [[0, 1, 2, 3]])
+    u, h, wide, tall, r = hole
 
+    def cast(a, inside):
+        low, high = 0.0, 6.0
+        for _ in range(40):
+            t = (low + high) / 2
+            low, high = (t, high) if inside(u + t * math.cos(a), h + t * math.sin(a)) else (low, t)
+        return u + low * math.cos(a), h + low * math.sin(a)
 
-def glazed_wall(openings, low, high, fins):
-    """thick armour across a window, cut by square-edged slits between upright fins"""
-    edges = [-1.45, *(e for o in openings for e in o), 1.45]
-    block("steel", -1.45, 1.45, LOW - 0.02, low, -0.12, 0.13)
-    block("steel", -1.45, 1.45, high, HIGH + 0.03, -0.12, 0.13)
-    for a, b in zip(edges[::2], edges[1::2]):
-        block("steel", a, b, low - 0.005, high + 0.005, -0.118, 0.128)
-    for a, b in openings:
-        for u0, u1, h0, h1 in ((a - 0.055, b + 0.055, high, high + 0.055), (a - 0.055, b + 0.055, low - 0.055, low), (a - 0.055, a, low, high), (b, b + 0.055, low, high)):
-            block("ribs", u0, u1, h0, h1, -0.11, 0.165, 0.007)
-        long = b - a
-        screws([(a + long * t, h, 0.165) for t in np.linspace(0.02, 0.98, max(int(long / 0.11), 3)) for h in (low - 0.028, high + 0.028)] + [(u, lerp(low, high, t), 0.165) for t in np.linspace(0.12, 0.88, max(int((high - low) / 0.13), 3)) for u in (a - 0.028, b + 0.028)], 0.009, "gun")
-    for u in fins:
-        block("slab", u - 0.075, u + 0.075, LOW - 0.03, TALL, 0.0, 0.225, 0.012)
-        block("slab", u - 0.045, u + 0.045, LOW - 0.03, TALL, 0.1, 0.275, 0.010)
+    def in_hole(x, y):
+        dx, dy = max(abs(x - u) - wide / 2 + r, 0), max(abs(y - h) - tall / 2 + r, 0)
+        return math.hypot(dx, dy) < r
 
-
-def plated(edges, h0, h1):
-    """riveted plates over the upper wall, one to a bay"""
-    for a, b in zip(edges, edges[1:]):
-        block("steel", a + 0.02, b - 0.02, h0, h1, -0.02, 0.150, 0.008)
-        heads([(u, h, 0.150) for u in np.linspace(a + 0.06, b - 0.06, max(int((b - a) / 0.10), 2)) for h in (h0 + 0.04, h1 - 0.14)], 0.010, "steel")
-        heads([(u, h, 0.150) for h in np.linspace(h0 + 0.04, h1 - 0.14, max(int((h1 - h0) / 0.10), 2))[1:-1] for u in (a + 0.06, b - 0.06)], 0.010, "steel")
+    in_slab = lambda x, y: u0 < x < u1 and h0 < y < h1
+    turns = sorted([math.tau * k / 240 for k in range(240)] + [math.atan2(y - h, x - u) % math.tau for x in (u0, u1) for y in (h0, h1)])
+    outer, inner = [cast(a, in_slab) for a in turns], [cast(a, in_hole) for a in turns]
+    sheet(mat, [[V((*p, 0)) for p in outer], [V((*p, 0)) for p in inner]], (u, h, -9), closed=True)
+    sheet("mid", [[V((*p, 0.01)) for p in inner], [V((*p, -0.19)) for p in inner]], (u, h, -0.1), flip=True, closed=True)
+    f.surround("dark", (u, h, 0), wide, tall, r, [(-0.012, -0.06), (-0.012, 0.050), (0.012, 0.085), (0.095, 0.085), (0.125, 0.055), (0.125, -0.01)], 10)
+    path = f.rounded_path(wide + 0.107, tall + 0.107, r + 0.053, 3)
+    heads([V((u, h, 0.085)) + p for p, _ in path], 0.021, "barrel")
+    for a, b in ((-1, 1), (1, 1), (-1, -1), (1, -1)):
+        count = max(round((wide - 2 * r) / 0.24), 1)
+        if a < 0:
+            heads([(u + (wide / 2 - r) * lerp(-1, 1, k / (count + 1)), h + b * (tall / 2 + 0.0535), 0.085) for k in range(1, count + 1)], 0.021, "barrel")
 
 
 def shell():
-    ref = (*TOWER, z(1.2))
-    f.add("floor", [V((*p, FLOOR)) for p in eight(IN)], [list(range(8))])
-    sheet("steel", [[V((*p, h)) for p in eight(IN)] for h in (FLOOR, SILL)], ref, flip=True, closed=True)
-    sheet("ribs", [[V((*p, h)) for p in eight(r)] for h, r in ((SILL, IN), (SILL, CAB - 0.02))], (*TOWER, 0), closed=True)
-    sheet("ribs", [[V((*p, h)) for p in eight(r)] for h, r in ((HEAD, CAB - 0.02), (HEAD, IN))], (*TOWER, 60), closed=True)
-    sheet("steel", [[V((*p, h)) for p in eight(IN)] for h in (HEAD, CEILING)], ref, flip=True, closed=True)
-    f.add("overhead", [V((*p, CEILING)) for p in eight(IN)], [list(range(8))[::-1]])
+    """armour walls, no two alike, over a teak deck"""
+    f.add("deck", [V((*p, FLOOR)) for p in eight(IN)], [list(range(8))])
+    f.add("light", [V((*p, CEILING)) for p in eight(IN)], [list(range(8))[::-1]])
+    windows = {
+        0: [(-HALF, HALF, (0.0, 1.98, 2.36, 0.84, 0.22))],
+        1: [(-HALF, HALF, (0.10, 1.98, 2.10, 0.78, 0.30))],
+        2: [(-HALF, 0.10, (-0.66, 2.02, 0.84, 0.84, 0.4199)), (0.10, HALF, (0.54, 2.02, 0.52, 0.52, 0.2599))],
+        6: [(-HALF, 0.10, None), (0.10, HALF, (0.76, 2.02, 0.80, 0.80, 0.3999))],
+        7: [(-HALF, HALF, (-0.16, 1.98, 1.98, 0.78, 0.30))],
+    }
     for k in range(8):
-        pilaster(k)
-    with at_side(0):
-        glazed_wall([(-1.22, -0.80), (-0.64, 0.64), (0.80, 1.22)], LOW + 0.03, 2.47, (-0.72, 0.72))
-    for k in (1, 2, 6, 7):
         with at_side(k):
-            glazed_wall([(u - 0.30, u + 0.30) for u in BAYS], LOW + 0.12, 2.14, (-0.41, 0.41))
-            plated((-1.21, -0.47, 0.47, 1.21), 2.28, TALL + 0.02)
-    for k in (3, 5):
-        with at_side(k):
-            block("steel", -1.45, 1.45, LOW - 0.02, TALL + 0.01, -0.10, 0.02)
-            block("ribs", -1.40, 1.40, 0.0, 0.18, 0.0, 0.12)
-    strip = lambda mat, y, wide, tall, x0, x1: f.box(mat, (TOWER.x + (x0 + x1) / 2, y, FLOOR + tall / 2 - 0.004), (x1 - x0, wide, tall + 0.008), 0.0015, 1)
-    for x0, x1 in ((-3.70, DAIS[0]), (DAIS[1], 3.05)):
-        for y in (-0.53, 0.53):
-            strip("inlay", y, 0.030, 0.004, x0, x1)
+            for u0, u1, hole in windows.get(k, [(-HALF, HALF, None)]):
+                cell(u0, u1, 0.92, TALL, hole)
+            cell(-HALF, HALF, 0.0, 0.92, None, "mid")
+            f.box("plate", (0, 0.92, 0.0), (2 * HALF - 0.1, 0.15, 0.13), 0.055, 4)
+            f.box("dark", (0, 0.07, 0.0), (2 * HALF - 0.02, 0.22, 0.20), 0.07, 4)
+            if k != 4:
+                heads([(u, 0.92, 0.065) for u in np.linspace(-1.12, 1.12, 5)], 0.026, "barrel")
+    for k in range(8):
+        with at_corner(k):
+            f.lathe("plate", (0, 0, -0.02), (0, TALL, -0.02), [(0.20, 0), (0.20, 1)], 28)
+            for h, tall, r in ((0.10, 0.30, 0.275), (0.92, 0.17, 0.255), (TALL - 0.16, 0.34, 0.30)):
+                f.lathe("dark", (0, h - tall / 2, -0.02), (0, h + tall / 2, -0.02), [(r - 0.05, 0), (r, 0.18), (r, 0.82), (r - 0.05, 1)], 28)
 
 
 def ceiling():
-    """a square grid of deep beams landing on the piers, with strip lamps sunk between them"""
-    for u in (-BEAM, BEAM):
-        for wide, deep in ((0.44, 0.17), (0.28, 0.31)):
-            f.box("slab", (TOWER.x, u, CEILING - deep / 2 + 0.01), (2 * FLAT - 0.10, wide, deep + 0.02), 0.014, 2)
-            f.box("slab", (TOWER.x + u, 0, CEILING - deep / 2 + 0.008), (wide - 0.004, 2 * FLAT - 0.10, deep + 0.02), 0.014, 2)
-        for s in SIDES:
-            heads([(TOWER.x + t, u + s * 0.185, CEILING - 0.17) for t in np.arange(-1.26, 1.3, 0.14)] + [(TOWER.x + u + s * 0.185, t, CEILING - 0.17) for t in np.arange(-1.26, 1.3, 0.14)], 0.013, out=(0, 0, -1))
-    bays = ((-3.42, -1.86), (-1.30, 1.30), (1.86, 3.30))
-    for x0, x1 in bays:
-        for y in (-0.62, 0.62):
-            striplamp(V((TOWER.x + (x0 + x1) / 2, y, CEILING)), x1 - x0, 0)
-        for x in np.linspace(x0 + 0.12, x1 - 0.12, max(int((x1 - x0) / 0.36), 2)):
-            f.box("overhead", (TOWER.x + x, 0, CEILING - 0.045), (0.07, 0.94, 0.09), 0.008, 1)
-            for s in SIDES:
-                f.box("overhead", (TOWER.x + x, s * 1.06, CEILING - 0.045), (0.07, 0.58, 0.09), 0.008, 1)
-    for s in SIDES:
-        striplamp(V((TOWER.x, s * 2.52, CEILING)), 2.5, 0)
-        for y, r in ((2.98, 0.032), (3.08, 0.022), (3.16, 0.022), (2.06, 0.022), (2.14, 0.022)):
-            f.tube("gun", [V((TOWER.x - 1.40, s * y, CEILING - 0.075)), V((TOWER.x + 1.40, s * y, CEILING - 0.075))], r, 14)
-        for x in np.arange(-1.05, 1.1, 0.7):
-            for y, long in ((3.07, 0.32), (2.10, 0.20)):
-                f.box("gun", (TOWER.x + x, s * y, CEILING - 0.03), (0.05, long, 0.055), 0.006, 1)
-                f.box("gun", (TOWER.x + x, s * y, CEILING - 0.110), (0.05, long, 0.008), 0.003, 1)
-                for e in SIDES:
-                    f.rod("worn", (TOWER.x + x, s * y + e * (long / 2 - 0.015), CEILING - 0.122), (TOWER.x + x, s * y + e * (long / 2 - 0.015), CEILING - 0.02), 0.006, 8)
+    """bent ribs running up to a hub with the big lamp in it"""
+    top = V((*TOWER, CEILING))
+    for k in range(8):
+        a = math.radians(45 * k + 22.5)
+        way = V((math.cos(a), math.sin(a), 0))
+        f.tube("plate", f.curve([top + way * (IN - 0.16) - UP * 0.42, top + way * (IN - 0.42) - UP * 0.17, top + way * (IN - 1.1) - UP * 0.075, top + way * 0.4 - UP * 0.055], 8), 0.095, 16)
+        heads([top + way * d - UP * 0.168 for d in (0.95, 1.65, 2.35)], 0.026, "barrel", (0, 0, -1))
+    f.lathe("dark", top + UP * 0.01, top - UP * 0.24, [(0.66, 0), (0.66, 0.45), (0.58, 0.8), (0.46, 1)], 48)
+    heads(around(top - UP * 0.215, 0.53, 8, UP), 0.030, "barrel", (0, 0, -1))
+    bulb("lamp", top - UP * 0.16, -UP, 0.25)
+    pipe = f.curve([top + V((1.35, 3.30, -0.20)), top + V((0.6, 2.2, -0.24)), top + V((-0.9, 1.55, -0.26)), top + V((-2.2, 1.35, -0.26)), top + V((-3.45, 1.15, -0.24))], 10)
+    f.tube("pipe", pipe, 0.095, 20)
+    for i in (8, 19, 30):
+        flange(pipe[i], pipe[i + 1] - pipe[i], 0.095)
 
 
-def striplamp(top, long, turn):
-    """a steel trough with a frosted tube behind square bars"""
-    with f.turned(top, "Z", turn):
-        for s in SIDES:
-            f.box("gun", (0, s * 0.085, -0.075), (long, 0.022, 0.15), 0.004, 1)
-            f.box("gun", (s * (long / 2 - 0.011), 0, -0.075), (0.022, 0.19, 0.15), 0.004, 1)
-        f.box("lamp", (0, 0, -0.095), (long - 0.06, 0.130, 0.050), 0.018, 2)
-        for x in np.linspace(-long / 2 + 0.16, long / 2 - 0.16, max(int(long / 0.32), 2)):
-            f.box("gun", (x, 0, -0.140), (0.014, 0.16, 0.018), 0.003, 1)
-
-
-BODY = [(0.0, 0.0), (0.42, 0.0), (0.42, 0.10), (0.50, 0.115), (0.50, 0.775), (0.625, 0.83), (0.625, 0.885), (0.345, 0.965), (0.245, 1.40), (0.0, 1.40)]
-
-
-def station(u, cell, seed=0):
-    """one of a rank of alike control posts: a cabinet, a ledge with its lever and a tilted face"""
-    half = STATION / 2
-    with f.turned((u, 0, 0)):
-        profile("ribs", BODY, -half + 0.02, half - 0.02, 0.010)
-        with leaning(0, (0.345, 0.965), (0.245, 1.40)):
-            f.box("steel", (0, 0, 0.003), (0.66, 0.405, 0.012), 0.004, 2)
-            screws([(a * 0.315, b * 0.188, 0.009) for a in (-1, 0, 1) for b in SIDES])
-            with f.turned((0, 0.040, 0.0)):
-                gauge(cell, 0.112, 0.026)
-            for s in SIDES:
-                f.box("ribs", (s * 0.235, 0.055, 0.010), (0.130, 0.225, 0.006), 0.003, 1)
-                spots = [(s * 0.235 + a, 0.055 + b) for b in (0.075, 0.025, -0.025, -0.075) for a in (-0.034, 0.034)]
-                lit = ["pilot", "amber", "pilot", "gun", "amber", "gun", "pilot", "gun"]
-                with f.turned((0, 0, 0.013)):
-                    lampline(lit[seed % 3:] + lit[:seed % 3], spots, 0.0095)
-            for n in range(8):
-                with f.turned((0, 0, 0.009)):
-                    toggle(-0.252 + 0.072 * n, -0.135, (n * 5 + seed) % 3 != 0)
-                f.box("plaque", (-0.252 + 0.072 * n, -0.172, 0.0095), (0.040, 0.010, 0.0025), 0.001, 1)
-        profile("ribs", [(0.24, 1.385), (0.40, 1.375), (0.40, 1.390), (0.30, 1.435), (0.10, 1.435), (0.10, 1.385)], -half + 0.03, half - 0.03, 0.005)
-        f.box("lamp", (0, 1.379, 0.335), (0.46, 0.010, 0.030), 0.003, 1)
-        with leaning(0, (0.625, 0.885), (0.345, 0.965)):
-            f.box("steel", (0, 0.01, 0.002), (0.66, 0.235, 0.010), 0.004, 2)
-            screws([(a * 0.312, 0.01 + b * 0.10, 0.007) for a in SIDES for b in SIDES])
-            f.box("bore", (0, 0.01, 0.0072), (0.030, 0.17, 0.002), 0.0005, 1)
-            for s in SIDES:
-                f.box("worn", (s * 0.026, 0.01, 0.010), (0.010, 0.19, 0.008), 0.002, 1)
-                knob(s * 0.155, 0.01, 0.026, 40 * s + 25 * seed)
-                f.box("ribs", (s * 0.262, 0.01, 0.012), (0.075, 0.120, 0.016), 0.004, 2)
-                for v in (-0.030, 0.0125, 0.055):
-                    f.box("plaque" if v < 0.05 else "warning", (s * 0.262, v, 0.022), (0.050, 0.026, 0.010), 0.003, 2)
-            tip = V((0, 0.045 if seed % 2 else 0.005, 0.135))
-            f.lathe("worn", (0, 0.02, -0.01), tip, [(0.0085, 0), (0.0065, 1)], 14)
-            f.lathe("rubbers", tip - V((0.034, 0, 0)), tip + V((0.034, 0, 0)), [(0.010, 0), (0.0155, 0.10), (0.0155, 0.9), (0.010, 1)], 18)
-        f.box("steel", (0, 0.44, 0.502), (0.60, 0.50, 0.014), 0.006, 2)
-        screws([(a * 0.275, 0.44 + b * 0.225, 0.509) for a in SIDES for b in (-1, 0, 1)])
-        for n in range(6):
-            f.box("ribs", (0, 0.27 + 0.034 * n, 0.511), (0.38, 0.016, 0.010), 0.004, 1)
-        f.tube("worn", f.curve([(-0.075, 0.60, 0.505), (-0.075, 0.60, 0.545), (-0.055, 0.60, 0.555), (0.055, 0.60, 0.555), (0.075, 0.60, 0.545), (0.075, 0.60, 0.505)], 4), 0.0075, 10)
-
-
-def rank(bays, outer):
-    """stations side by side with steel cheeks between them and a rail along the front"""
-    cheeks = sorted({round(u + s * STATION / 2 * 1.025, 2) for u in bays for s in SIDES})
-    grown = [(0.0, 0.0), (0.46, 0.0), (0.54, 0.10), (0.54, 0.76), (0.655, 0.815), (0.655, 0.905), (0.40, 0.985), (0.33, 1.42), (0.0, 1.42)]
-    for u in cheeks:
-        profile("slab", grown, u - 0.024, u + 0.024, 0.008)
-        f.box("gun", (u, 0.86, 0.68), (0.034, 0.05, 0.07), 0.008, 2)
-    f.tube("worn", [(cheeks[0] - outer, 0.86, 0.715), (cheeks[-1] + outer, 0.86, 0.715)], 0.0185, 14)
-    for u in cheeks:
-        f.lathe("gun", (u - 0.022, 0.86, 0.715), (u + 0.022, 0.86, 0.715), [(0.024, 0), (0.027, 0.15), (0.027, 0.85), (0.024, 1)], 20)
-
-
-def stations():
-    for k in (1, 2, 6, 7):
-        with at_side(k):
-            for n, u in enumerate(BAYS):
-                station(u, ("boiler", "revs", "boiler")[n], n + k)
-            rank(BAYS, 0.0)
+def brow():
+    """over the forward window: one big pressure dial, a few fat lamps and the whistle pull"""
     with at_side(0):
-        for s in SIDES:
-            station(s * 0.86, "revs" if s > 0 else "boiler", 1)
-            rank((s * 0.86,), 0.0)
-
-
-def lintel():
-    """the leaning brow over the forward windows with the ship's principal dials"""
-    with at_side(0):
-        profile("ribs", [(0.05, 2.60), (0.20, 2.545), (0.27, 2.545), (0.46, 2.99), (0.46, TALL + 0.01), (0.05, TALL + 0.01)], -1.24, 1.24, 0.014)
-        with leaning(0, (0.27, 2.545), (0.46, 2.99)):
-            f.box("steel", (0, 0, 0.002), (2.40, 0.40, 0.012), 0.005, 2)
-            screws([(u, s * 0.182, 0.008) for u in np.linspace(-1.17, 1.17, 14) for s in SIDES], 0.008)
-            for u, cell in ((-0.94, "boiler"), (-0.52, "rudder"), (0.52, "knots"), (0.94, "revs")):
-                with f.turned((u, 0, 0)):
-                    gauge(cell, 0.142, 0.030)
-            f.box("ribs", (0, 0, 0.012), (0.36, 0.27, 0.020), 0.006, 2)
-            with f.turned((0, 0, 0.022)):
-                lampline(("pilot", "amber", "pilot", "pilot", "amber", "pilot", "pilot", "warning", "pilot"), [(-0.11 + 0.11 * k, 0.065 - 0.075 * n) for n in range(3) for k in range(3)], 0.013)
-                for n in range(3):
-                    for k in range(3):
-                        f.box("plaque", (-0.11 + 0.11 * k, 0.092 - 0.075 * n, 0.001), (0.062, 0.012, 0.003), 0.001, 1)
-            for s in SIDES:
-                with f.turned((s * 0.265, 0, 0.008)):
-                    lampline(("pilot", "amber", "warning"), [(0, 0.09), (0, 0.0), (0, -0.09)], 0.014)
+        with f.wall((HALF - 0.20, 0, 0), (0, 0, 1), (0, 1, 0)):
+            f.prism("light", [(-0.02, 2.56), (0.26, 2.56), (0.42, 2.72), (0.46, TALL + 0.02), (-0.02, TALL + 0.02)], 0, 2 * HALF - 0.40, 0.075, 4)
+        with f.wall((0, 2.89, 0.435), (1, 0, 0), (0, 1, 0.12)):
+            with f.turned((-0.62, 0.0, -0.03)):
+                gauge("boiler", 0.185, 0.12)
+            heads([(u, v, 0.0) for u in (-1.22, 1.22) for v in (-0.10, 0.12)], 0.030, "barrel")
+        for u, r, mat in ((0.16, 0.070, "lamp"), (0.43, 0.055, "amber"), (0.66, 0.055, "warning")):
+            bulb(mat, (u, 2.88, 0.42), (0, -0.12, 1), r)
+        f.tube("chain", [V((1.02, 2.62, 0.36)), V((1.02, 2.30, 0.37))], 0.012, 10)
+        f.lathe("redpaint", (1.02, 2.33, 0.37), (1.02, 2.14, 0.37), [(0.012, 0), (0.030, 0.15), (0.052, 0.62), (0.046, 0.88), (0.010, 1)], 24)
 
 
 def helm():
-    """a black slab of a pedestal carrying the wheel, the compass let into its top"""
-    x = WHEEL.x
-    for s in SIDES:
-        with f.wall((x + 0.20, 0.31 if s > 0 else -0.25, FLOOR), (1, 0, 0), UP):
-            f.prism("slab", [(0.0, 0.0), (0.72, 0.0), (0.72, 1.24), (0.46, 1.30), (0.02, 1.12), (0.0, 1.02)], 0, 0.06, 0.010, 2)
-    with f.wall((x + 0.215, 0.26, FLOOR), (1, 0, 0), UP):
-        f.prism("ribs", [(0.0, 0.0), (0.70, 0.0), (0.70, 1.21), (0.44, 1.27), (0.03, 1.10), (0.0, 1.00)], 0, 0.52, 0.010, 2)
-    with f.wall((x + 0.42, 0, FLOOR + 1.191), (0, -1, 0), V((0.41, 0, 0.17))):
-        f.box("steel", (0, 0, 0.0), (0.46, 0.40, 0.016), 0.005, 2)
-        gauge("compass", 0.148, 0.030)
-        screws([(a * 0.205, b * 0.175, 0.008) for a in SIDES for b in SIDES], 0.009)
-    with f.wall((x + 0.214, 0, FLOOR + 0.40), (0, -1, 0), UP):
-        f.box("steel", (0, 0, 0.0), (0.44, 0.58, 0.014), 0.006, 2)
-        screws([(a * 0.195, b * 0.265, 0.007) for a in SIDES for b in (-1, 0, 1)], 0.009)
-        for n in range(7):
-            f.box("ribs", (0, -0.13 + 0.045 * n, 0.010), (0.30, 0.016, 0.012), 0.003, 1)
-    f.lathe("gun", V((x + 0.03, 0, WHEEL.z)), V((x + 0.30, 0, WHEEL.z)), [(0.050, 0), (0.050, 0.35), (0.085, 0.40), (0.085, 0.60), (0.110, 0.64), (0.110, 1)], 40)
+    """a barrel of a pedestal with a fat red wheel"""
+    foot = V((WHEEL.x + 0.44, 0, FLOOR))
+    f.lathe("light", foot, foot + UP * 1.20, [(0.36, 0), (0.36, 0.08), (0.29, 0.12), (0.31, 0.45), (0.29, 0.78), (0.25, 0.92), (0.16, 0.985), (0.02, 1)], 48)
+    for h, r in ((0.05, 0.40), (0.42, 0.335), (0.80, 0.320)):
+        f.lathe("dark", foot + UP * (h - 0.05), foot + UP * (h + 0.05), [(r - 0.03, 0), (r, 0.22), (r, 0.78), (r - 0.03, 1)], 48)
+    for p in around(foot + UP * 0.10, 0.375, 8, UP):
+        heads([p], 0.026, "barrel", UP)
+    f.lathe("dark", WHEEL + V((0.36, 0, 0)), WHEEL + V((0.10, 0, 0)), [(0.17, 0), (0.17, 0.45), (0.12, 0.7), (0.10, 1)], 36)
+    f.lathe("wheelworn", WHEEL + V((0.12, 0, 0)), WHEEL, [(0.055, 0), (0.055, 1)], 24)
     spin = lambda a, r, d=0.0: WHEEL + V((d, r * math.cos(a), r * math.sin(a)))
-    section = [(0.021 * math.cos(t), 0.027 * math.sin(t)) for t in np.linspace(0, math.tau, 18, endpoint=False)]
-    sheet("wheel", [[spin(a, 0.40 + dr, d) for d, dr in section] for a in np.linspace(0, math.tau, 97)], WHEEL, closed=True)
-    for r, d in ((0.378, -0.0125), (0.422, -0.0125)):
-        f.torus("wheelworn", WHEEL + V((d, 0, 0)), (1, 0, 0), r, 0.0038, 96, 8)
-    for k in range(4):
-        a = math.tau * k / 4 + math.pi / 4
-        with f.wall(WHEEL, V((0, math.cos(a), math.sin(a))), V((0, -math.sin(a), math.cos(a)))):
-            f.prism("wheelworn", [(0.05, -0.040), (0.385, -0.024), (0.385, 0.024), (0.05, 0.040)], -0.008, 0.008, 0.004, 2)
-            f.prism("wheel", [(0.115, -0.020), (0.340, -0.011), (0.340, 0.011), (0.115, 0.020)], -0.0105, 0.0105, 0.002, 1)
-            for u in (0.092, 0.360):
-                f.lathe("wheel", (u, 0, -0.012), (u, 0, 0.012), [(0.006, 0), (0.0075, 0.1), (0.0075, 0.9), (0.006, 1)], 6)
-    f.lathe("wheel", WHEEL + V((-0.040, 0, 0)), WHEEL + V((0.035, 0, 0)), [(0.074, 0), (0.084, 0.12), (0.084, 1)], 8)
-    f.lathe("brass", WHEEL + V((-0.038, 0, 0)), WHEEL + V((-0.072, 0, 0)), [(0.046, 0), (0.046, 0.4), (0.030, 0.8), (0.010, 1)], 6)
+    f.torus("wheel", WHEEL, (1, 0, 0), 0.40, 0.043, 96, 20)
+    for k in range(8):
+        a = math.tau * k / 8
+        f.tube("wheelworn", [spin(a, 0.05), spin(a, 0.40)], 0.021, 14)
+        f.lathe("wheelworn", spin(a, 0.345), spin(a, 0.455), [(0.030, 0), (0.054, 0.15), (0.054, 0.85), (0.030, 1)], 20)
+        f.lathe("wheel", spin(a, 0.445), spin(a, 0.580), [(0.018, 0), (0.026, 0.2), (0.033, 0.65), (0.026, 0.92), (0.008, 1)], 18)
+    f.lathe("wheel", WHEEL + V((0.06, 0, 0)), WHEEL - V((0.085, 0, 0)), [(0.090, 0), (0.105, 0.25), (0.100, 0.6), (0.060, 0.92), (0.005, 1)], 36)
 
 
-def telegraph(y):
-    """an engine order telegraph on a square column, its face turned to the helmsman"""
-    x = WHEEL.x - 0.02
-    f.box("ribs", (x, y, z(0.03)), (0.36, 0.36, 0.06), 0.012, 2)
-    f.box("slab", (x, y, z(0.09)), (0.27, 0.27, 0.08), 0.012, 2)
-    f.box("ribs", (x, y, z(0.52)), (0.17, 0.17, 0.80), 0.012, 2)
-    f.box("inlay", (x - 0.0855, y, z(0.52)), (0.004, 0.030, 0.70), 0.001, 1)
-    f.box("slab", (x, y, z(0.915)), (0.22, 0.22, 0.05), 0.010, 2)
-    for a in SIDES:
-        for b in SIDES:
-            f.lathe("worn", (x + a * 0.145, y + b * 0.145, z(0.058)), (x + a * 0.145, y + b * 0.145, z(0.076)), [(0.015, 0), (0.015, 0.7), (0.009, 1)], 6)
-    c = V((x, y, z(1.115)))
-    f.lathe("gun", c + V((0.085, 0, 0)), c - V((0.085, 0, 0)), [(0.170, 0), (0.186, 0.08), (0.186, 0.20), (0.178, 0.24), (0.178, 0.76), (0.186, 0.80), (0.186, 0.92), (0.176, 1)], 64)
-    with f.wall(c - V((0.084, 0, 0)), (0, -1, 0), UP):
-        f.torus("bezel", (0, 0, 0.002), (0, 0, 1), 0.170, 0.011, 72, 10)
-        disc("orders", 0.162, 0.003, 60)
-        f.lathe("worn", (0, 0, 0.0), (0, 0, 0.050), [(0.026, 0), (0.024, 0.3), (0.024, 0.8), (0.016, 1)], 28)
-        with f.turned((0, 0, 0.034), "Z", -72):
-            f.box("worn", (0, 0.112, 0), (0.020, 0.225, 0.009), 0.003, 2)
-            f.lathe("rubbers", (0, 0.205, 0.0), (0, 0.315, 0.0), [(0.011, 0), (0.0165, 0.10), (0.0165, 0.90), (0.010, 1)], 20)
-
-
-def voicepipes():
-    """pairs of speaking tubes and a telephone on the piers beside the helm and abeam"""
-    for k in (0, 7):
-        with f.turned((*TOWER, FLOOR), "Z", 22.5 + 45 * k):
-            for y in (-0.055, 0.055):
-                x = IN - 0.50
-                f.tube("gun", f.curve([V((x, y, TALL - 0.33)), V((x, y, 2.2)), V((x, y, 1.72)), V((x, y, 1.62)), V((x - 0.035, y, 1.545)), V((x - 0.085, y, 1.515))], 6), 0.0185, 16)
-                a, b = V((x - 0.075, y, 1.520)), V((x - 0.170, y, 1.487))
-                f.lathe("worn", a, b, [(0.022, 0), (0.023, 0.25), (0.030, 0.55), (0.046, 0.92), (0.049, 1), (0.044, 0.985), (0.024, 0.6), (0.004, 0.55)], 28)
-            for h in (1.76, 2.20, 2.64):
-                f.box("gun", (IN - 0.468, 0, h), (0.075, 0.175, 0.040), 0.006, 2)
-                heads([(IN - 0.506, 0, h)], 0.009, "worn", (-1, 0, 0))
-    for k in (1, 6):
-        with f.turned((*TOWER, FLOOR), "Z", 22.5 + 45 * k):
-            with f.wall((IN - 0.44, 0, 1.46), (0, -1, 0), UP):
-                f.box("ribs", (0, 0, 0.035), (0.185, 0.30, 0.075), 0.010, 2)
-                screws([(a * 0.075, b * 0.132, 0.072) for a in SIDES for b in SIDES])
-                for v in (-0.075, 0.075):
-                    f.box("gun", (0, v, 0.082), (0.055, 0.024, 0.030), 0.005, 2)
-                f.tube("rubbers", f.curve([(0, -0.10, 0.108), (0, -0.05, 0.124), (0, 0, 0.128), (0, 0.05, 0.124), (0, 0.10, 0.108)], 6), 0.0135, 14)
-                for s in SIDES:
-                    f.lathe("rubbers", (0, s * 0.098, 0.122), (0, s * 0.106, 0.076), [(0.012, 0), (0.026, 0.3), (0.029, 0.9), (0.024, 1)], 22)
-                f.coil("rubbers", [(0.0, -0.13, 0.095), (0.03, -0.24, 0.085), (0.075, -0.22, 0.06), (0.078, -0.14, 0.045)], 0.0034, 0.011, 26)
-                f.box("gun", (0, 0.36, 0.03), (0.16, 0.20, 0.065), 0.008, 2)
-                with f.turned((0, 0.36, 0.063)):
-                    lampline(("amber", "pilot"), [(-0.035, 0.045), (0.035, 0.045)], 0.011)
-                    knob(0, -0.035, 0.024, 30)
-
-
-def printed(u, h, w, wide, tall):
-    """a sea chart lying in the present frame"""
-    f.add("chart", [V((u + a * wide / 2, h + b * tall / 2, w)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [[0, 1, 2, 3]], [[(0, 1), (1, 1), (1, 0), (0, 0)]])
-
-
-def chart_chest(u):
-    """a wooden chest of flat drawers with a framed chart above it"""
-    f.box("wood", (u, 0.50, 0.20), (0.94, 0.90, 0.40), 0.012, 2)
-    f.box("ribs", (u, 0.03, 0.18), (0.88, 0.08, 0.34), 0.006, 1)
-    f.box("wood", (u, 0.965, 0.215), (0.98, 0.035, 0.45), 0.010, 4)
-    for n in range(6):
-        h = 0.150 + 0.140 * n
-        f.box("wood", (u, h, 0.404), (0.88, 0.126, 0.018), 0.006, 2)
-        for s in SIDES:
-            f.lathe("brass", (u + s * 0.27, h, 0.412), (u + s * 0.27, h, 0.432), [(0.010, 0), (0.016, 0.6), (0.012, 1)], 14)
-        f.box("brass", (u, h, 0.415), (0.10, 0.030, 0.006), 0.002, 1)
-    f.box("wood", (u, 1.72, 0.030), (0.92, 1.12, 0.040), 0.010, 4)
-    printed(u, 1.72, 0.0512, 0.84, 1.04)
-    for a, b in ((0, 1), (0, -1), (1, 0), (-1, 0)):
-        f.box("wood", (u + a * 0.435, 1.72 + b * 0.535, 0.056), (0.05 if a else 0.92, 1.12 if a else 0.05, 0.026), 0.008, 2)
+def binnacle():
+    """a brass compass bowl on a stout post, with an iron ball either side"""
+    foot = V((WHEEL.x + 0.16, 0.98, FLOOR))
+    f.lathe("mid", foot, foot + UP * 0.94, [(0.24, 0), (0.24, 0.05), (0.15, 0.10), (0.135, 0.5), (0.16, 0.88), (0.20, 1)], 40)
+    heads(around(foot + UP * 0.045, 0.200, 6, UP), 0.022, "barrel", UP)
+    f.lathe("brass", foot + UP * 0.92, foot + UP * 1.12, [(0.14, 0), (0.225, 0.35), (0.245, 0.8), (0.245, 1)], 48)
+    with f.wall(foot + UP * 1.105, (0, -1, 0), (1, 0, 0.0)):
+        with f.turned((0, 0, 0.0), "X", 0):
+            gauge("compass", 0.185, 0.05)
     for s in SIDES:
-        f.box("gun", (u + s * 0.30, 2.40, 0.07), (0.020, 0.020, 0.14), 0.003, 1)
-    f.lathe("gun", (u - 0.38, 2.40, 0.16), (u + 0.38, 2.40, 0.16), [(0.030, 0), (0.034, 0.03), (0.034, 0.97), (0.030, 1)], 18)
+        f.tube("mid", [foot + V((0, s * 0.18, 0.98)), foot + V((0, s * 0.33, 1.02))], 0.032, 14)
+        ball = foot + V((0, s * 0.375, 1.06))
+        f.lathe("redpaint" if s > 0 else "dark", ball - UP * 0.105, ball + UP * 0.105, [(0.105 * math.sin(a), (1 - math.cos(a)) / 2) for a in np.linspace(0.01, math.pi - 0.01, 18)], 32)
 
 
-def lifebuoy(u, h):
-    at = V((u, h, 0.090))
-    f.torus("whitepaint", at, (0, 0, 1), 0.185, 0.048, 64, 18)
-    for k in range(4):
-        a = math.tau * (k + 0.5) / 4
-        arc = [at + V((0.185 * math.cos(t), 0.185 * math.sin(t), 0)) for t in np.linspace(a - 0.16, a + 0.16, 8)]
-        f.tube("redpaint", arc, 0.050, 18)
-    f.tube("rope", [at + V(((0.238 + 0.014 * abs(math.sin(2 * t))) * math.cos(t + math.pi / 4), (0.238 + 0.014 * abs(math.sin(2 * t))) * math.sin(t + math.pi / 4), 0)) for t in np.linspace(0, math.tau, 72, endpoint=False)], 0.007, 8, closed=True)
-    f.box("gun", (u, h - 0.262, 0.075), (0.11, 0.016, 0.15), 0.004, 1)
-    f.box("gun", (u, h - 0.245, 0.140), (0.11, 0.045, 0.012), 0.004, 1)
+def telegraph():
+    """a big drum of an engine telegraph"""
+    x, y = WHEEL.x + 0.10, -0.98
+    foot = V((x, y, FLOOR))
+    f.lathe("light", foot, foot + UP * 0.86, [(0.23, 0), (0.23, 0.06), (0.13, 0.13), (0.115, 0.55), (0.15, 0.95), (0.15, 1)], 40)
+    heads(around(foot + UP * 0.05, 0.19, 6, UP), 0.022, "barrel", UP)
+    c = foot + UP * 1.08
+    way = V((-1, 0.28, 0.16)).normalized()
+    f.lathe("dark", c - way * 0.15, c + way * 0.15, [(0.19, 0), (0.25, 0.12), (0.265, 0.3), (0.265, 0.85), (0.24, 1)], 64)
+    f.lathe("redpaint", c - way * 0.03, c + way * 0.03, [(0.262, 0), (0.278, 0.2), (0.278, 0.8), (0.262, 1)], 64)
+    with f.wall(c + way * 0.10, UP.cross(way), UP):
+        gauge("orders", 0.200, 0.06)
+        f.lathe("brass", (0, 0, 0.055), (0, 0, 0.125), [(0.040, 0), (0.040, 0.6), (0.022, 1)], 28)
+        with f.turned((0, 0, 0.095), "Z", -72):
+            f.box("brass", (0, 0.145, 0), (0.034, 0.29, 0.020), 0.009, 4)
+            f.lathe("redpaint", (0, 0.27, 0), (0, 0.42, 0), [(0.015, 0), (0.034, 0.2), (0.038, 0.7), (0.012, 1)], 22)
 
 
-def extinguisher(u, h):
-    f.lathe("redpaint", (u, h, 0.115), (u, h + 0.52, 0.115), [(0.060, 0), (0.082, 0.04), (0.084, 0.10), (0.084, 0.84), (0.062, 0.95), (0.026, 1)], 28)
-    f.lathe("brass", (u, h + 0.515, 0.115), (u, h + 0.590, 0.115), [(0.024, 0), (0.024, 0.5), (0.034, 0.55), (0.034, 0.8), (0.014, 1)], 16)
-    f.cable("rubbers", [(u, h + 0.56, 0.135), (u + 0.09, h + 0.55, 0.16), (u + 0.115, h + 0.36, 0.15), (u + 0.105, h + 0.16, 0.14)], 0.011, 8, 10)
-    for t in (0.12, 0.38):
-        f.torus("gun", (u, h + t, 0.115), (0, 1, 0), 0.087, 0.006, 36, 8)
-        f.box("gun", (u, h + t, 0.018), (0.12, 0.030, 0.036), 0.004, 1)
+def steam_pipes():
+    """under the port bow window: fat pipes, a valve and a small dial on its own stalk"""
+    with at_side(1):
+        for h, w, r in ((0.40, 0.20, 0.135), (0.72, 0.15, 0.080)):
+            f.tube("pipe", [V((-1.36, h, w)), V((1.36, h, w))], r, 24)
+            for u in ((-0.95, 0.15, 1.05) if r > 0.1 else (-0.55, 0.62)):
+                flange((u, h, w), (1, 0, 0), r)
+        f.lathe("light", (-0.42, 0.40, 0.20), (-0.42, 0.40, 0.46), [(0.19, 0), (0.19, 0.4), (0.10, 0.62), (0.055, 0.7), (0.045, 1)], 32)
+        handwheel((-0.42, 0.40, 0.50), (0, 0, 1), 0.215)
+        f.tube("brass", f.curve([V((0.62, 0.74, 0.20)), V((0.62, 0.92, 0.24)), V((0.62, 1.08, 0.23))], 6), 0.028, 14)
+        with f.wall((0.62, 1.19, 0.20), (1, 0, 0), (0, 1, -0.35)):
+            gauge("revs", 0.125, 0.09)
+        f.lathe("light", (0.98, 0.72, 0.15), (0.98, 0.90, 0.27), [(0.07, 0), (0.07, 0.5), (0.03, 0.6), (0.03, 1)], 20)
+        handwheel((0.98, 0.915, 0.28), (0, 0.8, 0.55), 0.095, "brass", 4)
+    with at_corner(1):
+        bellows([V((0.14, 0.46, 0.34)), V((0.02, 0.80, 0.42)), V((-0.02, 1.60, 0.36)), V((0.0, 2.45, 0.36)), V((0.02, 2.95, 0.44))], 0.115)
+        for h, w in ((1.25, 0.36), (2.35, 0.34)):
+            f.box("plate", (0, h, w - 0.10), (0.34, 0.12, 0.26), 0.04, 4)
 
 
-def switchgear(u):
-    """a tall steel cabinet of breakers and meters"""
-    wide = 0.52
-    f.box("ribs", (u, 1.15, 0.13), (wide, 2.18, 0.26), 0.012, 2)
-    f.box("slab", (u, 2.27, 0.14), (wide + 0.05, 0.08, 0.31), 0.010, 2)
-    f.box("steel", (u, 1.78, 0.262), (wide - 0.05, 0.80, 0.014), 0.005, 2)
-    screws([(u + a * 0.215, 1.78 + b * 0.375, 0.269) for a in SIDES for b in (-1, -0.33, 0.33, 1)], 0.008)
-    for h, cell in ((1.98, "boiler"), (1.65, "revs")):
-        with f.turned((u, h, 0.262)):
-            gauge(cell, 0.118, 0.028)
-    with f.turned((u, 1.455, 0.269)):
-        lampline(("pilot", "amber", "pilot", "warning", "amber"), [(-0.16 + 0.08 * n, 0) for n in range(5)], 0.012)
-    f.box("steel", (u, 0.80, 0.262), (wide - 0.05, 1.06, 0.014), 0.005, 2)
-    screws([(u + a * 0.215, 0.80 + b * 0.505, 0.269) for a in SIDES for b in (-1, 0, 1)], 0.008)
-    for row in range(3):
-        for n in range(3):
-            a, h = u - 0.14 + 0.14 * n, 0.42 + 0.33 * row
-            f.box("ribs", (a, h, 0.280), (0.105, 0.245, 0.030), 0.006, 2)
-            f.box("bore", (a, h, 0.2955), (0.030, 0.165, 0.002), 0.0005, 1)
-            on = (n + 2 * row) % 4 != 1
-            tip = V((a, h + (0.065 if on else -0.065), 0.360))
-            f.tube("worn", [V((a, h, 0.285)), tip], 0.0075, 10)
-            f.lathe("rubbers", tip - V((0.030, 0, 0)), tip + V((0.030, 0, 0)), [(0.009, 0), (0.0135, 0.1), (0.0135, 0.9), (0.009, 1)], 16)
-            f.box("plaque", (a, h + 0.106, 0.2955), (0.060, 0.016, 0.003), 0.001, 1)
-    for d in (-0.15, -0.09, 0.09, 0.15):
-        f.tube("gun", [V((u + d, 2.30, 0.10)), V((u + d, TALL + 0.01, 0.10))], 0.017, 12)
-        f.lathe("gun", (u + d, 2.305, 0.10), (u + d, 2.345, 0.10), [(0.028, 0), (0.028, 0.6), (0.021, 1)], 6)
+def shell_rack():
+    """great stubby shells standing under the port side lights, one of them gone"""
+    with at_side(2):
+        for h in (0.16, 0.52):
+            f.box("dark", (-0.10, h, 0.27), (2.16, 0.11, 0.46), 0.045, 4)
+        for k in range(5):
+            u = -0.94 + 0.42 * k
+            f.torus("barrel", (u, 0.58, 0.29), (0, 1, 0), 0.165, 0.022, 36, 10)
+            if k == 3:
+                f.lathe("bore", (u, 0.572, 0.29), (u, 0.580, 0.29), [(0.15, 0), (0.15, 1)], 28)
+                continue
+            tip = 1.02 + 0.03 * (k % 2)
+            f.lathe("bronze" if k != 1 else "barrel", (u, 0.20, 0.29), (u, tip, 0.29), [(0.145, 0), (0.145, 0.62), (0.130, 0.74), (0.095, 0.87), (0.045, 0.97), (0.004, 1)], 36)
+            f.lathe("redpaint", (u, 0.690, 0.29), (u, 0.745, 0.29), [(0.140, 0), (0.151, 0.2), (0.151, 0.8), (0.140, 1)], 36)
+    with at_side(2):
+        for u, h, bend in ((1.07, 1.30, 0.16), (1.25, 1.46, 0.20)):
+            f.tube("brass", f.curve([V((u, TALL - 0.02, 0.10)), V((u, 2.55, 0.10)), V((u, h + 0.22, 0.10)), V((u, h + 0.05, 0.13)), V((u - 0.01, h, bend))], 7), 0.030, 16)
+            f.lathe("brass", (u - 0.01, h, bend - 0.02), (u - 0.03, h - 0.03, bend + 0.13), [(0.032, 0), (0.044, 0.4), (0.088, 0.92), (0.092, 1), (0.080, 0.97), (0.030, 0.4), (0.004, 0.38)], 32)
+            for v in (1.75, 2.62):
+                f.box("dark", (u, v, 0.055), (0.13, 0.07, 0.13), 0.025, 4)
 
 
-def after_walls():
-    """the door with lifebuoys either side of it, and charts between switchgear on the quarters"""
+def bench():
+    """the captain's bench on the port quarter with a chart over it and a lantern"""
+    with at_side(3):
+        f.box("mid", (0, 0.24, 0.30), (2.30, 0.44, 0.58), 0.10, 4)
+        for u, wide in ((-0.58, 0.86), (0.52, 1.02)):
+            f.box("light", (u, 0.24, 0.585), (wide, 0.30, 0.05), 0.024, 4)
+            f.tube("barrel", f.curve([V((u - 0.09, 0.27, 0.60)), V((u - 0.09, 0.27, 0.66)), V((u + 0.09, 0.27, 0.66)), V((u + 0.09, 0.27, 0.60))], 5), 0.015, 10)
+        for u, wide in ((-0.585, 1.10), (0.575, 1.12)):
+            f.box("leather", (u, 0.54, 0.32), (wide, 0.18, 0.60), 0.085, 4)
+        f.box("leather", (0, 0.86, 0.10), (2.24, 0.42, 0.17), 0.080, 4)
+        f.lathe("redpaint", (-1.06, 0.72, 0.16), (-1.06, 0.72, 0.52), [(0.01, 0), (0.09, 0.06), (0.115, 0.3), (0.115, 0.7), (0.09, 0.94), (0.01, 1)], 28)
+        with f.turned((-0.12, 1.86, 0.0), "Z", -2.5):
+            f.box("wood", (0, 0, 0.025), (1.42, 1.06, 0.07), 0.030, 4)
+            f.add("chart", [V((a * 0.62, b * 0.44, 0.064)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [[0, 1, 2, 3]], [[(0, 0), (0, 1), (1, 1), (1, 0)]])
+            heads([(a * 0.645, b * 0.465, 0.058) for a in SIDES for b in SIDES], 0.026, "brass")
+        f.tube("dark", f.curve([V((0.98, 2.30, -0.01)), V((0.98, 2.36, 0.14)), V((0.98, 2.28, 0.26))], 6), 0.022, 12)
+        f.lathe("brass", (0.98, 2.27, 0.26), (0.98, 1.85, 0.26), [(0.02, 0), (0.03, 0.12), (0.10, 0.24), (0.105, 0.30), (0.07, 0.31), (0.07, 0.80), (0.11, 0.81), (0.115, 0.95), (0.06, 1)], 32)
+        f.lathe("lamp", (0.98, 2.14, 0.26), (0.98, 1.935, 0.26), [(0.074, 0), (0.092, 0.3), (0.092, 0.7), (0.074, 1)], 28)
+        for p in around((0.98, 2.04, 0.26), 0.104, 4, UP):
+            f.tube("brass", [p - V((0, 0.115, 0)), p + V((0, 0.115, 0))], 0.008, 8)
+
+
+def way_out():
+    """the weathertight door aft, a lifebuoy on one side of it and an extinguisher on the other"""
     with at_side(4):
-        block("steel", -1.45, 1.45, LOW - 0.02, TALL + 0.01, -0.10, 0.02)
         door()
+        f.surround("light", (0, 1.05, 0), 1.04, 2.10, 0.16, [(0.0, -0.02), (0.0, 0.15), (0.04, 0.19), (0.13, 0.19), (0.17, 0.15), (0.17, -0.02)], 8)
+        heads([(s * 0.605, h, 0.19) for s in SIDES for h in (0.35, 0.85, 1.35, 1.85)], 0.030, "barrel")
+        bulb("lamp", (0, 2.52, 0.0), (0, 0, 1), 0.105)
+        at = V((1.04, 1.70, 0.11))
+        f.torus("whitepaint", at, (0, 0, 1), 0.23, 0.075, 64, 20)
+        for k in range(4):
+            a = math.tau * (k + 0.5) / 4
+            f.tube("redpaint", [at + V((0.23 * math.cos(t), 0.23 * math.sin(t), 0)) for t in np.linspace(a - 0.24, a + 0.24, 10)], 0.079, 20)
+        f.box("dark", (1.04, 2.02, 0.07), (0.09, 0.07, 0.20), 0.025, 4)
+        f.lathe("redpaint", (-1.02, 1.06, 0.15), (-1.02, 1.66, 0.15), [(0.09, 0), (0.115, 0.05), (0.118, 0.12), (0.118, 0.82), (0.085, 0.95), (0.030, 1)], 32)
+        f.lathe("brass", (-1.02, 1.64, 0.15), (-1.02, 1.75, 0.15), [(0.030, 0), (0.030, 0.4), (0.048, 0.5), (0.048, 0.85), (0.015, 1)], 20)
+        f.cable("rubbers", [(-1.02, 1.71, 0.18), (-0.88, 1.70, 0.22), (-0.86, 1.45, 0.21), (-0.885, 1.20, 0.19)], 0.018, 8, 12)
+        f.box("dark", (-1.02, 1.36, 0.06), (0.27, 0.09, 0.17), 0.03, 4)
+
+
+def stove():
+    """a pot-bellied stove on its hearth, a kettle on top and a scuttle of coal beside it"""
+    with at_side(5):
+        u, w = 0.10, 0.62
+        f.box("iron", (u - 0.05, 0.03, w - 0.03), (1.35, 0.07, 1.02), 0.03, 4)
+        for a in (45, 135, 225, 315):
+            t = math.radians(a)
+            f.tube("dark", f.curve([V((u + 0.20 * math.cos(t), 0.30, w + 0.20 * math.sin(t))), V((u + 0.27 * math.cos(t), 0.20, w + 0.27 * math.sin(t))), V((u + 0.29 * math.cos(t), 0.07, w + 0.29 * math.sin(t)))], 5), 0.035, 12)
+        f.lathe("dark", (u, 0.24, w), (u, 1.10, w), [(0.16, 0), (0.24, 0.06), (0.255, 0.16), (0.235, 0.24), (0.315, 0.42), (0.325, 0.55), (0.27, 0.76), (0.225, 0.84), (0.275, 0.88), (0.285, 0.95), (0.27, 1)], 48)
+        for h, r in ((0.45, 0.250), (0.715, 0.338), (0.945, 0.245)):
+            f.torus("iron", (u, h, w), (0, 1, 0), r, 0.022, 48, 10)
+        with f.turned((u, 0.70, w)):
+            f.lathe("iron", (0, 0, 0.27), (0, 0, 0.37), [(0.165, 0), (0.165, 0.75), (0.14, 1)], 36)
+            f.lathe("lamp", (0, 0, 0.36), (0, 0, 0.374), [(0.105, 0), (0.105, 1)], 28)
+            for k in range(4):
+                f.box("iron", (-0.075 + 0.05 * k, 0, 0.380), (0.020, 0.215, 0.022), 0.007, 2)
+            f.tube("brass", [V((0.15, 0.0, 0.37)), V((0.15, 0.0, 0.44))], 0.020, 12)
+        flue = f.curve([V((u, 1.08, w - 0.05)), V((u, 1.75, w - 0.05)), V((u, 2.38, w - 0.06)), V((u + 0.01, 2.68, w - 0.20)), V((u + 0.02, 2.78, 0.16)), V((u + 0.02, 2.78, -0.02))], 8)
+        f.tube("iron", flue, 0.105, 24)
+        for i in (6, 13):
+            flange(flue[i], flue[i + 1] - flue[i], 0.105)
+        f.lathe("plate", (u + 0.02, 2.78, 0.0), (u + 0.02, 2.78, 0.07), [(0.24, 0), (0.24, 0.6), (0.18, 1)], 36)
+        k = V((u + 0.05, 1.10, w + 0.13))
+        f.lathe("redpaint", k, k + V((0, 0.19, 0)), [(0.10, 0), (0.125, 0.15), (0.120, 0.5), (0.075, 0.85), (0.02, 1)], 32)
+        f.lathe("brass", k + V((0, 0.18, 0)), k + V((0, 0.22, 0)), [(0.012, 0), (0.020, 0.6), (0.004, 1)], 14)
+        f.tube("redpaint", f.curve([k + V((0.10, 0.06, 0)), k + V((0.16, 0.10, 0)), k + V((0.19, 0.17, 0))], 5), 0.020, 12)
+        f.tube("dark", [k + V((0.10 * math.cos(t), 0.13 + 0.15 * math.sin(t), 0)) for t in np.linspace(0.15, math.pi - 0.15, 18)], 0.011, 10)
+        s = V((u - 0.78, 0.06, w - 0.10))
+        f.lathe("mid", s, s + V((0, 0.36, 0)), [(0.15, 0), (0.16, 0.05), (0.215, 0.95), (0.225, 1), (0.200, 0.98), (0.180, 0.70), (0.004, 0.68)], 36)
+        for n in range(26):
+            t, r = n * 2.4, 0.175 * math.sqrt((n % 13 + 0.5) / 13)
+            size = 0.050 + 0.018 * ((n * 7) % 5) / 5
+            with f.turned(s + V((r * math.cos(t), 0.27 + 0.05 * (n > 12) + 0.04 * (1 - r / 0.18), r * math.sin(t))), "XYZ"[n % 3], 37 * n):
+                f.box("coal", (0, 0, 0), (size * 1.5, size * 1.2, size * 1.3), size * 0.35, 1)
+
+
+def gun_levers():
+    """the starboard side: a frame of big levers, each thrown its own way, and the firing button in its cage"""
+    with at_side(6):
+        f.box("mid", (-0.70, 0.36, 0.34), (1.40, 0.72, 0.62), 0.13, 4)
+        with f.wall((-0.02, 0.0, 0.0), (0, 0, 1), (0, 1, 0)):
+            arc = [(0.34 + 0.34 * math.cos(a), 0.56 + 0.34 * math.sin(a)) for a in np.linspace(0, math.pi, 22)]
+            f.prism("light", [(0.02, 0.50), (0.66, 0.50), *arc[1:-1]], 0.06, 1.30, 0.035, 4)
+        for k, (throw, mat) in enumerate(((26, "redpaint"), (-18, "whitepaint"), (30, "whitepaint"), (-24, "redpaint"), (8, "brass"))):
+            u = -1.20 + 0.255 * k
+            f.torus("bore", (u, 0.56, 0.34), (1, 0, 0), 0.337, 0.012, 64, 6)
+            with f.turned((u, 0.56, 0.34), "X", throw):
+                f.tube("barrel", [V((0, 0.28, 0)), V((0, 0.80, 0))], 0.022, 14)
+                f.lathe("dark", (0, 0.335, 0), (0, 0.40, 0), [(0.055, 0), (0.055, 0.4), (0.026, 1)], 20)
+                f.lathe(mat, (0, 0.72, 0), (0, 0.94, 0), [(0.022, 0), (0.040, 0.15), (0.046, 0.65), (0.034, 0.93), (0.006, 1)], 22)
+        f.box("light", (-0.86, 2.02, 0.06), (0.86, 0.82, 0.20), 0.085, 4)
+        heads([(-0.86 + a * 0.34, 2.02 + b * 0.32, 0.158) for a in SIDES for b in SIDES], 0.030, "barrel")
+        with f.turned((-1.02, 2.08, 0.15)):
+            gauge("knots", 0.150, 0.09)
+        b = V((-0.64, 1.88, 0.155))
+        f.lathe("brass", b, b + V((0, 0, 0.05)), [(0.105, 0), (0.105, 0.6), (0.085, 1)], 36)
+        f.lathe("warning", b + V((0, 0, 0.04)), b + V((0, 0, 0.125)), [(0.055, 0), (0.055, 0.35), (0.082, 0.42), (0.078, 0.72), (0.045, 0.94), (0.002, 1)], 32)
+        bulb("amber", (-0.64, 2.17, 0.155), (0, 0, 1), 0.048)
+        f.lathe("light", (0.76, 0.18, 0.30), (0.76, 0.84, 0.30), [(0.20, 0), (0.255, 0.05), (0.255, 0.30), (0.27, 0.32), (0.27, 0.38), (0.255, 0.40), (0.255, 0.88), (0.20, 1)], 40)
+        handwheel((0.76, 0.95, 0.30), (0, 1, 0), 0.15, "redpaint", 4)
+        f.tube("brass", [V((0.76, 0.82, 0.30)), V((0.76, 0.95, 0.30))], 0.03, 14)
+        f.tube("pipe", f.curve([V((0.76, 0.32, 0.30)), V((1.10, 0.32, 0.28)), V((1.28, 0.42, 0.22)), V((1.34, 0.80, 0.16)), V((1.34, 2.90, 0.14))], 7), 0.050, 16)
+
+
+def spyglass():
+    """a stubby great telescope in a ball mount at the starboard bow window, above a round-doored locker"""
+    with at_side(7):
+        f.box("light", (0.10, 0.40, 0.26), (2.00, 0.78, 0.54), 0.12, 4)
+        f.lathe("dark", (-0.44, 0.41, 0.52), (-0.44, 0.41, 0.60), [(0.27, 0), (0.27, 0.6), (0.23, 1)], 44)
+        heads(around((-0.44, 0.41, 0.60), 0.20, 6), 0.022, "barrel")
+        handwheel((-0.44, 0.41, 0.66), (0, 0, 1), 0.105, "barrel", 3)
+        f.tube("barrel", [V((-0.44, 0.41, 0.58)), V((-0.44, 0.41, 0.66))], 0.024, 12)
+        for n in range(4):
+            f.box("dark", (0.52, 0.24 + 0.105 * n, 0.53), (0.62, 0.050, 0.05), 0.020, 4)
+        c = V((-0.16, 1.30, 0.42))
+        f.lathe("mid", (-0.16, 0.76, 0.32), (-0.16, 1.16, 0.40), [(0.20, 0), (0.20, 0.12), (0.10, 0.30), (0.09, 0.7), (0.14, 1)], 32)
+        f.lathe("dark", c - V((0, 0.19, 0)), c + V((0, 0.19, 0)), [(0.19 * math.sin(a), (1 - math.cos(a)) / 2) for a in np.linspace(0.01, math.pi - 0.01, 22)], 40)
+        way = V((-0.22, 0.10, -1.0)).normalized()
+        f.lathe("barrel", c - way * 0.12, c + way * 0.52, [(0.105, 0), (0.105, 0.35), (0.125, 0.37), (0.125, 0.52), (0.115, 0.54), (0.115, 0.82), (0.145, 0.85), (0.145, 1), (0.115, 0.995), (0.110, 0.86), (0.004, 0.85)], 44)
+        f.lathe("brass", c - way * 0.10, c - way * 0.46, [(0.092, 0), (0.092, 0.42), (0.074, 0.46), (0.074, 0.80), (0.098, 0.84), (0.098, 1), (0.070, 0.99), (0.065, 0.90), (0.003, 0.89)], 36)
         for s in SIDES:
-            block("slab", *sorted((s * 0.57, s * 0.66)), 0.0, 2.12, 0.0, 0.10)
-            lifebuoy(s * 0.925, 1.78)
-            extinguisher(s * 0.93, 0.55)
-        block("slab", -0.66, 0.66, 2.12, 2.24, 0.0, 0.10)
-        f.lathe("gun", (0, 2.52, 0.0), (0, 2.52, 0.05), [(0.125, 0), (0.125, 0.8), (0.105, 1)], 28)
-        f.lathe("lamp", (0, 2.52, 0.045), (0, 2.52, 0.130), [(0.085, 0), (0.085, 0.35), (0.060, 0.8), (0.012, 1)], 28)
-        for t in (0, math.pi / 2):
-            f.tube("gun", [(0.100 * math.cos(a) * math.cos(t), 2.52 + 0.100 * math.cos(a) * math.sin(t), 0.045 + 0.100 * math.sin(a)) for a in np.linspace(0, math.pi, 18)], 0.005, 8)
-    for k in (3, 5):
-        with at_side(k):
-            chart_chest(0)
-            for s in SIDES:
-                block("slab", *sorted((s * 0.50, s * 0.60)), 0.0, TALL, 0.0, 0.16)
-                switchgear(s * 0.90)
+            f.tube("redpaint", f.curve([c + V((s * 0.17, -0.02, 0.05)), c + V((s * 0.27, -0.04, 0.16)), c + V((s * 0.27, -0.05, 0.30))], 5), 0.021, 12)
+        m = V((0.72, 0.785, 0.30))
+        f.lathe("whitepaint", m, m + V((0, 0.125, 0)), [(0.052, 0), (0.058, 0.08), (0.058, 1), (0.050, 0.98), (0.048, 0.25), (0.002, 0.24)], 28)
+        f.torus("whitepaint", m + V((0.068, 0.062, 0)), (0, 0, 1), 0.034, 0.010, 24, 10)
+        f.lathe("redpaint", m + V((0, 0.088, 0)), m + V((0, 0.106, 0)), [(0.0575, 0), (0.0595, 0.2), (0.0595, 0.8), (0.0575, 1)], 28)
+    with at_corner(7):
+        at = V((0, 2.42, 0.17))
+        f.tube("dark", f.curve([V((0, 2.10, 0.12)), V((0, 2.22, 0.24)), at], 6), 0.035, 14)
+        f.lathe("redpaint", at - V((0, 0, 0.10)), at + V((0, -0.06, 0.34)), [(0.05, 0), (0.07, 0.15), (0.060, 0.30), (0.085, 0.6), (0.165, 0.93), (0.180, 1), (0.160, 0.98), (0.07, 0.6), (0.004, 0.55)], 40)
 
 
-def platform():
-    """a low timber grating with the captain's chair and the chart table on it"""
-    x0, x1 = DAIS
-    long, middle = x1 - x0, TOWER.x + (x0 + x1) / 2
-    for s in SIDES:
-        f.box("wood", (middle, s * 0.72, z(STEP / 2)), (long, 0.06, STEP), 0.008, 2)
-        f.box("wood", (middle + s * (long / 2 - 0.03), 0, z(STEP / 2)), (0.06, 1.40, STEP), 0.008, 2)
-    for x in np.linspace(x0 + 0.35, x1 - 0.35, 5):
-        f.box("wood", (TOWER.x + x, 0, z(STEP - 0.055)), (0.05, 1.40, 0.045), 0.005, 1)
-    for y in np.arange(-0.64, 0.65, 0.080):
-        f.box("wood", (middle, y, z(STEP - 0.016)), (long - 0.12, 0.052, 0.032), 0.006, 2)
-    with f.turned((TOWER.x - 1.55, 0, z(STEP))):
-        captains_chair()
-    with f.turned((TOWER.x - 0.72, 0, z(STEP))):
-        chart_table()
+def hatch():
+    """a round hatch in the deck, off to one side"""
+    at = V((TOWER.x - 1.55, -1.10, FLOOR))
+    f.lathe("light", at - UP * 0.02, at + UP * 0.12, [(0.56, 0), (0.56, 0.6), (0.50, 1)], 56)
+    f.lathe("mid", at + UP * 0.06, at + UP * 0.20, [(0.46, 0), (0.46, 0.55), (0.36, 0.9), (0.02, 1)], 56)
+    heads(around(at + UP * 0.105, 0.51, 10, UP), 0.026, "barrel", UP)
+    f.tube("barrel", [at + UP * 0.18, at + UP * 0.29], 0.032, 14)
+    handwheel(at + UP * 0.29, UP, 0.19, "redpaint", 4)
+    f.box("dark", at + V((-0.50, 0, 0.13)), (0.20, 0.34, 0.12), 0.045, 4)
 
 
-def captains_chair():
-    f.lathe("gun", (0, 0, 0), (0, 0, 0.05), [(0.23, 0), (0.23, 0.4), (0.07, 1)], 32)
-    f.lathe("worn", (0, 0, 0.04), (0, 0, 0.50), [(0.045, 0), (0.045, 0.55), (0.034, 0.56), (0.034, 1)], 24)
-    f.box("gun", (0.01, 0, 0.505), (0.38, 0.36, 0.025), 0.008, 2)
-    f.box("leather", (0.02, 0, 0.570), (0.50, 0.50, 0.105), 0.045, 4)
-    with f.turned((-0.225, 0, 0.55), "Y", -9):
-        for s in SIDES:
-            f.box("gun", (-0.030, s * 0.15, 0.20), (0.016, 0.045, 0.50), 0.004, 1)
-        f.box("leather", (0, 0, 0.36), (0.085, 0.47, 0.50), 0.040, 4)
-    for s in SIDES:
-        f.tube("gun", f.curve([(-0.15, s * 0.21, 0.51), (-0.15, s * 0.285, 0.56), (-0.15, s * 0.290, 0.75)], 6), 0.013, 12)
-        f.tube("gun", f.curve([(0.14, s * 0.21, 0.51), (0.14, s * 0.285, 0.56), (0.14, s * 0.290, 0.75)], 6), 0.013, 12)
-        f.box("wood", (0, s * 0.290, 0.765), (0.40, 0.065, 0.028), 0.012, 4)
-
-
-def chart_table():
-    """a sloping wooden desk on steel legs with a chart pinned out under a lamp"""
-    for x, h in ((-0.20, 0.90), (0.20, 1.00)):
-        for s in SIDES:
-            f.box("gun", (x, s * 0.36, h / 2), (0.045, 0.045, h), 0.006, 2)
-            f.box("gun", (x, s * 0.36, 0.008), (0.11, 0.11, 0.016), 0.004, 1)
-        f.box("gun", (x, 0, 0.20), (0.030, 0.70, 0.030), 0.004, 1)
-    for s in SIDES:
-        f.box("gun", (0, s * 0.36, 0.20), (0.40, 0.030, 0.030), 0.004, 1)
-    with f.wall((0, 0, 0.985), (0, -1, 0), V((0.40, 0, 0.10))):
-        f.box("wood", (0, 0, -0.035), (0.90, 0.60, 0.090), 0.012, 4)
-        f.box("wood", (0, -0.306, 0.012), (0.90, 0.022, 0.046), 0.006, 2)
-        f.box("wood", (0, -0.306, -0.035), (0.62, 0.024, 0.056), 0.005, 2)
-        for s in SIDES:
-            f.lathe("brass", (s * 0.18, -0.315, -0.035), (s * 0.18, -0.338, -0.035), [(0.008, 0), (0.014, 0.6), (0.010, 1)], 14)
-        with f.turned((0, 0.01, 0), "Z", 90):
-            printed(0, 0, 0.0115, 0.52, 0.76)
-        for a in SIDES:
-            for b in SIDES:
-                f.lathe("brass", (a * 0.36, 0.01 + b * 0.24, 0.011), (a * 0.36, 0.01 + b * 0.24, 0.018), [(0.009, 0), (0.007, 0.7), (0.002, 1)], 12)
-        with f.turned((0.10, -0.05, 0.016), "Z", 28):
-            f.box("worn", (0, 0, 0), (0.46, 0.036, 0.004), 0.001, 1)
-        stem = f.curve([(-0.36, 0.27, 0.01), (-0.37, 0.29, 0.20), (-0.31, 0.24, 0.36), (-0.18, 0.13, 0.37)], 10)
-        f.tube("brass", stem, 0.008, 12)
-        f.lathe("gun", stem[-1], stem[-1] + V((0.03, -0.02, -0.095)), [(0.022, 0), (0.030, 0.15), (0.070, 0.95), (0.070, 1)], 24)
-
-
-def telegraphs():
-    for y in (0.80, -0.80):
-        telegraph(y)
-
-
-BRIDGE = (shell, ceiling, stations, lintel, helm, telegraphs, voicepipes, after_walls, platform)
-INSIDE_VIEWS = {"helm": ((-2.05, 0, z(1.74)), (3.1, 0, z(1.55)), 19), "aft": ((-0.4, 0.5, z(1.75)), (-6.4, -0.1, z(1.35)), 19), "side": ((-4.0, -1.3, z(1.75)), (-1.2, 1.8, z(1.25)), 21), "above": ((-2.05, 0, z(1.74)), (2.0, 2.2, z(3.0)), 19), "station": ((-3.0, 1.9, z(1.65)), (-3.2, 3.6, z(1.12)), 24), "chair": ((-2.6, 1.15, z(1.75)), (-4.75, -0.1, z(0.95)), 26), "pier": ((-0.6, 0.55, z(1.75)), (0.5, 1.6, z(1.8)), 24), "door": ((-5.55, 0.9, z(1.7)), (-7.0, 1.0, z(1.6)), 15), "whole": ((-6.2, 0.95, z(2.25)), (0.6, -0.1, z(1.25)), 17)}
+BRIDGE = (shell, ceiling, brow, helm, binnacle, telegraph, steam_pipes, shell_rack, bench, way_out, stove, gun_levers, spyglass, hatch)
+INSIDE_VIEWS = {"helm": ((-2.05, 0, z(1.74)), (3.1, 0, z(1.55)), 19), "aft": ((-0.4, 0.3, z(1.75)), (-6.4, -0.1, z(1.25)), 17), "port": ((-2.6, -1.2, z(1.75)), (-2.6, 3.0, z(1.25)), 17), "starboard": ((-2.6, 1.2, z(1.75)), (-2.6, -3.0, z(1.25)), 17), "stove": ((-3.4, 0.6, z(1.6)), (-5.6, -2.3, z(1.1)), 22), "above": ((-2.05, 0, z(1.74)), (0.6, 1.0, z(3.6)), 17)}
 
 
 if __name__ == "__main__":
@@ -547,9 +438,9 @@ if __name__ == "__main__":
         scene.world.use_nodes = True
         scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.62, 0.74, 0.88, 1)
         scene.world.node_tree.nodes["Background"].inputs[1].default_value = 1
-        for name, strength in (("lamp", 14), ("pilot", 3), ("amber", 3)):
+        for name, strength in (("lamp", 14), ("amber", 3)):
             bpy.data.materials[name].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = strength
-        bpy.data.materials["lamp"].node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (0.86, 0.94, 1.0, 1)
+        bpy.data.materials["lamp"].node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (1.0, 0.80, 0.52, 1)
         for name in sys.argv[sys.argv.index("--") + 2:] or list(INSIDE_VIEWS):
             look(f"dnb-{name}", *INSIDE_VIEWS[name], (1300, 900), 0.8)
     else:

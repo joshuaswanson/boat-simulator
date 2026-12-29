@@ -5,7 +5,7 @@ import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
 import { createPennants, paintBanner, paintChart } from './dreadnought-colours.js'
 import { Ironclad } from './dreadnought-motion.js'
-import { BRIDGE_FLOOR, CEILING, DECK, LINES, ROOM, STEERING, STERN, TOWER_X } from './dreadnought-plan.js'
+import { BRIDGE_FLOOR, CEILING, DECK, LINES, ROOM, STEERING, STERN, TOWER_X, breadth } from './dreadnought-plan.js'
 import { indoors, skin, worn } from './dreadnought-skin.js'
 import { printGauges, readGauges } from './dreadnought-dials.js'
 import { createField } from './field.js'
@@ -15,6 +15,7 @@ import { createWalls } from './motoryacht-rain.js'
 import { openWater } from './open-water.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { createSplashes } from './spectacle.js'
+import { createSoaking } from './soaking.js'
 import { rainfall } from './weather.js'
 import { UNWIPED, wetGlass } from './wipers.js'
 
@@ -64,6 +65,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   const ship = new Ironclad(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const running = { uHigh: { value: 1 }, uLit: worn.uLit, uTime: worn.uTime, uWet: worn.uWet }, smoke = createFunnelSmoke(SMOKING, ship, drift, 0.5), wheel = new THREE.Group(), pennants = createPennants(PENNANTS, worn.uTime)
   const middle = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.negate())
+  const soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -6, high: 12 })
   let sounder, slam = 0, sinceSplash = 9
   fromStern.position.x = STERN
   wheel.position.copy(STEERING)
@@ -152,6 +154,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     renew() {
       ship.renew()
       smoke.clear()
+      soaking.forget()
     },
     sound(camera) {
       running.uHigh.value = renderer.domElement.height
@@ -161,6 +164,8 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     advance(t, dt, helm, throttle) {
       ship.step(t, dt, helm, throttle)
       work(t, dt)
+      model.updateWorldMatrix(true, false)
+      soaking.update(model, dt)
       blowOffTheCrests(dt)
       let hardest = 0
       for (const spot of ship.spots) hardest = Math.max(hardest, breakOn(spot, dt))

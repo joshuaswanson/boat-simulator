@@ -7,7 +7,7 @@ import { breaker } from './breaker.js'
 import { createDeckWater } from './deck.js'
 import { createDash } from './jetski-dash.js'
 import { JetSki } from './jetski-motion.js'
-import { LINES, NOZZLE, STEERING, STEM, STERN, chineAt, BULWARKS, deckHeights } from './jetski-plan.js'
+import { LINES, NOZZLE, SPOUT, STEERING, STEM, STERN, chineAt, BULWARKS, deckHeights } from './jetski-plan.js'
 import { PARTS, partOf, skin, worn } from './jetski-skin.js'
 import { createMirror } from './mirror.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
@@ -16,7 +16,7 @@ import { rainfall } from './weather.js'
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const UP = new THREE.Vector3(0, 1, 0)
 const SECONDS_BEFORE_ANOTHER = 3.5, BARS_TURN = 0.52, NOZZLE_TURNS = 0.36, JET_PACE = 26
-const SLAMS_AT = 1.8, PLANES_AT = 4, RPM = { idle: 1700, most: 8000 }
+const SLAMS_AT = 1.8, PLANES_AT = 4, SPOUTS_TO = 3.2, RPM = { idle: 1700, most: 8000 }
 
 export const framing = {
   makesItsOwnSpray: true, overTheCrests: true,
@@ -35,7 +35,7 @@ async function loadPicture(renderer, name) {
 
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const ship = new JetSki(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash()
-  const point = new THREE.Vector3(), velocity = new THREE.Vector3(), hung = Object.fromEntries(PARTS.map(name => [name, new THREE.Group()])), dash = createDash()
+  const point = new THREE.Vector3(), outlet = new THREE.Vector3(), skyward = new THREE.Vector3(), velocity = new THREE.Vector3(), hung = Object.fromEntries(PARTS.map(name => [name, new THREE.Group()])), dash = createDash()
   let sounder, mirror, slam = 0, sinceSplash = 9, goneFor = 0, heard = 0, stirred = 0
   hung.bars.position.copy(STEERING.at)
   hung.nozzle.position.copy(NOZZLE)
@@ -88,6 +88,22 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       point.y = seenHeight(point.x, point.z) + 0.04
       const r = Math.random()
       emit(ship.speed * 0.30 - 5 * power * Math.random(), (1.0 + 5.6 * lift) * power * lerp(0.6, 1, flung), -Math.sin(turned) * 7 * power + 0.9 * (Math.random() - 0.5), 0.45, r < 0.30 ? 'sheet' : r < 0.36 ? 'mist' : r < 0.52 ? 'plume' : 'drop', r < 0.52 ? 0.38 + 0.40 * Math.random() : 0.6 + 0.4 * Math.random())
+    }
+  }
+
+  function spout(dt) {
+    const pressure = clamp(ship.revs, 0, 1.05) ** 1.3 * ship.bite * (ship.running && ship.upright > 0.2 ? 1 : 0), pace = Math.sqrt(2 * 9.81 * SPOUTS_TO * pressure) * 1.12
+    if (pace < 1) return
+    boat.localToWorld(outlet.copy(SPOUT))
+    skyward.set(-0.10, 1, 0).applyQuaternion(boat.quaternion).normalize()
+    const thrown = Math.floor(2600 * dt * (0.5 + 0.5 * pressure) + Math.random())
+    for (let i = 0; i < thrown; i++) {
+      const ago = (i + Math.random()) / thrown * dt, white = Math.random() < 0.6, loose = () => (Math.random() + Math.random() - 1) * 0.20
+      velocity.copy(skyward).multiplyScalar(pace * (0.95 + 0.07 * Math.random()))
+      velocity.x += ship.speed * Math.cos(ship.heading) + ship.flow.x - drift.x + loose()
+      velocity.z += -ship.speed * Math.sin(ship.heading) + ship.flow.z - drift.y + loose()
+      point.copy(outlet).addScaledVector(velocity, ago)
+      spray.emit(point, velocity, 0.03, white ? 'burst' : 'drop', white ? 0.12 + 0.14 * Math.random() : 0.4 + 0.4 * Math.random())
     }
   }
 
@@ -184,6 +200,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       work(dt)
       peelOff(dt)
       jetAstern(dt)
+      spout(dt)
       blowOffTheCrests(dt)
       roar(heard)
       const hit = strike(dt)

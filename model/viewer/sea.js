@@ -563,6 +563,10 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       uniform float uFair, uTime, uSlam;
       uniform vec4 uWakeBounds;
       uniform vec2 uDrift;
+      #ifdef SKIMMER
+      uniform vec4 uTrail[${TRAIL}];
+      uniform sampler2D uLace;
+      #endif
       float vnoise(vec2 p) { return 0.5; }
       ${greatShip}
       #endif
@@ -629,7 +633,11 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         p.y += piledUp(p.xz, leaning);
         slope.xz += leaning;
         #endif
-        #ifdef SHIP
+        #ifdef SKIMMER
+        vec2 leans;
+        p.y += wakeRelief(p.xz, leans);
+        slope.xz -= leans;
+        #elif defined(SHIP)
         vec2 level = (uToBoat * vec4(p, 1.0)).xz;
         float heap = heaped(level);
         vec2 leans = heapedGrade(level, heap);
@@ -989,7 +997,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       }`,
   })
   if (aboard) aboard.material = water({ SMALL: 1, ABOARD: 1 })
-  const surface = new THREE.Mesh(vast ? farRings : ship ? shipRings : rings, water({ ...small && { SMALL: 1 }, ...vast && { VAST: 1 }, ...ship && { SHIP: 1 }, ...deck.undecked && { UNDECKED: 1 }, ...legs }))
+  const surface = new THREE.Mesh(vast ? farRings : ship ? shipRings : rings, water({ ...small && { SMALL: 1 }, ...vast && { VAST: 1 }, ...ship && { SHIP: 1 }, ...ship?.skims && { SKIMMER: 1 }, ...deck.undecked && { UNDECKED: 1 }, ...legs }))
   surface.frustumCulled = false
   surface.renderOrder = -1
   surface.onBeforeRender = lookBeneath

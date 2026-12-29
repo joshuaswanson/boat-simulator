@@ -49,8 +49,8 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   fromStern.add(model)
   boat.add(fromStern)
   root.add(boat)
-  washed.uWay = { value: 0 }
-  washed.uRun = { value: ship.run }
+  washed.uGlide = { value: ship.glide }
+  washed.uSwept = { value: ship.swept }
   stick.position.copy(STICK)
   for (const rudder of rudders) rudder.position.copy(RUDDERS[rudder.name])
   needles.forEach((needle, k) => needle.position.copy(needleAt(k)))
@@ -74,7 +74,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       if (Math.abs(sea - point.y) > 0.22) continue
       point.y = sea + 0.02
       const r = Math.random(), skid = Math.max(side * ship.slip, 0)
-      emit(ship.speed * 0.42 * Math.random(), (0.5 + 0.10 * pace + 0.28 * skid) * power, side * (0.8 + 0.20 * pace + 0.55 * skid) * power, 0.4 + 0.1 * skid, r < 0.10 + 0.05 * skid ? 'sheet' : r < 0.18 + 0.05 * skid ? 'spatter' : r < 0.23 ? 'mist' : 'drop', r < 0.23 + 0.05 * skid ? 0.5 + 0.10 * skid : 0.5 + 0.3 * Math.random())
+      emit(ship.speed * 0.42 * Math.random(), (0.5 + 0.10 * pace + 0.28 * skid) * power, side * (0.8 + 0.20 * pace + 0.55 * skid) * power, 0.4 + 0.1 * skid, r < 0.10 + 0.05 * skid ? 'sheet' : r < 0.12 + 0.05 * skid ? 'mist' : 'drop', r < 0.12 + 0.05 * skid ? 0.5 + 0.10 * skid : 0.5 + 0.3 * Math.random())
     }
   }
 
@@ -124,7 +124,6 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     const wet = Math.max(rainfall(), 0.8 * slam, ship.upright < 0 ? 1 : 0), gloom = Math.max(1 - weather.fair, squall.value)
     worn.uWet.value = damp(worn.uWet.value, wet, wet > worn.uWet.value ? 0.8 : 0.03, dt)
     worn.uLit.value = damp(worn.uLit.value, ship.drowned > 1.5 ? 0 : lerp(0.05, 1, gloom), ship.drowned ? 6 : 1, dt)
-    washed.uWay.value = ship.upright > 0.3 ? Math.abs(ship.speed) * smoothstep(ship.planted, 0, 0.2) : 0
     washed.uFoundered.value = ship.upright < 0.2
     propeller.turn(dt, ship.revs, ship.running)
     for (const rudder of rudders) rudder.rotation.y = -HARD_OVER * ship.rudder

@@ -1,8 +1,7 @@
 import * as THREE from 'three'
 import { BULKHEAD, HUB, LINES, STEM, STERN, breadth, keelAt, sheerAt } from './airboat-plan.js'
 import { advanceBreaker, breaker, breakerAt } from './breaker.js'
-import { Displacement } from './displacement.js'
-import { TRAIL, WIND, advanceSea, crestSurge, waterFlow, waterHeight, weather } from './sea.js'
+import { TRAIL, WIND, advanceSea, crestSurge, origin, waterFlow, waterHeight, weather } from './sea.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const G = 9.81, WATER = 1025, AIR = 1.22, STEP = 1 / 120
@@ -14,6 +13,7 @@ const SKIN = 0.0045, STRAKES = 0.0045, CHINES = 0.2
 const THRUST = 3700, FASTEST_AIR = 46, IDLE = 0.07, BLIP = 0.34, RUDDER_BITE = 0.52, FINS = 3.4, WASH = 26, HARD_OVER = 0.56, RUDDER_AT = new THREE.Vector3(-2.7, 1.2, 0), SPOOLS = 2.4
 const WINDAGE = 2.2, WIND_AT = new THREE.Vector3(-1.3, 1.25, 0)
 const BREAKER_PACE = 10.5
+const LAID_EVERY = 2.2, WETTED = { middle: -0.9 - HEART.x, long: -2 * (STERN + 0.9), wide: 2.1 }
 const PUMPED = 0.15, RESPITE = 12, INTAKE = new THREE.Vector3(-1.35, 1.75, 0), SECONDS_TO_FLOOD = 2.5
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -27,14 +27,14 @@ const CAPACITY = PANELS.reduce((sum, p) => sum + p.area * p.tall, 0), BOTTOM = P
 export class Airboat {
   constructor(velocity) {
     this.velocity = velocity
-    this.spec = { wake: { stern: STERN - HEART.x, step: 1.5, full: 9 }, speed: { under: 0 } }
     this.group = new THREE.Group()
     this.group.rotation.order = 'YZX'
     this.group.matrixAutoUpdate = false
-    this.run = new THREE.Vector2()
-    this.laid = 0
+    this.glide = new THREE.Vector3()
+    this.astern = new THREE.Vector2()
+    this.swept = Array.from({ length: TRAIL }, () => new THREE.Vector2())
     this.trail = Array.from({ length: TRAIL }, () => new THREE.Vector4())
-    this.history = Array.from({ length: TRAIL }, () => new THREE.Vector3())
+    this.laid = []
     this.levels = new Float32Array(GRID * GRID)
     this.flow = new THREE.Vector3()
     this.roll = { value: 0, speed: 0 }
@@ -42,7 +42,7 @@ export class Airboat {
     this.renew()
   }
 
-  embark(heading) { Displacement.prototype.embark.call(this, heading) }
+  embark(heading) { this.heading = heading }
 
   renew() {
     this.turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)
@@ -56,6 +56,10 @@ export class Airboat {
     this.rise = this.swelling = 0
     this.respite = RESPITE
     this.holdCourse()
+    this.laid = []
+    this.glide.set(3, 0, 1)
+    this.astern.set(STERN - HEART.x, 0)
+    this.layWake(0)
   }
 
   get running() { return !this.drowned }
@@ -241,8 +245,28 @@ export class Airboat {
     this.choked = this.levelAt(AT.x, AT.z) > this.y + AT.y ? this.choked + dt : 0
     if (this.over > 0.6 || this.drowned || this.choked > 0.4) this.drowned += dt
     this.airborne = this.planted < 0.01
-    Displacement.prototype.leaveTrail.call(this, dt)
+    this.layWake(dt)
+  }
+
+  layWake(dt) {
+    const { glide, astern, laid, trail, swept } = this, c = Math.cos(this.heading), s = Math.sin(this.heading), afloat = this.upright > 0.3 ? smoothstep(this.planted, 0, 0.06) : 0, ease = 1 - Math.exp(-5 * dt)
+    glide.x += (this.speed - glide.x) * ease
+    glide.y += (this.slip - glide.y) * ease
+    glide.z += (afloat - glide.z) * (1 - Math.exp(-14 * dt))
+    const pace = Math.hypot(glide.x, glide.y), onward = pace > 0.3 ? glide.x / pace : 1, aside = pace > 0.3 ? glide.y / pace : 0
+    astern.lerp(TRAILING.set(WETTED.middle - WETTED.long / 2 * onward, -WETTED.wide / 2 * aside), ease)
+    const x = origin.x + astern.x * c + astern.y * s, z = origin.y - astern.x * s + astern.y * c, power = clamp((pace - 0.8) / 7, 0, 1.15) * glide.z, wide = (WETTED.long * Math.abs(aside) + WETTED.wide * Math.abs(onward)) / 2
+    for (const spot of laid) spot.age += dt
+    if (!laid.length || Math.hypot(x - laid[0].x, z - laid[0].z) > LAID_EVERY) laid.unshift({ x, z, power, wide, age: 0 })
+    if (laid.length >= TRAIL) laid.length = TRAIL - 1
+    trail[0].set(x - origin.x, z - origin.y, 0, power)
+    swept[0].set(wide, 0)
+    for (let i = 1; i < TRAIL; i++) {
+      const spot = laid[Math.min(i, laid.length) - 1], last = i >= Math.min(laid.length, TRAIL - 1) || i > laid.length, atX = spot.x - origin.x, atZ = spot.z - origin.y
+      trail[i].set(atX, atZ, trail[i - 1].z + Math.hypot(atX - trail[i - 1].x, atZ - trail[i - 1].y), last ? 0 : spot.power)
+      swept[i].set(spot.wide, spot.age)
+    }
   }
 }
-const FORCE = new THREE.Vector3(), TORQUE = new THREE.Vector3(), AT = new THREE.Vector3(), PUSH = new THREE.Vector3(), TWIST = new THREE.Vector3(), DOWN = new THREE.Vector3(), MOVING = new THREE.Vector3(), ASIDE = new THREE.Vector3(), AHEAD = new THREE.Vector3()
+const TRAILING = new THREE.Vector2(), FORCE = new THREE.Vector3(), TORQUE = new THREE.Vector3(), AT = new THREE.Vector3(), PUSH = new THREE.Vector3(), TWIST = new THREE.Vector3(), DOWN = new THREE.Vector3(), MOVING = new THREE.Vector3(), ASIDE = new THREE.Vector3(), AHEAD = new THREE.Vector3()
 const SURGE = new THREE.Vector3(), RELATIVE = new THREE.Vector3(), TURNING = new THREE.Vector3(), BACK = new THREE.Quaternion(), SPIN = new THREE.Quaternion()

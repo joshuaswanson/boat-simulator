@@ -256,7 +256,7 @@ export function createWhale(renderer, scene, ship, spray, sound) {
       const calm = weather.force < CALM_ENOUGH
       if (!act) {
         if (!calm) return
-        wait -= dt
+        wait -= ship.aloft ? 0 : dt
         if (!gathering) {
           gathering = true
           gather(renderer, scene, eye).then(arrived => { w = arrived }, console.error)

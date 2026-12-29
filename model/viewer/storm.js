@@ -115,7 +115,7 @@ async function fitOut({ vessel, framing }, progress) {
   return createSea(hull, deck, LIGHT, vessel.washed, vessel.aboardWater.surface, framing.farthest)
 }
 let { name: berthed, framing, vessel, helm } = await hire(FIRST), { ship } = vessel, boat = ship.group, sea
-const aboutShip = { velocity: drift, get heading() { return ship.heading }, get room() { return framing.room ?? 0 }, get beam() { return framing.beam ?? this.room }, get keel() { return framing.keel ?? 3 }, get speed() { return Math.abs(ship.speed) }, get deep() { return ship.deep ?? 0 } }
+const aboutShip = { velocity: drift, get heading() { return ship.heading }, get room() { return framing.room ?? 0 }, get beam() { return framing.beam ?? this.room }, get keel() { return framing.keel ?? 3 }, get speed() { return Math.abs(ship.speed) }, get deep() { return ship.deep ?? 0 }, get aloft() { return Boolean(ship.aloft) } }
 function frameBoat() {
   aimSun()
   controls.minDistance = framing.nearest
@@ -350,7 +350,23 @@ const depthDial = document.getElementById('depth'), depthInput = depthDial.query
 const SHALLOWEST_CAMERA = 7
 const ABOVE_WATER = -1
 let leveling = false
+const LOWEST_FLIGHT = 8
+let flown = false
+const inMetres = height => height ? `${Math.round(height)} m` : 'Surface'
+function orderHeight() {
+  const wanted = Number(depthInput.value)
+  ship.order = wanted < LOWEST_FLIGHT ? 0 : wanted
+  depthLabel.textContent = inMetres(ship.order)
+}
+function showHeight() {
+  if (!framing.heights || flown) return
+  depthInput.value = ship.order
+  depthLabel.textContent = inMetres(ship.order)
+}
+depthInput.addEventListener('pointerdown', () => { flown = true })
+for (const end of ['pointerup', 'pointercancel', 'change']) depthInput.addEventListener(end, () => { flown = false })
 function orderDepth() {
+  if (framing.heights) return orderHeight()
   const { periscope } = framing.depths, wanted = Number(depthInput.value), order = wanted < periscope * 0.4 ? 0 : wanted < periscope * 1.6 ? periscope : wanted
   depthLabel.textContent = order === 0 ? 'Surface' : order === periscope ? 'Periscope' : `${Math.round(order)} m`
   if (order === ship.order) return
@@ -359,14 +375,16 @@ function orderDepth() {
 }
 depthInput.addEventListener('input', orderDepth)
 for (const end of ['pointerup', 'change']) depthInput.addEventListener(end, () => {
-  if (ship.order <= framing.depths.periscope) depthInput.value = ship.order
+  if (framing.heights || ship.order <= framing.depths.periscope) depthInput.value = ship.order
   depthInput.blur()
 })
 controls.addEventListener('start', () => { leveling = false })
 function fitDepthDial() {
   document.body.classList.toggle('dives', Boolean(framing.depths))
-  if (!framing.depths) return
-  depthInput.max = framing.depths.deepest
+  document.body.classList.toggle('flies', Boolean(framing.heights))
+  if (!framing.depths && !framing.heights) return
+  depthInput.max = framing.depths?.deepest ?? framing.heights.highest
+  depthInput.setAttribute('aria-label', framing.depths ? 'Depth' : 'Height')
   depthInput.value = 0
   depthLabel.textContent = 'Surface'
 }
@@ -500,6 +518,7 @@ async function start() {
     sea.update(t, vessel.model, vessel.slam, ship.trail, ship.speed)
     turnWithBoat(dt)
     levelWithBoat(dt)
+    showHeight()
     if (framing.sunFollows) {
       sun.target.position.y = framing.sunTarget + boat.position.y
       sun.position.copy(LIGHT).multiplyScalar(32).add(sun.target.position)
@@ -535,7 +554,7 @@ async function start() {
     if (paused || castOff < 1) controls.autoRotate = false
     if (castOff === 1) levelTarget()
     if (framing.closest) controls.minDistance = framing.closest(point.subVectors(camera.position, controls.target).normalize())
-    controls.maxPolarAngle = Math.max(LOWEST_TILT, Math.acos(clamp((framing.lowest - controls.target.y) / camera.position.distanceTo(controls.target), -0.7, 0)))
+    controls.maxPolarAngle = Math.max(LOWEST_TILT, Math.acos(clamp((framing.lowest - controls.target.y - (ship.aloft ? ship.height : 0)) / camera.position.distanceTo(controls.target), -0.7, 0)))
     controls.update()
     camera.near = clamp(0.006 * camera.position.distanceTo(controls.target), 0.1, 2)
     camera.updateProjectionMatrix()

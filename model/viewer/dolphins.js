@@ -233,7 +233,7 @@ export function createDolphins(renderer, scene, ship, splash, sound) {
       const calm = weather.force < CALM_ENOUGH
       if (!visiting) {
         if (!calm) return
-        wait -= dt
+        wait -= ship.aloft ? 0 : dt
         if (!gathering) {
           gathering = true
           gather(renderer, scene, camera).then(arrived => { pod = arrived }, console.error)

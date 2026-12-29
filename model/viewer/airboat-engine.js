@@ -1,5 +1,6 @@
-const CYLINDERS = 8, SECONDS = 4, FIRING = 100, BEATS = 80
-const BANKS = [0, 1, 1, 0, 1, 0, 0, 1]
+const SECONDS = 4, FIRING = 100, BEATS = 80
+const FLAT_EIGHT = { banks: [0, 1, 1, 0, 1, 0, 0, 1], hums: [117, 128], cracks: [388, 430], lasts: 0.055, dies: 62, uneven: 0.05, loose: 0.02 }
+const RADIAL_NINE = { banks: [0, 0, 1, 1, 0, 0, 1, 1, 1], hums: [68, 81], cracks: [235, 292], lasts: 0.095, dies: 34, uneven: 0.085, loose: 0.035 }
 export const REFERENCE = { firing: FIRING, beats: BEATS }
 
 function noise(seed) {
@@ -21,18 +22,21 @@ function settle(samples, loudness) {
   return samples
 }
 
-export function exhaust(rate) {
-  const n = Math.round(rate * SECONDS), out = new Float32Array(n), hiss = noise(7), chance = noise(19), firings = FIRING * SECONDS
-  const strength = Array.from({ length: CYLINDERS }, () => 1 + 0.16 * chance()), late = Array.from({ length: CYLINDERS }, () => 0.05 * chance())
-  for (let k = 0; k < firings; k++) {
-    const cylinder = k % CYLINDERS, pipe = BANKS[cylinder], force = strength[cylinder] * (1 + 0.14 * chance()), start = Math.round((k + late[cylinder] + 0.02 * chance()) / FIRING * rate), hum = pipe ? 128 : 117, crack = pipe ? 430 : 388
-    for (let i = 0, lasts = Math.round(0.055 * rate); i < lasts; i++) {
+function firings(rate, { banks, hums, cracks, lasts, dies, uneven, loose }) {
+  const n = Math.round(rate * SECONDS), out = new Float32Array(n), hiss = noise(7), chance = noise(19), cylinders = banks.length
+  const strength = banks.map(() => 1 + 0.16 * chance()), late = banks.map(() => uneven * chance())
+  for (let k = 0; k < FIRING * SECONDS; k++) {
+    const cylinder = k % cylinders, pipe = banks[cylinder], force = strength[cylinder] * (1 + 0.14 * chance()), start = Math.round((k + late[cylinder] + loose * chance()) / FIRING * rate), hum = hums[pipe], crack = cracks[pipe]
+    for (let i = 0, count = Math.round(lasts * rate); i < count; i++) {
       const t = i / rate, rise = 1 - Math.exp(-t * 2600)
-      out[(start + i + n) % n] += force * rise * (Math.exp(-t * 62) * Math.sin(2 * Math.PI * hum * t) + 0.42 * Math.exp(-t * 135) * Math.sin(2 * Math.PI * crack * t) + 0.22 * Math.exp(-t * 210) * hiss())
+      out[(start + i + n) % n] += force * rise * (Math.exp(-t * dies) * Math.sin(2 * Math.PI * hum * t) + 0.42 * Math.exp(-t * 135) * Math.sin(2 * Math.PI * crack * t) + 0.22 * Math.exp(-t * 210) * hiss())
     }
   }
   return settle(out, 0.24)
 }
+
+export const exhaust = rate => firings(rate, FLAT_EIGHT)
+export const radial = rate => firings(rate, RADIAL_NINE)
 
 export function airscrew(rate) {
   const n = Math.round(rate * SECONDS), out = new Float32Array(n), hiss = noise(31), beats = BEATS * SECONDS

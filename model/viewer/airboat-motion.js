@@ -10,7 +10,7 @@ const FOAM = 1.35
 const GRID = 9, SPACING = 0.8, REACH = SPACING * (GRID - 1) / 2
 const CARRIED_ALONG = 4.5, TURNED_ALONG = 1.0, PLANES = 0.75, SLAMS = 1.3, HEAVES = 0.75, LETS_GO = 0.08, RIDES_UP = 0.4, SWAMPS_UNDER = [0.15, 1.1]
 const SKIN = 0.0045, STRAKES = 0.0045, CHINES = 0.2
-const THRUST = 3700, FASTEST_AIR = 46, IDLE = 0.07, BLIP = 0.34, RUDDER_BITE = 0.52, FINS = 3.4, WASH = 26, HARD_OVER = 0.56, RUDDER_AT = new THREE.Vector3(-2.7, 1.2, 0), SPOOLS = 2.4
+const THRUST = 3700, FASTEST_AIR = 46, IDLE = 0.07, BLIP = 0.34, RUDDER_BITE = 0.52, FINS = 3.4, WASH = 26, HARD_OVER = 0.56, RUDDER_AT = new THREE.Vector3(-2.7, 1.2, 0), SPOOLS = 2.4, COASTS = 0.55, TOUCHED = 0.04
 const WINDAGE = 2.2, WIND_AT = new THREE.Vector3(-1.3, 1.25, 0)
 const BREAKER_PACE = 10.5
 const LAID_EVERY = 2.2, WETTED = { middle: -0.9 - HEART.x, long: -2 * (STERN + 0.9), wide: 2.1 }
@@ -151,8 +151,9 @@ export class Airboat {
   fly(helm, throttle, dt, blowX, blowZ) {
     const { turn, motion } = this
     AHEAD.set(1, 0, 0).applyQuaternion(turn)
-    const wanted = this.running ? clamp(Math.max(throttle, BLIP * Math.abs(helm), IDLE), 0, 1) : 0
-    this.revs = damp(this.revs, wanted, this.running ? SPOOLS : 0.9, dt)
+    this.driven = this.running && (!this.byHand || throttle > TOUCHED || Math.abs(helm) > TOUCHED)
+    const wanted = this.driven ? clamp(Math.max(throttle, BLIP * Math.abs(helm), IDLE), 0, 1) : 0
+    this.revs = damp(this.revs, wanted, this.driven ? SPOOLS : this.running ? COASTS : 0.9, dt)
     this.rudder = damp(this.rudder, helm, 6, dt)
     const through = AHEAD.x * (motion.x - blowX) + AHEAD.z * (motion.z - blowZ), thrust = THRUST * this.revs ** 1.3 * clamp(1 - through / FASTEST_AIR, 0.2, 1.3)
     const { x, y, z } = HUB

@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { REFERENCE, airscrew, exhaust } from './airboat-engine.js'
 import { Airboat } from './airboat-motion.js'
-import { DIALS_FACE, HORN, HUB, LINES, RUDDERS, STEM, STERN, STICK, breadth, deckHeights, keelAt, needleAt } from './airboat-plan.js'
+import { DIALS_FACE, HORN, HUB, LINES, PROP_REACH, RUDDERS, STEM, STERN, STICK, breadth, deckHeights, keelAt, needleAt } from './airboat-plan.js'
 import { createPropeller } from './airboat-propeller.js'
 import { skin, worn } from './airboat-skin.js'
 import { createSounder } from './beneath.js'
@@ -42,8 +42,8 @@ async function loadPicture(renderer, name) {
 
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const ship = new Airboat(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash()
-  const point = new THREE.Vector3(), velocity = new THREE.Vector3(), propeller = createPropeller(), stick = new THREE.Group(), rudders = Object.keys(RUDDERS).map(name => Object.assign(new THREE.Group(), { name })), needles = [0, 1, 2].map(k => Object.assign(new THREE.Group(), { name: `needle${k}`, reads: 0 })), running = { uHigh: { value: 1 }, uLit: worn.uLit }
-  let sounder, mirror, tiebar, slam = 0, sinceSplash = 9, goneFor = 0, heard = 0, stirred = 0
+  const point = new THREE.Vector3(), velocity = new THREE.Vector3(), propeller = createPropeller({ at: HUB, reach: PROP_REACH }), stick = new THREE.Group(), rudders = Object.keys(RUDDERS).map(name => Object.assign(new THREE.Group(), { name })), needles = [0, 1, 2].map(k => Object.assign(new THREE.Group(), { name: `needle${k}`, reads: 0 })), running = { uHigh: { value: 1 }, uLit: worn.uLit }
+  let firing = 1, sounder, mirror, tiebar, slam = 0, sinceSplash = 9, goneFor = 0, heard = 0, stirred = 0
   fromStern.position.x = STERN
   model.position.x = -STERN
   fromStern.add(model)
@@ -125,11 +125,11 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     worn.uWet.value = damp(worn.uWet.value, wet, wet > worn.uWet.value ? 0.8 : 0.03, dt)
     worn.uLit.value = damp(worn.uLit.value, ship.drowned > 1.5 ? 0 : lerp(0.05, 1, gloom), ship.drowned ? 6 : 1, dt)
     washed.uFoundered.value = ship.upright < 0.2
-    propeller.turn(dt, ship.revs, ship.running)
+    propeller.turn(dt, ship.revs, ship.driven, ship.running ? 0.45 : 1.4)
     for (const rudder of rudders) rudder.rotation.y = -HARD_OVER * ship.rudder
     if (tiebar) tiebar.position.set(tiebar.home.x + HORN * (1 - Math.cos(HARD_OVER * ship.rudder)), tiebar.home.y, tiebar.home.z - HORN * Math.sin(HARD_OVER * ship.rudder))
     stick.rotation.z = PUSHED * ship.rudder
-    const alive = ship.running ? 1 : 0, shares = [alive * lerp(RPM.idle, RPM.most, ship.revs) / 4000, Math.hypot(ship.speed, ship.slip) / 22, alive * (0.42 + 0.22 * Math.sqrt(ship.revs))]
+    const alive = ship.running ? 1 : 0, shares = [(ship.driven ? lerp(RPM.idle, RPM.most, ship.revs) : RPM.most * propeller.pace) / 4000, Math.hypot(ship.speed, ship.slip) / 22, alive * (0.42 + 0.22 * Math.sqrt(ship.revs))]
     needles.forEach((needle, k) => {
       needle.reads = damp(needle.reads, clamp(shares[k], 0, 1), 7, dt)
       needle.quaternion.setFromAxisAngle(DIALS_FACE, SWEEP * (1 - 2 * needle.reads))
@@ -137,8 +137,9 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   }
 
   function roar(loud) {
-    const rpm = ship.running ? lerp(RPM.idle, RPM.most, clamp(ship.revs, 0, 1)) : 1400 * ship.revs, near = loud * smoothstep(rpm, 60, 500), work_ = clamp(ship.revs, 0, 1)
-    sound.motor('exhaust', exhaust, near * (0.34 + 0.50 * work_), Math.max(rpm / 60 * 4 / REFERENCE.firing, 0.05), lerp(700, 5200, work_) * lerp(0.35, 1, loud))
+    const rpm = ship.driven ? lerp(RPM.idle, RPM.most, clamp(ship.revs, 0, 1)) : RPM.most * propeller.pace, near = loud * smoothstep(rpm, 60, 500), work_ = clamp(ship.revs, 0, 1)
+    firing = damp(firing, ship.driven ? 1 : 0.12, 5, 1 / 60)
+    sound.motor('exhaust', exhaust, near * firing * (0.34 + 0.50 * work_), Math.max(rpm / 60 * 4 / REFERENCE.firing, 0.05), lerp(700, 5200, work_) * lerp(0.35, 1, loud))
     sound.motor('airscrew', airscrew, near * 0.85 * work_ ** 1.6, Math.max(rpm / 60 / GEARED * 3 / REFERENCE.beats, 0.05), lerp(900, 7000, work_) * lerp(0.35, 1, loud))
   }
 

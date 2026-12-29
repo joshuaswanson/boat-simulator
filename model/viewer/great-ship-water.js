@@ -1,4 +1,5 @@
 import { skimmerGlsl } from './airboat-wake.js'
+import { APART, HEEL } from './seaplane-plan.js'
 const CARRIER_SEEN = /* glsl */`
   const float DECK_LOW = 16.4;
   bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
@@ -140,6 +141,27 @@ const GALLEON_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 5.3
 
 const AIRBOAT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1.2').replace('> 0.2) return false', '> 0.08) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.012, 0.022, 0.012), vec3(0.030, 0.056, 0.028), uFair)')
 
+const SEAPLANE_SEEN = /* glsl */`
+  float lump_(vec3 p, vec3 v, vec3 centre, vec3 size) {
+    vec3 from = (p - centre) / size, way = v / size;
+    float a = dot(way, way), b = dot(from, way), c = dot(from, from) - 1.0, inside = b * b - a * c;
+    return inside > 0.0 && b < 0.0 ? (-b - sqrt(inside)) / a : 1e5;
+  }
+  bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
+    seen = vec3(0.0);
+    if (abs(from.y - (uToBoat * vec4(from, 1.0)).y) > 6.0) return false;
+    vec3 p = (uToBoat * vec4(from, 1.0)).xyz + vec3(${HEEL.toFixed(3)}, 0.0, 0.0), v = mat3(uToBoat) * way + 1e-5;
+    float floats = min(lump_(p, v, vec3(0.25, 0.06, ${APART}), vec3(4.1, 0.40, 0.44)), lump_(p, v, vec3(0.25, 0.06, -${APART}), vec3(4.1, 0.40, 0.44)));
+    float body = lump_(p, v, vec3(-1.4, 1.95, 0.0), vec3(4.4, 0.78, 0.66)), nose = lump_(p, v, vec3(2.1, 1.72, 0.0), vec3(0.85, 0.70, 0.70)), wing = v.y > 0.0 ? (2.85 - p.y) / v.y : 1e5;
+    vec3 h = p + v * wing;
+    if (abs(h.x) > 0.79 || abs(h.z) > 7.3) wing = 1e5;
+    float nearest = min(min(floats, body), min(nose, wing));
+    if (nearest > 1e4) return false;
+    float lit = mix(0.42, 1.0, uFair);
+    seen = lit * (nearest == floats ? vec3(0.26, 0.28, 0.29) : nearest == nose ? vec3(0.22, 0.022, 0.014) : nearest == wing ? vec3(0.20, 0.19, 0.16) : (p + v * body).y < 1.72 ? vec3(0.20, 0.020, 0.012) : vec3(0.36, 0.34, 0.28));
+    return true;
+  }`
+
 const LINER_SEEN = /* glsl */`
   bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
     vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way + 1e-5;
@@ -246,13 +268,14 @@ export const GREAT_SHIPS = {
   freighter: { ...SCALED, size: 0.6562, longer: 1.1, taller: 1.2, alongside: 1.05, wake: 21, jets: 11, step: 0.8, taper: 'mix(0.62, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.85, begins: 'smoothstep(16.0, 2.0, b.x + 12.0 * (roil - 0.5)) * PATCHY', seen: FREIGHTER_SEEN, glow: NO_GLOW },
   longship: { ...SCALED, size: 0.0751, longer: 1.8, taller: 1.5, alongside: 1.2, wake: 19, jets: 13, step: 0.2, taper: 'mix(0.82, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.62, begins: 'smoothstep(105.0, 20.0, b.x + 60.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d) * (1.0 - smoothstep(0.15, 0.6, texture2D(uDrowned, (from_.xz - uSolidSpan.xy) * uSolidSpan.zw).a)); collar *= ashore; foam *= ashore;', seen: LONGSHIP_SEEN, glow: NO_GLOW },
   airboat: { skims: true, seen: AIRBOAT_SEEN },
+  seaplane: { skims: true, twin: APART, seen: SEAPLANE_SEEN },
   galleon: { ...SCALED, size: 0.1186, longer: 1.9, taller: 1.7, alongside: 1.25, wake: 20, jets: 13, step: 0.3, taper: 'mix(0.80, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.60, begins: 'smoothstep(70.0, 8.0, b.x + 44.0 * (roil - 0.5)) * PATCHY', seen: GALLEON_SEEN, glow: NO_GLOW },
   ironclad: { ...SCALED, blunt: true, size: 0.2110, longer: 1.7, taller: 1.7, alongside: 1.25, wake: 44, jets: 25, step: 0.4, taper: 'mix(0.80, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.60, begins: 'smoothstep(4.0, -26.0, b.x - 86.0 * (1.0 - sqrt(max(1.0 - square(nearest / 63.0), 0.0))) + 52.0 * (roil - 0.5)) * PATCHY', seen: IRONCLAD_SEEN, glow: NO_GLOW },
   yacht: { ...SCALED, size: 0.1451, longer: 2.2, taller: 2.1, alongside: 1.3, wake: 21, jets: 10.5, step: 0.3, taper: 'mix(0.66, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.8, begins: 'smoothstep(-1.0, -5.0, b.x) * smoothstep(0.0, -58.0, b.x + 56.0 * (roil - 0.5) - 13.0 * exp(-square((nearest - 10.5) / 6.0)))', clearBeneath: 'collar *= smoothstep(-0.9, 0.3, d) * smoothstep(5.0, 24.0, b.x); foam *= smoothstep(-0.9, 0.3, d);', seen: YACHT_SEEN, glow: YACHT_GLOW },
 }
 const n = v => v.toFixed(5)
 
-export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGlsl(trail) : /* glsl */`
+export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGlsl(trail, ship.twin) : /* glsl */`
   uniform float uWay;
   uniform vec2 uRun;
   const float STEM = 317.0, SIZE = ${n(ship.size)};

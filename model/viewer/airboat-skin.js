@@ -17,7 +17,7 @@ const LOOKS = {
   stick: { tone: [0.60, 0.61, 0.61], roughness: 0.3, metalness: 1 }, stickgrip: { tone: [0.018, 0.018, 0.018], roughness: 0.7 },
 }
 
-const FACES = {
+export const FACES = {
   scuffed: /* glsl */`
     {
       float long_ = drift_(vec2(vShip.x * 1.3, vShip.y * 26.0)) * 0.55 + drift_(vec2(vShip.x * 5.0, vShip.y * 90.0 + 7.0)) * 0.45, low = 1.0 - smoothstep(-0.02, 0.20, vShip.y + 0.10 * drift_(vShip.xz * 1.7));
@@ -74,7 +74,7 @@ const FACES = {
     diffuseColor.rgb *= 0.72 + 0.56 * drift_(vec2(vShip.x * 4.0, (vShip.y + vShip.z) * 130.0));`,
 }
 
-const LIGHTING = /* glsl */`
+export const LIGHTING = /* glsl */`
   float open_ = pow(texture2D(uDay, vLight).r, 3.0), upward = dot(normalize(vUpright), normal), lamps_ = pow(texture2D(uLamps, vLight).r, 3.0) * ${LAMPS_BRIGHTEST.toFixed(3)};
   float shade_ = clamp(open_ / (${OPEN_SKY.toFixed(2)} * (0.65 + 0.35 * upward)), 0.0, 1.0);
   float shine_ = clamp(pow(clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0) + shade_, exp2(-16.0 * material.roughness - 1.0)) - 1.0 + shade_, 0.0, 1.0);

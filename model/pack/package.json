@@ -13,6 +13,7 @@
     "dreadnought": "node solid.mjs /tmp/lv1/dreadnought-raw.glb ../viewer/dreadnought/dreadnought.glb && node solid.mjs /tmp/lv1/dreadnought-bridge-raw.glb ../viewer/dreadnought/bridge.glb",
     "freighter": "node solid.mjs /tmp/lv1/freighter-raw.glb ../viewer/freighter/freighter.glb && node solid.mjs /tmp/lv1/freighter-bridge-raw.glb ../viewer/freighter/bridge.glb",
     "airboat": "node solid.mjs /tmp/lv1/airboat-raw.glb ../viewer/airboat/airboat.glb",
+    "seaplane": "node solid.mjs /tmp/lv1/seaplane-raw.glb ../viewer/seaplane/seaplane.glb",
     "raft": "node solid.mjs /tmp/lv1/raft-raw.glb ../viewer/raft/raft.glb",
     "submarine": "node solid.mjs /tmp/lv1/submarine-raw.glb ../viewer/submarine/submarine.glb && node solid.mjs /tmp/lv1/submarine-room-raw.glb ../viewer/submarine/room.glb",
     "yellowsub": "node solid.mjs /tmp/lv1/yellowsub-raw.glb ../viewer/yellowsub/yellowsub.glb && node solid.mjs /tmp/lv1/yellowsub-room-raw.glb ../viewer/yellowsub/cabin.glb",

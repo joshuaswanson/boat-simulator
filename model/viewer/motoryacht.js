@@ -26,7 +26,7 @@ import { WHEELHOUSE_WIPERS, wetGlass } from './wipers.js'
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const KEEP_OUT = new THREE.Vector3(28.5, 11.5, 7.5)
 const INSIDE = new THREE.Box3(new THREE.Vector3(3.6, UPPER, -3.0), new THREE.Vector3(8.35, UPPER + 2.35, 3.0))
-const SCANNERS = { scanner: [new THREE.Vector3(-2.75, 11.6, 0), 2.5], sweeper: [new THREE.Vector3(-3.35, 12.46, 0), 4.4] }
+const SCANNERS = { scanner: [new THREE.Vector3(-2.18, 11.6, 0), 2.5], sweeper: [new THREE.Vector3(-2.80, 12.46, 0), 4.4] }
 const UP = new THREE.Vector3(0, 1, 0)
 const WARM = 0xffd6a0, WHITE = 0xfff1da
 

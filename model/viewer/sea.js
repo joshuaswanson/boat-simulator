@@ -142,7 +142,7 @@ export function waterFlow(x, z, flow) {
 
 export const submerged = { value: 0 }
 const MURK = [0.016, 0.056, 0.057], CLARITY = 0.05
-const SUNLIT = { up: [0.050, 0.330, 0.520], level: [0.005, 0.074, 0.165], down: [0.0004, 0.0045, 0.018] }
+const SUNLIT = { up: [0.085, 0.285, 0.370], level: [0.012, 0.066, 0.108], down: [0.0010, 0.0062, 0.0135] }
 export const clearness = { waterSeen: { value: new Float32Array([CLARITY, 1, 1]) }, waterHues: { value: new Float32Array(9) }, waterTakes: { value: new Float32Array(3) } }
 export const sunlit = () => THREE.MathUtils.clamp((9 - weather.force) / 8, 0, 1) ** 1.25
 export const MURK_GLSL = /* glsl */`
@@ -153,7 +153,7 @@ export const MURK_GLSL = /* glsl */`
 function tint(depth) {
   const { lerp } = THREE.MathUtils, bright = sunlit(), gloomy = 1.25 - 0.65 * THREE.MathUtils.smoothstep(weather.force, 6, 12), left = Math.exp(-Math.max(depth, 0) / 42), hues = clearness.waterHues.value
   MURK.forEach((stormy, i) => [2.6 * stormy, stormy, 0.1 * stormy].forEach((storm, k) => {
-    const clear = (1 + 0.45 * weather.uniforms.uStill.value) * [SUNLIT.up, SUNLIT.level, SUNLIT.down][k][i] * left ** [1.7, 1.1, 0.8][i]
+    const clear = (1 + 0.20 * weather.uniforms.uStill.value) * [SUNLIT.up, SUNLIT.level, SUNLIT.down][k][i] * left ** [1.7, 1.1, 0.8][i]
     hues[3 * k + i] = lerp(storm * gloomy, clear, bright)
   }))
 }
@@ -741,6 +741,24 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       varying vec3 vBody;
       #endif
 
+      #ifdef SHIP
+      const float PLUME = 3.0 * SIZE;
+      #else
+      const float PLUME = 0.8;
+      #endif
+      float trailing(vec2 at) {
+        float nearest = 1e3, aft = 0.0, power = 0.0;
+        for (int i = 0; i < ${TRAIL - 1}; i++) {
+          vec2 from = uTrail[i].xy, along = uTrail[i + 1].xy - from;
+          float h = clamp(dot(at - from, along) / max(dot(along, along), 1e-4), 0.0, 1.0);
+          float d = length(at - from - along * h);
+          if (d < nearest) { nearest = d; aft = mix(uTrail[i].z, uTrail[i + 1].z, h); power = mix(uTrail[i].w, uTrail[i + 1].w, h); }
+        }
+        float body = 1.85 * smoothstep(-1.0, 5.0, aft) * (1.0 - 0.3 * smoothstep(6.0, 11.0, aft)) + max(aft - 9.0, 0.0) * 0.06;
+        float edge = 1.0 - smoothstep(0.25, 1.1, abs(nearest - body - aft * 0.055));
+        float core = (1.0 - smoothstep(body * 0.55, body, nearest)) * smoothstep(8.5, 11.5, aft);
+        return max(edge * 0.75, core) * exp(-aft / 26.0) * power * smoothstep(0.0, 1.5, aft);
+      }
       #ifndef ABOARD
       vec2 wakeLean(vec2 at) {
         float nearest = 1e4, aft = 0.0, power = 0.0, side = 1.0;
@@ -873,6 +891,31 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
           vec3 c = mix(murk(reflect(-toEye, -n)) * 1.15, above, smoothstep(0.0, 0.3, escape));
           float bubbles = texture2D(uLace, world / 2.7).r * 0.6 + texture2D(uLace, world.yx / 1.1 + 0.3).r * 0.4;
           c = mix(c, murk(vec3(0.0, 1.0, 0.0)) * 1.5, smoothstep(0.45, 0.95, vFold) * smoothstep(0.35, 0.7, bubbles) * 0.75);
+          #ifndef ABOARD
+          if (far < 260.0) {
+            vec2 astray = world + 0.9 * vec2(vnoise(world * 0.7), vnoise(world * 0.7 + 19.0)) + 0.25 * vec2(vnoise(world * 2.9), vnoise(world * 2.9 + 7.0));
+            float web = texture2D(uLace, astray / 4.3).r * 0.26 + texture2D(uLace, astray.yx / 1.3 + 0.3).r * 0.24 + texture2D(uLace, astray / 0.61 + 0.7).r * 0.14 + 0.36 * (vnoise(astray * 0.8) * 0.45 + vnoise(astray * 2.3) * 0.33 + vnoise(astray * 6.1) * 0.22), hanging = 0.0, thinning = 0.55, slope = 1.0 / max(-toEye.y, 0.16);
+            float froth = 0.0;
+            for (int i = 0; i < 4; i++) {
+              vec3 down = toEye * slope * PLUME * float(i * i) / 9.0;
+              vec2 under = vPos.xz + down.xz;
+              #ifdef SHIP
+              float cloudy, found = shipFoam(b + mat3(uToBoat) * down, under, web, uTrail, far, cloudy);
+              #else
+              float cloudy = all(greaterThan(under, uWakeBounds.xy)) && all(lessThan(under, uWakeBounds.zw)) ? trailing(under) : 0.0, found = smoothstep(0.36, 0.85, web * 0.85 + cloudy * 0.42) * smoothstep(0.02, 0.3, cloudy);
+              #endif
+              #ifdef SMALL
+              if (max(abs(under.x), abs(under.y)) < 5.0) { float stirred = clamp(pondAt(under + uDrift).b, 0.0, 1.0); cloudy = max(cloudy, stirred); found = max(found, stirred * web * 1.6); }
+              #endif
+              if (i < 2) froth += (i == 0 ? 0.62 : 0.38) * clamp(found, 0.0, 1.0);
+              hanging += thinning * clamp(cloudy, 0.0, 1.0) * (0.55 + 0.9 * vnoise((under + uDrift) * 0.9 / PLUME + float(i) * 3.7));
+              thinning *= 0.62;
+            }
+            vec3 aglow = murk(vec3(0.0, 1.0, 0.0)) * vec3(1.25, 1.12, 1.05) + 0.035;
+            c = mix(c, aglow * 0.86, 0.80 * (1.0 - exp(-1.5 * hanging)));
+            c = mix(c, aglow * 1.40, 0.78 * froth);
+          }
+          #endif
           c = mix(murk(-toEye), c, exp(-pow(far * waterSeen.x, 2.0)));
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
@@ -992,17 +1035,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
           c *= mix(1.0, mix(0.55, 1.0, smoothstep(0.0, 1.8, reachOut)), smoothstep(-0.5, 1.5, b.x) * clear);
         }
         if (!aboard && all(greaterThan(vPos.xz, uWakeBounds.xy)) && all(lessThan(vPos.xz, uWakeBounds.zw))) {
-          float nearest = 1e3, aft = 0.0, power = 0.0;
-          for (int i = 0; i < ${TRAIL - 1}; i++) {
-            vec2 from = uTrail[i].xy, along = uTrail[i + 1].xy - from;
-            float h = clamp(dot(vPos.xz - from, along) / max(dot(along, along), 1e-4), 0.0, 1.0);
-            float d = length(vPos.xz - from - along * h);
-            if (d < nearest) { nearest = d; aft = mix(uTrail[i].z, uTrail[i + 1].z, h); power = mix(uTrail[i].w, uTrail[i + 1].w, h); }
-          }
-          float body = 1.85 * smoothstep(-1.0, 5.0, aft) * (1.0 - 0.3 * smoothstep(6.0, 11.0, aft)) + max(aft - 9.0, 0.0) * 0.06;
-          float edge = 1.0 - smoothstep(0.25, 1.1, abs(nearest - body - aft * 0.055));
-          float core = (1.0 - smoothstep(body * 0.55, body, nearest)) * smoothstep(8.5, 11.5, aft);
-          float wake = max(edge * 0.75, core) * exp(-aft / 26.0) * power * smoothstep(0.0, 1.5, aft);
+          float wake = trailing(vPos.xz);
           foam = max(foam, smoothstep(0.36, 0.85, lace * 0.85 + wake * 0.42) * smoothstep(0.02, 0.3, wake));
         }
         #ifdef LEGS

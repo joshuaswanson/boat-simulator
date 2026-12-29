@@ -1,4 +1,7 @@
-export const skimmerGlsl = (trail, twin = 0, entry = 4.1) => /* glsl */`
+const SHRUNK = '    track.aside /= SIZE;\n    track.aft /= SIZE;\n    track.wide /= SIZE;\n    track.age /= sqrt(SIZE);\n'
+const inHullSizes = (size, glsl) => size === 1 ? '' : glsl.replaceAll('SIZE', size.toFixed(2))
+
+export const skimmerGlsl = (trail, twin = 0, entry = 4.1, size = 1) => /* glsl */`
   const float TWIN = ${twin.toFixed(3)};
   uniform vec3 uGlide;
   uniform vec2 uSwept[${trail}];
@@ -41,11 +44,11 @@ export const skimmerGlsl = (trail, twin = 0, entry = 4.1) => /* glsl */`
     Track track;
     leans = vec2(0.0);
     if (!onTrack(at, track) || track.power < 0.02) return 0.0;
-    float height = relief(track.aside, track), across = (relief(track.aside + 0.06, track) - height) / 0.06;
+${inHullSizes(size, SHRUNK)}    float height = relief(track.aside, track), across = (relief(track.aside + 0.06, track) - height) / 0.06;
     Track further = track;
     further.aft += 0.15;
     leans = vec2(-track.along.y, track.along.x) * across + track.along * (relief(track.aside, further) - height) / 0.15;
-    return height;
+    return height${inHullSizes(size, ' * SIZE')};
   }
   float laced(float cover, float web) { return smoothstep(0.88 - 0.50 * cover, 1.20 - 0.53 * cover, web) * smoothstep(0.02, 0.30, cover); }
   float shipFoam(vec3 b, vec2 at, float lace, vec4 trail_[${trail}], float far, out float milky) {
@@ -53,22 +56,22 @@ export const skimmerGlsl = (trail, twin = 0, entry = 4.1) => /* glsl */`
     float broad = vnoise(still * 0.55 + 3.0), rag = vnoise(still * 1.7) * 0.55 + vnoise(still * 4.3 + 7.0) * 0.45, near_ = 1.0 - smoothstep(10.0, 45.0, far);
     float fine = mix(0.42, texture2D(uLace, still / 0.47 + 0.2).r, near_), web = lace * 0.72 + fine * 0.34 + 0.26 * (rag - 0.5), foam = 0.0;
     milky = 0.0;
-    float d = TWIN > 0.0 ? abs(abs(b.z) - TWIN) - 0.36 : abs(b.z) - halfBreadth(vec3(clamp(b.x, 0.05, uHull.x - 0.05), 0.0, 0.0)), pace = clamp(uGlide.x / 10.0, 0.0, 1.2), afloat = smoothstep(-0.30, -0.12, b.y) * uGlide.z;
-    float ashore = smoothstep(-0.10, 0.0, d) * (1.0 - smoothstep(0.15, 0.6, texture2D(uDrowned, (b.xz - uSolidSpan.xy) * uSolidSpan.zw).a));
+    float d = TWIN > 0.0 ? abs(abs(b.z) - TWIN) - 0.36 : abs(b.z) - halfBreadth(vec3(clamp(b.x, 0.05, uHull.x - 0.05), 0.0, 0.0)), pace = clamp(uGlide.x / ${(10 * Math.sqrt(size)).toFixed(1)}, 0.0, 1.2), afloat = smoothstep(-0.30, -0.12, b.y) * uGlide.z;
+${inHullSizes(size, '    d /= SIZE;\n')}    float ashore = smoothstep(-0.10, 0.0, d) * (1.0 - smoothstep(0.15, 0.6, texture2D(uDrowned, (b.xz - uSolidSpan.xy) * uSolidSpan.zw).a));
     if (b.x > -0.4 && b.x < uHull.x && d < 3.0 && afloat > 0.0) {
-      float leading = clamp(uGlide.y * sign(b.z) / 5.0, -0.6, 1.3), entry = ${entry.toFixed(2)} - 0.9 * pace, aft = entry - b.x, sheet = (0.06 + 0.50 * pace) * (0.35 + 0.65 * smoothstep(0.0, 2.6, aft)) * (1.0 + leading) + 0.9 * max(leading, 0.0);
+      float leading = clamp(uGlide.y * sign(b.z) / 5.0, -0.6, 1.3), entry = ${entry.toFixed(2)} - 0.9 * pace, aft = entry - b.x${inHullSizes(size, ' / SIZE')}, sheet = (0.06 + 0.50 * pace) * (0.35 + 0.65 * smoothstep(0.0, 2.6, aft)) * (1.0 + leading) + 0.9 * max(leading, 0.0);
       float side = smoothstep(-0.25, 0.35, aft) * smoothstep(-0.4, 0.0, b.x) * (1.0 - smoothstep(0.15 * sheet, sheet * (0.75 + 0.6 * rag), d)) * smoothstep(0.03, 0.35, pace + max(leading, 0.0)) * ashore * afloat;
       foam = laced(side * (0.62 + 0.35 * rag), web) * 0.85;
       milky = 0.6 * side;
     }
     Track track;
     if (!onTrack(at, track)) return foam;
-    float side = abs(abs(track.aside) - TWIN), old = track.age, power = sqrt(min(track.power, 1.1)), begins = smoothstep(-0.30, 0.25, track.aft + 0.5 * (rag - 0.4)), clumps = vnoise(still * 1.05 + 21.0);
+${inHullSizes(size, SHRUNK)}    float side = abs(abs(track.aside) - TWIN), old = track.age, power = sqrt(min(track.power, 1.1)), begins = smoothstep(-0.30, 0.25, track.aft + 0.5 * (rag - 0.4)), clumps = vnoise(still * 1.05 + 21.0);
     float ragged = side + (rag - 0.5) * (0.35 + 0.22 * old) + (broad - 0.5) * (0.25 + 0.30 * old), wide = track.wide + 0.05 * old;
     float bed = 1.0 - smoothstep(0.35 * wide, 1.25 * wide + 0.20 * old, ragged), churned = bed * ((0.75 * exp(-old / 0.7) + 0.80 * exp(-old / 2.4)) * (0.50 + 0.62 * clumps + 0.40 * broad));
     float out_ = ragged - track.wide - thrownOut(old), sheet = exp(-pow(out_ / (0.24 + 0.24 * old), 2.0)) * (0.75 * exp(-old / 1.0) + 0.55 * exp(-old / 2.8)) * (0.25 + 1.25 * clumps);
     float cover = clamp(max(churned, sheet) + 0.3 * min(churned, sheet), 0.0, 1.0) * power * begins;
-    foam = max(foam, laced(cover, web) * (0.55 + 0.35 * cover));
+${inHullSizes(size, '    cover = min(cover * (1.0 + 0.45 * smoothstep(0.5, 1.0, power)) + 0.10 * bed * power * begins, 1.0);\n')}    foam = max(foam, laced(cover, web) * (0.55 + 0.35 * cover));
     milky = max(milky, clamp(bed * (0.85 * exp(-old / 1.5) + 0.35 * exp(-old / 4.5)) + 0.4 * sheet, 0.0, 1.0) * power * begins * (0.65 + 0.6 * rag));
     return foam;
   }

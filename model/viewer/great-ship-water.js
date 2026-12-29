@@ -149,6 +149,8 @@ const GONDOLA_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 0.7
 
 const SUBMERSIBLE_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1.4').replace('> 0.2) return false', '> 0.12) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.17, 0.18, 0.18), vec3(0.34, 0.35, 0.35), uFair)')
 
+const LIFEBOAT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 2.3').replace('> 0.2) return false', '> 0.15) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.012), mix(vec3(0.15, 0.16, 0.165), vec3(0.34, 0.35, 0.355), uFair), step(0.33, h.y))')
+
 const SEAPLANE_SEEN = /* glsl */`
   float lump_(vec3 p, vec3 v, vec3 centre, vec3 size) {
     vec3 from = (p - centre) / size, way = v / size;
@@ -288,6 +290,7 @@ export const GREAT_SHIPS = {
   submersible: { ...SCALED, dives: true, size: 0.0199, longer: 2.0, taller: 1.5, alongside: 1.1, wake: 21, jets: 12, step: 0.12, taper: 'mix(0.5, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.40, begins: 'smoothstep(80.0, 20.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: SUBMERSIBLE_SEEN, glow: NO_GLOW },
   airboat: { skims: true, seen: AIRBOAT_SEEN },
   jetski: { skims: true, entry: 2.5, seen: JETSKI_SEEN },
+  motorlifeboat: { skims: true, entry: 4.4, size: 2.6, seen: LIFEBOAT_SEEN },
   seaplane: { skims: true, twin: APART, seen: SEAPLANE_SEEN },
   galleon: { ...SCALED, size: 0.1186, longer: 1.9, taller: 1.7, alongside: 1.25, wake: 20, jets: 13, step: 0.3, taper: 'mix(0.80, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.60, begins: 'smoothstep(70.0, 8.0, b.x + 44.0 * (roil - 0.5)) * PATCHY', seen: GALLEON_SEEN, glow: NO_GLOW },
   ironclad: { ...SCALED, blunt: true, size: 0.2110, longer: 1.7, taller: 1.7, alongside: 1.25, wake: 44, jets: 25, step: 0.4, taper: 'mix(0.80, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.60, begins: 'smoothstep(4.0, -26.0, b.x - 86.0 * (1.0 - sqrt(max(1.0 - square(nearest / 63.0), 0.0))) + 52.0 * (roil - 0.5)) * PATCHY', seen: IRONCLAD_SEEN, glow: NO_GLOW },
@@ -295,7 +298,7 @@ export const GREAT_SHIPS = {
 }
 const n = v => v.toFixed(5)
 
-export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGlsl(trail, ship.twin, ship.entry) : /* glsl */`
+export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGlsl(trail, ship.twin, ship.entry, ship.size) : /* glsl */`
   uniform float uWay, uLifted;
   uniform vec2 uRun;
   const float STEM = 317.0, SIZE = ${n(ship.size)};

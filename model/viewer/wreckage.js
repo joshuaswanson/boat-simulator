@@ -16,8 +16,8 @@ export function createWreckage(scene, dinghy) {
       const out = centre.clone().setY(0).normalize()
       adrift.push({
         piece, holder, thin: piece.flat.clone().applyQuaternion(group.getWorldQuaternion(turn)), draught: 0.02 + 0.03 * Math.random(),
-        velocity: dinghy.motion.clone().addScaledVector(out, 1 + 2.5 * Math.random()).add(lie.set(0, 1.5 + 3 * Math.random(), 0)),
-        spin: new THREE.Vector3().randomDirection().multiplyScalar(1.5 + 4 * Math.random()),
+        velocity: piece.leaving?.clone() ?? dinghy.motion.clone().addScaledVector(out, 1 + 2.5 * Math.random()).add(lie.set(0, 1.5 + 3 * Math.random(), 0)),
+        spin: new THREE.Vector3().randomDirection().multiplyScalar((piece.leaving ? 0.4 : 1) * (1.5 + 4 * Math.random())),
       })
     },
     update(dt) {

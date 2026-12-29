@@ -34,7 +34,7 @@ export class Raft {
     this.turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)
     this.spin = new THREE.Vector3()
     this.motion = waterFlow(0, 0, new THREE.Vector3())
-    this.oars = [-1, 1].map(side => ({ side, effort: 0, backing: 0, wet: false }))
+    this.oars = [-1, 1].map(side => ({ side, effort: 0, backing: 0, wet: false, lost: false }))
     Object.assign(this, { y: waterHeight(0, 0, 2) + HEART.y, phase: 0, over: 0, upright: 1, rise: 0, hit: 0, awash: 0, sailing: 1, strain: 0, tumbling: 0 })
     this.sound(1)
     this.rise = 0
@@ -101,7 +101,7 @@ export class Raft {
     const able = this.upright > 0.55
     let pace = 0
     for (const oar of this.oars) {
-      const wanted = able ? clamp(throttle + oar.side * helm * (throttle ? 0.8 : 0.9), -1, 1) : 0
+      const wanted = able && !oar.lost ? clamp(throttle + oar.side * helm * (throttle ? 0.8 : 0.9), -1, 1) : 0
       oar.effort = damp(oar.effort, wanted, 4, dt)
       oar.backing = damp(oar.backing, oar.effort < -0.05 ? 1 : 0, 8, dt)
       pace = Math.max(pace, Math.abs(oar.effort))

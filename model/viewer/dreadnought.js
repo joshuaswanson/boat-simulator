@@ -6,7 +6,7 @@ import { breaker } from './breaker.js'
 import { createPennants, paintBanner, paintChart } from './dreadnought-colours.js'
 import { Ironclad } from './dreadnought-motion.js'
 import { BRIDGE_FLOOR, CEILING, DECK, LINES, ROOM, STEERING, STERN, TOWER_X, breadth } from './dreadnought-plan.js'
-import { indoors, skin, worn } from './dreadnought-skin.js'
+import { indoors, skin, stained, worn } from './dreadnought-skin.js'
 import { printGauges, readGauges } from './dreadnought-dials.js'
 import { createField } from './field.js'
 import { createFunnelSmoke } from './funnel-smoke.js'
@@ -141,6 +141,11 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       whole.add(ironclad, bridge, wheel)
       whole.updateMatrixWorld(true)
       for (const part of turning) wheel.attach(part)
+      for (const pane of panes) {
+        const tint = new THREE.Mesh(pane.geometry, stained)
+        tint.renderOrder = 3
+        pane.add(tint)
+      }
       const { roofs, glass } = createWalls(whole, panes), wet = wetGlass(glass, worn.uWet, worn.uTime, { front: 1000, floor: 0, middle: 0 }, UNWIPED)
       model.add(whole, wet, pennants.group, createLamps(LAMPS, running), createSplashes(roofs, running, { count: 6000, above: DECK - 0.4, dry: INSIDE, smallest: 0 }))
       sounder = createSounder(renderer, boat, model)

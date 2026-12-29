@@ -117,7 +117,7 @@ export const LIGHTING = /* glsl */`
   reflectedLight.indirectSpecular += warm_ * 0.55 * metalnessFactor * diffuseColor.rgb;`
 
 const n = v => v.toFixed(3)
-const SLITS = { low: SILL + 0.10, high: HEAD - 0.32 }
+const PANES = { low: SILL + 0.04, high: HEAD - 0.06 }
 const INDOORS = /* glsl */`
   {
     vec3 low = vec3(${n(TOWER_X - ROOM)}, ${n(BRIDGE_FLOOR)}, ${n(-ROOM)}), high = vec3(${n(TOWER_X + ROOM)}, ${n(CEILING)}, ${n(ROOM)});
@@ -135,8 +135,8 @@ const INDOORS = /* glsl */`
         tubes = vec3(1.0, 0.80, 0.52) * (1.0 - smoothstep(0.20, 0.30 + soft, off_)) * mix(9.0, 0.6, smoothstep(0.18, 0.36, material.roughness)) * 0.25 / (0.25 + soft);
       }
     } else {
-      float round_ = (atan(hit.z, hit.x - ${n(TOWER_X)}) / 0.7854), post = abs(fract(round_ * 3.0) - 0.5), forward_ = 1.0 - smoothstep(2.3, 2.5, abs(round_));
-      seen = mix(seen, vec3(1.0, 1.05, 1.1) * smoothstep(-0.10, 0.10, way.y) + 0.25, 0.9 * smoothstep(${n(SLITS.low)} - soft, ${n(SLITS.low)} + soft, hit.y) * (1.0 - smoothstep(${n(SLITS.high)} - soft, ${n(SLITS.high)} + soft, hit.y)) * (1.0 - smoothstep(0.36 - 0.2 * soft, 0.38 + 0.2 * soft, post)) * forward_);
+      float round_ = (atan(hit.z, hit.x - ${n(TOWER_X)}) / 0.7854), post = abs(fract(round_ + 0.5) - 0.5), glazed_ = 1.0 - smoothstep(3.4, 3.6, abs(round_));
+      seen = mix(seen, vec3(1.0, 1.05, 1.1) * smoothstep(-0.10, 0.10, way.y) + 0.25, 0.9 * smoothstep(${n(PANES.low)} - soft, ${n(PANES.low)} + soft, hit.y) * (1.0 - smoothstep(${n(PANES.high)} - soft, ${n(PANES.high)} + soft, hit.y)) * (1.0 - smoothstep(0.42 - 0.2 * soft, 0.44 + 0.2 * soft, post)) * glazed_);
     }
     vec3 bounced = seen * open_sky + (tubes + 0.05) * uLit * 0.8;
     float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 5.0);
@@ -151,7 +151,10 @@ const THREAD = 'transformed += normal * max(0.0008 * -(modelViewMatrix * vec4(po
 const HUNG = /* glsl */`
   float slack = uv.y, sway_ = uTime * (1.1 + 2.6 * uBreeze);
   transformed += normal * slack * slack * (0.10 + 0.42 * uBreeze) * (0.6 + sin(sway_ + uv.x * 2.6 - slack * 4.0)) * 0.5 / length(modelMatrix[0].xyz);`
-const VISOR = 'diffuseColor.a = gl_FrontFacing ? 0.90 : 0.07;\n'
+const VISOR = 'diffuseColor.a = gl_FrontFacing ? 0.90 : 0.0;\n'
+
+/** what the red glass takes out of the view for someone behind it */
+export const stained = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(1, 0.46, 0.41, THREE.SRGBColorSpace), blending: THREE.MultiplyBlending, side: THREE.BackSide, transparent: true, depthWrite: false, toneMapped: false, fog: false })
 
 export function skin(name, { lights = worn, inside = false, prints = {} } = {}) {
   const { face, glow = 0, clear, both, thread, printed, cloth, visor, dials, emissive = 0, ...look } = LOOKS[name] ?? LOOKS.light

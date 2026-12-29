@@ -17,11 +17,11 @@ const LOOKS = {
   banner: { color: new THREE.Color(1.9, 1.9, 1.9), roughness: 0.9, printed: 'banner', cloth: true, both: true }, rope: { color: 0x77746a, roughness: 0.95, face: 'laid', thread: true }, chain: { color: 0x676660, roughness: 0.48, metalness: 0.5 }, bronze: { color: 0xb07d3c, roughness: 0.3, metalness: 1 }, brass: { color: 0xc9a468, roughness: 0.24, metalness: 1 },
   visor: { color: 0x9c0f06, roughness: 0.08, emissive: 0xff1c08, glow: 0.8, clear: true, both: true, visor: true }, lamp: { color: 0xf3ead8, roughness: 0.5, emissive: 0xffd9a0, glow: 2.6 },
   navRed: { color: 0x9c1610, roughness: 0.3, emissive: 0xff2010, glow: 2.2 }, navGreen: { color: 0x0f7a34, roughness: 0.3, emissive: 0x10ff50, glow: 1.6 },
-  slab: { color: 0x5e605b, roughness: 0.52, face: 'cabin' }, steel: { color: 0x3d3f3a, roughness: 0.46, face: 'cabin' }, ribs: { color: 0x212322, roughness: 0.38, face: 'cabin' }, overhead: { color: 0x3b3d39, roughness: 0.6, face: 'cabin' },
-  floor: { color: 0x101112, roughness: 0.13, face: 'polished' }, runner: { color: 0x360f0d, roughness: 0.70, face: 'hide' }, inlay: { color: 0x5b5e5d, roughness: 0.28, metalness: 0.5 }, leather: { color: 0x1d1c1b, roughness: 0.40, face: 'hide' }, rubbers: { color: 0x151515, roughness: 0.62 },
+  slab: { color: 0x9b9682, roughness: 0.52, face: 'cabin' }, steel: { color: 0x787d6e, roughness: 0.46, face: 'cabin' }, ribs: { color: 0x474d47, roughness: 0.38, face: 'cabin' }, overhead: { color: 0xb9b5a2, roughness: 0.6, face: 'cabin' },
+  floor: { color: 0x38261f, roughness: 0.34, face: 'polished' }, inlay: { color: 0x5b5e5d, roughness: 0.28, metalness: 0.5 }, leather: { color: 0x43281c, roughness: 0.40, face: 'hide' }, rubbers: { color: 0x151515, roughness: 0.62 },
   wheel: { color: 0x1c1d1e, roughness: 0.34 }, wheelworn: { color: 0x8c8f8e, roughness: 0.30, metalness: 0.5 }, bezel: { color: 0x7f8281, roughness: 0.30, metalness: 0.5 }, gun: { color: 0x3a3d3e, roughness: 0.4, metalness: 0.55, face: 'cabin' }, worn: { color: 0x8c8f8e, roughness: 0.30, metalness: 0.5 },
   warning: { color: 0x8f1b10, roughness: 0.40, emissive: 0xff2410, glow: 0.35 }, pilot: { color: 0xc9d0d2, roughness: 0.3, emissive: 0xdcecff, glow: 1.5 }, amber: { color: 0xa8660f, roughness: 0.3, emissive: 0xff9a28, glow: 1.4 }, plaque: { color: 0xa8aaa4, roughness: 0.42 },
-  standard: { color: new THREE.Color(0.75, 0.75, 0.75), roughness: 0.92, printed: 'standard', both: true }, facing: { color: 0xffffff, roughness: 0.26, printed: 'dials', emissive: 0xffffff, glow: 0.22, dials: true },
+  chart: { color: 0xffffff, roughness: 0.85, printed: 'chart' }, wood: { color: 0x65412a, roughness: 0.42, face: 'joinery' }, facing: { color: 0xffffff, roughness: 0.26, printed: 'dials', emissive: 0xffffff, glow: 0.22, dials: true },
 }
 
 export const NOISE = /* glsl */`
@@ -101,6 +101,14 @@ const FACES = {
       diffuseColor.rgb *= 0.86 + 0.20 * lump(vShip * 2.2) + 0.08 * chance(floor(slab_));
       diffuseColor.rgb *= 1.0 - 0.7 * open_joint;
       gloss_ = 0.8 + 0.5 * lump(vShip * 3.1 + 9.0) + 0.35 * smoothstep(0.62, 0.80, lump(vShip * vec3(1.3, 1.0, 4.0) + 30.0)) + 3.0 * open_joint;
+    }`,
+  joinery: /* glsl */`
+    {
+      vec3 along = abs(facing_.y) > 0.6 ? vShip.zxy : abs(facing_.x) > abs(facing_.z) ? vShip.zxy : vShip.xzy;
+      float ring = lump(vec3(along.x * 1.6, along.y * 26.0, along.z * 26.0)), fine = lump(vec3(along.x * 9.0, along.yz * 210.0)) * seen_(0.009);
+      diffuseColor.rgb *= 0.62 + 0.62 * ring + 0.22 * fine;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.60, 0.52), smoothstep(0.55, 0.85, lump(vShip * 2.7 + 5.0)) * 0.6);
+      gloss_ = 0.85 + 0.35 * ring;
     }`,
   hide: /* glsl */`
     {

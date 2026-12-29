@@ -12,10 +12,10 @@ FLAT, REACH, BEAM = IN * math.cos(math.pi / 8), 1.27, IN * math.sin(math.pi / 8)
 WHEEL = V((TOWER.x + 2.85, 0, FLOOR + 1.12))
 STATION, BAYS = 0.78, (-0.82, 0.0, 0.82)
 DAIS, STEP = (-2.45, -0.22), 0.15
-STEEL, BLACK, LEATHER = (0.30, 0.30, 0.29), (0.022, 0.023, 0.022), (0.018, 0.017, 0.016)
+STEEL, BLACK, LEATHER = (0.30, 0.30, 0.29), (0.022, 0.023, 0.022), (0.060, 0.026, 0.014)
 COLOURS.update({
-    "slab": ((0.200, 0.202, 0.186), 0.5), "steel": ((0.062, 0.068, 0.052), 0.5), "ribs": (BLACK, 0.4), "overhead": ((0.045, 0.047, 0.043), 0.6), "floor": ((0.012, 0.012, 0.013), 0.15), "runner": ((0.115, 0.012, 0.010), 0.6), "inlay": (STEEL, 0.3),
-    "gun": ((0.055, 0.057, 0.058), 0.35), "worn": (STEEL, 0.3), "wheel": (BLACK, 0.35), "wheelworn": (STEEL, 0.3), "bezel": (STEEL, 0.35), "facing": ((0.03, 0.03, 0.03), 0.4), "leather": (LEATHER, 0.5), "standard": ((0.16, 0.012, 0.010), 0.9),
+    "slab": ((0.40, 0.385, 0.30), 0.5), "steel": ((0.27, 0.29, 0.23), 0.5), "ribs": ((0.070, 0.080, 0.068), 0.4), "overhead": ((0.54, 0.52, 0.42), 0.6), "floor": ((0.070, 0.030, 0.016), 0.35), "wood": ((0.17, 0.070, 0.028), 0.45), "inlay": (STEEL, 0.3),
+    "gun": ((0.055, 0.057, 0.058), 0.35), "worn": (STEEL, 0.3), "wheel": (BLACK, 0.35), "wheelworn": (STEEL, 0.3), "bezel": (STEEL, 0.35), "facing": ((0.03, 0.03, 0.03), 0.4), "leather": (LEATHER, 0.5), "chart": ((0.60, 0.55, 0.42), 0.8),
     "pilot": ((0.6, 0.65, 0.7), 0.3), "amber": ((0.6, 0.25, 0.03), 0.3), "warning": ((0.30, 0.02, 0.012), 0.45), "plaque": ((0.35, 0.35, 0.33), 0.4), "rubbers": ((0.012, 0.012, 0.012), 0.8),
 })
 CELLS = {"boiler": (0, 1), "knots": (1, 1), "rudder": (2, 1), "compass": (0, 0), "orders": (1, 0), "revs": (2, 0)}
@@ -58,22 +58,6 @@ def heads(points, r=0.016, mat="slab", out=(0, 0, 1)):
 def screws(points, r=0.007, mat="worn"):
     for x, y, h in points:
         f.lathe(mat, (x, y, h - 0.002), (x, y, h + r * 0.7), [(r, 0), (r, 0.6), (r * 0.6, 1)], 6)
-
-
-def crest(mat, r, deep, ground=None):
-    """the ship's mark: a bar over nested chevrons in an eight-sided frame"""
-    corner = lambda s, k: (s * r * math.cos(math.radians(22.5 + 45 * k)), s * r * math.sin(math.radians(22.5 + 45 * k)))
-    bevel = min(0.05 * r, deep * 0.3)
-    if ground:
-        f.prism(ground, [corner(0.98, k) for k in range(8)], 0, deep * 0.35, bevel, 1)
-    for k in range(8):
-        f.prism(mat, [corner(0.86, k), corner(1.0, k), corner(1.0, k + 1), corner(0.86, k + 1)], 0, deep, 0, 1)
-    f.prism(mat, [(-0.56 * r, 0.30 * r), (0.56 * r, 0.30 * r), (0.56 * r, 0.47 * r), (-0.56 * r, 0.47 * r)], 0, deep, bevel, 1)
-    for wide, apex, thick in ((0.56, -0.62, 0.21), (0.27, -0.16, 0.0)):
-        ring = [(-wide, 0.17), (0, apex), (wide, 0.17)]
-        if thick:
-            ring += [(wide - thick * 0.92, 0.17), (0, apex + thick * 1.55), (thick * 0.92 - wide, 0.17)]
-        f.prism(mat, [(x * r, y * r) for x, y in ring], 0, deep, bevel, 1)
 
 
 def disc(cell, r, height, n=48):
@@ -169,7 +153,6 @@ def shell():
             block("ribs", -1.40, 1.40, 0.0, 0.18, 0.0, 0.12)
     strip = lambda mat, y, wide, tall, x0, x1: f.box(mat, (TOWER.x + (x0 + x1) / 2, y, FLOOR + tall / 2 - 0.004), (x1 - x0, wide, tall + 0.008), 0.0015, 1)
     for x0, x1 in ((-3.70, DAIS[0]), (DAIS[1], 3.05)):
-        strip("runner", 0, 0.92, 0.003, x0, x1)
         for y in (-0.53, 0.53):
             strip("inlay", y, 0.030, 0.004, x0, x1)
 
@@ -292,8 +275,12 @@ def lintel():
             for u, cell in ((-0.94, "boiler"), (-0.52, "rudder"), (0.52, "knots"), (0.94, "revs")):
                 with f.turned((u, 0, 0)):
                     gauge(cell, 0.142, 0.030)
-            with f.turned((0, 0, 0.006)):
-                crest("worn", 0.165, 0.022, "ribs")
+            f.box("ribs", (0, 0, 0.012), (0.36, 0.27, 0.020), 0.006, 2)
+            with f.turned((0, 0, 0.022)):
+                lampline(("pilot", "amber", "pilot", "pilot", "amber", "pilot", "pilot", "warning", "pilot"), [(-0.11 + 0.11 * k, 0.065 - 0.075 * n) for n in range(3) for k in range(3)], 0.013)
+                for n in range(3):
+                    for k in range(3):
+                        f.box("plaque", (-0.11 + 0.11 * k, 0.092 - 0.075 * n, 0.001), (0.062, 0.012, 0.003), 0.001, 1)
             for s in SIDES:
                 with f.turned((s * 0.265, 0, 0.008)):
                     lampline(("pilot", "amber", "warning"), [(0, 0.09), (0, 0.0), (0, -0.09)], 0.014)
@@ -314,8 +301,8 @@ def helm():
     with f.wall((x + 0.214, 0, FLOOR + 0.40), (0, -1, 0), UP):
         f.box("steel", (0, 0, 0.0), (0.44, 0.58, 0.014), 0.006, 2)
         screws([(a * 0.195, b * 0.265, 0.007) for a in SIDES for b in (-1, 0, 1)], 0.009)
-        with f.turned((0, 0.03, 0.007)):
-            crest("worn", 0.150, 0.014, "ribs")
+        for n in range(7):
+            f.box("ribs", (0, -0.13 + 0.045 * n, 0.010), (0.30, 0.016, 0.012), 0.003, 1)
     f.lathe("gun", V((x + 0.03, 0, WHEEL.z)), V((x + 0.30, 0, WHEEL.z)), [(0.050, 0), (0.050, 0.35), (0.085, 0.40), (0.085, 0.60), (0.110, 0.64), (0.110, 1)], 40)
     spin = lambda a, r, d=0.0: WHEEL + V((d, r * math.cos(a), r * math.sin(a)))
     section = [(0.021 * math.cos(t), 0.027 * math.sin(t)) for t in np.linspace(0, math.tau, 18, endpoint=False)]
@@ -330,8 +317,7 @@ def helm():
             for u in (0.092, 0.360):
                 f.lathe("wheel", (u, 0, -0.012), (u, 0, 0.012), [(0.006, 0), (0.0075, 0.1), (0.0075, 0.9), (0.006, 1)], 6)
     f.lathe("wheel", WHEEL + V((-0.040, 0, 0)), WHEEL + V((0.035, 0, 0)), [(0.074, 0), (0.084, 0.12), (0.084, 1)], 8)
-    with f.wall(WHEEL + V((-0.039, 0, 0)), (0, -1, 0), UP):
-        crest("wheelworn", 0.060, 0.008)
+    f.lathe("brass", WHEEL + V((-0.038, 0, 0)), WHEEL + V((-0.072, 0, 0)), [(0.046, 0), (0.046, 0.4), (0.030, 0.8), (0.010, 1)], 6)
 
 
 def telegraph(y):
@@ -385,19 +371,50 @@ def voicepipes():
                     knob(0, -0.035, 0.024, 30)
 
 
-def hanging(u, top, wide, long, off=0.10):
-    """a banner from a square steel bar, falling in shallow folds"""
-    n, m = 26, 30
-    drape = lambda a, v: V((u + wide * (a - 0.5), top - long * v, off + (0.010 + 0.012 * v) * math.sin(a * 13 + 1.3 * v + 7 * u) + 0.004 * math.sin(a * 31 - 3 * v)))
-    spots = [(a, v) for v in np.linspace(0, 1, m) for a in np.linspace(0, 1, n)]
-    faces = [[(i + 1) * n + k, (i + 1) * n + k + 1, i * n + k + 1, i * n + k] for i in range(m - 1) for k in range(n - 1)]
-    f.add("standard", [drape(a, v) for a, v in spots], faces, [[(spots[v][0], 1 - spots[v][1]) for v in q] for q in faces])
-    for h, over in ((top, 0.035), (top - long, 0.012)):
-        f.box("gun", (u, h, off), (wide + 2 * over, 0.034, 0.050), 0.006, 2)
+def printed(u, h, w, wide, tall):
+    """a sea chart lying in the present frame"""
+    f.add("chart", [V((u + a * wide / 2, h + b * tall / 2, w)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [[0, 1, 2, 3]], [[(0, 1), (1, 1), (1, 0), (0, 0)]])
+
+
+def chart_chest(u):
+    """a wooden chest of flat drawers with a framed chart above it"""
+    f.box("wood", (u, 0.50, 0.20), (0.94, 0.90, 0.40), 0.012, 2)
+    f.box("ribs", (u, 0.03, 0.18), (0.88, 0.08, 0.34), 0.006, 1)
+    f.box("wood", (u, 0.965, 0.215), (0.98, 0.035, 0.45), 0.010, 4)
+    for n in range(6):
+        h = 0.150 + 0.140 * n
+        f.box("wood", (u, h, 0.404), (0.88, 0.126, 0.018), 0.006, 2)
+        for s in SIDES:
+            f.lathe("brass", (u + s * 0.27, h, 0.412), (u + s * 0.27, h, 0.432), [(0.010, 0), (0.016, 0.6), (0.012, 1)], 14)
+        f.box("brass", (u, h, 0.415), (0.10, 0.030, 0.006), 0.002, 1)
+    f.box("wood", (u, 1.72, 0.030), (0.92, 1.12, 0.040), 0.010, 4)
+    printed(u, 1.72, 0.0512, 0.84, 1.04)
+    for a, b in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        f.box("wood", (u + a * 0.435, 1.72 + b * 0.535, 0.056), (0.05 if a else 0.92, 1.12 if a else 0.05, 0.026), 0.008, 2)
     for s in SIDES:
-        f.box("worn", (u + s * (wide / 2 + 0.024), top, off), (0.022, 0.050, 0.066), 0.005, 2)
-        f.box("gun", (u + s * wide * 0.32, top + 0.004, off / 2 - 0.02), (0.030, 0.026, off + 0.04), 0.004, 1)
-        f.box("gun", (u + s * wide * 0.32, top - long, off / 2 - 0.02), (0.022, 0.018, off + 0.04), 0.004, 1)
+        f.box("gun", (u + s * 0.30, 2.40, 0.07), (0.020, 0.020, 0.14), 0.003, 1)
+    f.lathe("gun", (u - 0.38, 2.40, 0.16), (u + 0.38, 2.40, 0.16), [(0.030, 0), (0.034, 0.03), (0.034, 0.97), (0.030, 1)], 18)
+
+
+def lifebuoy(u, h):
+    at = V((u, h, 0.090))
+    f.torus("whitepaint", at, (0, 0, 1), 0.185, 0.048, 64, 18)
+    for k in range(4):
+        a = math.tau * (k + 0.5) / 4
+        arc = [at + V((0.185 * math.cos(t), 0.185 * math.sin(t), 0)) for t in np.linspace(a - 0.16, a + 0.16, 8)]
+        f.tube("redpaint", arc, 0.050, 18)
+    f.tube("rope", [at + V(((0.238 + 0.014 * abs(math.sin(2 * t))) * math.cos(t + math.pi / 4), (0.238 + 0.014 * abs(math.sin(2 * t))) * math.sin(t + math.pi / 4), 0)) for t in np.linspace(0, math.tau, 72, endpoint=False)], 0.007, 8, closed=True)
+    f.box("gun", (u, h - 0.262, 0.075), (0.11, 0.016, 0.15), 0.004, 1)
+    f.box("gun", (u, h - 0.245, 0.140), (0.11, 0.045, 0.012), 0.004, 1)
+
+
+def extinguisher(u, h):
+    f.lathe("redpaint", (u, h, 0.115), (u, h + 0.52, 0.115), [(0.060, 0), (0.082, 0.04), (0.084, 0.10), (0.084, 0.84), (0.062, 0.95), (0.026, 1)], 28)
+    f.lathe("brass", (u, h + 0.515, 0.115), (u, h + 0.590, 0.115), [(0.024, 0), (0.024, 0.5), (0.034, 0.55), (0.034, 0.8), (0.014, 1)], 16)
+    f.cable("rubbers", [(u, h + 0.56, 0.135), (u + 0.09, h + 0.55, 0.16), (u + 0.115, h + 0.36, 0.15), (u + 0.105, h + 0.16, 0.14)], 0.011, 8, 10)
+    for t in (0.12, 0.38):
+        f.torus("gun", (u, h + t, 0.115), (0, 1, 0), 0.087, 0.006, 36, 8)
+        f.box("gun", (u, h + t, 0.018), (0.12, 0.030, 0.036), 0.004, 1)
 
 
 def switchgear(u):
@@ -430,101 +447,84 @@ def switchgear(u):
 
 
 def after_walls():
-    """the door in its stepped portal under the ship's mark, with banners either side, and banners between switchgear on the quarters"""
+    """the door with lifebuoys either side of it, and charts between switchgear on the quarters"""
     with at_side(4):
         block("steel", -1.45, 1.45, LOW - 0.02, TALL + 0.01, -0.10, 0.02)
         door()
         for s in SIDES:
-            for a, b, w in ((0.57, 0.80, 0.16), (0.57, 0.71, 0.25)):
-                block("slab", *sorted((s * a, s * b)), 0.0, 2.36, 0.0, w)
-            hanging(s * 1.045, 2.98, 0.40, 2.46)
-        block("slab", -0.80, 0.80, 2.14, 2.36, 0.0, 0.17)
-        block("slab", -0.86, 0.86, 2.30, 2.42, 0.0, 0.30)
-        block("ribs", -0.50, 0.50, 2.40, 3.22, 0.0, 0.08)
-        with f.turned((0, 2.81, 0.08)):
-            crest("worn", 0.36, 0.055, "steel")
-        heads([(u, 2.36, 0.30) for u in np.linspace(-0.78, 0.78, 12)], 0.012)
+            block("slab", *sorted((s * 0.57, s * 0.66)), 0.0, 2.12, 0.0, 0.10)
+            lifebuoy(s * 0.925, 1.78)
+            extinguisher(s * 0.93, 0.55)
+        block("slab", -0.66, 0.66, 2.12, 2.24, 0.0, 0.10)
+        f.lathe("gun", (0, 2.52, 0.0), (0, 2.52, 0.05), [(0.125, 0), (0.125, 0.8), (0.105, 1)], 28)
+        f.lathe("lamp", (0, 2.52, 0.045), (0, 2.52, 0.130), [(0.085, 0), (0.085, 0.35), (0.060, 0.8), (0.012, 1)], 28)
+        for t in (0, math.pi / 2):
+            f.tube("gun", [(0.100 * math.cos(a) * math.cos(t), 2.52 + 0.100 * math.cos(a) * math.sin(t), 0.045 + 0.100 * math.sin(a)) for a in np.linspace(0, math.pi, 18)], 0.005, 8)
     for k in (3, 5):
         with at_side(k):
-            hanging(0, 3.02, 0.86, 2.72)
+            chart_chest(0)
             for s in SIDES:
                 block("slab", *sorted((s * 0.50, s * 0.60)), 0.0, TALL, 0.0, 0.16)
                 switchgear(s * 0.90)
 
 
-def dais():
-    """two black steps edged in steel, with the commander's chair and lectern"""
+def platform():
+    """a low timber grating with the captain's chair and the chart table on it"""
     x0, x1 = DAIS
-    for n, wide in enumerate((2.10, 1.62)):
-        a, b = x0, x1 - 0.26 * n
-        low = STEP * n
-        f.box("floor", (TOWER.x + (a + b) / 2, 0, z(low + STEP / 2)), (b - a, wide, STEP), 0.006, 2)
-        for s in SIDES:
-            f.box("inlay", (TOWER.x + (a + b) / 2, s * (wide / 2 - 0.016), z(low + STEP)), (b - a - 0.02, 0.036, 0.006), 0.002, 1)
-        f.box("inlay", (TOWER.x + b - 0.016, 0, z(low + STEP)), (0.036, wide - 0.02, 0.006), 0.002, 1)
-    f.box("runner", (TOWER.x + (x0 + x1 - 0.30) / 2, 0, z(2 * STEP)), (x1 - x0 - 0.36, 0.92, 0.006), 0.002, 1)
-    with f.turned((TOWER.x - 1.55, 0, z(2 * STEP))):
-        chair_of_command()
-    with f.turned((TOWER.x - 0.72, 0, z(2 * STEP))):
-        lectern()
-
-
-def chair_of_command():
-    """an upright black chair between steel slabs, facing forward"""
-    f.box("ribs", (0, 0, 0.03), (0.72, 0.66, 0.06), 0.010, 2)
-    f.box("gun", (0, 0, 0.20), (0.44, 0.40, 0.30), 0.012, 2)
-    f.box("ribs", (0.02, 0, 0.375), (0.62, 0.60, 0.07), 0.012, 2)
-    for n in range(4):
-        f.box("leather", (0.045, -0.2025 + 0.135 * n, 0.455), (0.56, 0.133, 0.115), 0.030, 4)
-    with f.turned((-0.265, 0, 0.36), "Y", -6):
-        f.box("ribs", (-0.075, 0, 0.62), (0.045, 0.64, 1.30), 0.010, 2)
-        for s in SIDES:
-            f.box("slab", (-0.045, s * 0.335, 0.60), (0.125, 0.045, 1.26), 0.008, 2)
-            heads([(-0.045, s * 0.3575, h) for h in np.arange(0.10, 1.2, 0.18)], 0.010, "worn", (0, s, 0))
-        f.box("slab", (-0.045, 0, 1.255), (0.135, 0.715, 0.055), 0.008, 2)
-        for n in range(4):
-            f.box("leather", (-0.018, -0.231 + 0.154 * n, 0.50), (0.085, 0.152, 0.80), 0.030, 4)
-        f.box("leather", (-0.008, 0, 1.065), (0.110, 0.610, 0.275), 0.034, 4)
-        with f.wall((-0.098, 0, 0.92), (0, -1, 0), UP):
-            crest("worn", 0.170, 0.014)
-            for h in (-0.66, -0.52, -0.38, 0.27):
-                f.box("steel", (0, h, 0.002), (0.50, 0.10, 0.010), 0.004, 1)
+    long, middle = x1 - x0, TOWER.x + (x0 + x1) / 2
     for s in SIDES:
-        f.box("slab", (0.035, s * 0.345, 0.40), (0.60, 0.050, 0.62), 0.010, 2)
-        f.box("ribs", (0.055, s * 0.352, 0.715), (0.60, 0.115, 0.035), 0.008, 2)
-        f.box("leather", (-0.045, s * 0.352, 0.745), (0.35, 0.100, 0.045), 0.018, 4)
-        with f.wall((0.245, s * 0.352, 0.7325), (0, -1, 0), (1, 0, 0)):
-            lampline(("pilot", "amber", "warning"), [(-0.028, 0.062), (0.0, 0.062), (0.028, 0.062)], 0.007)
-            knob(0, -0.005, 0.017, 20)
+        f.box("wood", (middle, s * 0.72, z(STEP / 2)), (long, 0.06, STEP), 0.008, 2)
+        f.box("wood", (middle + s * (long / 2 - 0.03), 0, z(STEP / 2)), (0.06, 1.40, STEP), 0.008, 2)
+    for x in np.linspace(x0 + 0.35, x1 - 0.35, 5):
+        f.box("wood", (TOWER.x + x, 0, z(STEP - 0.055)), (0.05, 1.40, 0.045), 0.005, 1)
+    for y in np.arange(-0.64, 0.65, 0.080):
+        f.box("wood", (middle, y, z(STEP - 0.016)), (long - 0.12, 0.052, 0.032), 0.006, 2)
+    with f.turned((TOWER.x - 1.55, 0, z(STEP))):
+        captains_chair()
+    with f.turned((TOWER.x - 0.72, 0, z(STEP))):
+        chart_table()
 
 
-def lectern():
-    """a black slab with steel edges, sloped towards the chair"""
-    f.box("ribs", (0, 0, 0.035), (0.40, 0.70, 0.07), 0.010, 2)
-    with f.wall((0, 0.26, 0), (1, 0, 0), UP):
-        f.prism("ribs", [(-0.10, 0.05), (0.12, 0.05), (0.17, 1.10), (-0.13, 0.99)], 0, 0.52, 0.010, 2)
+def captains_chair():
+    f.lathe("gun", (0, 0, 0), (0, 0, 0.05), [(0.23, 0), (0.23, 0.4), (0.07, 1)], 32)
+    f.lathe("worn", (0, 0, 0.04), (0, 0, 0.50), [(0.045, 0), (0.045, 0.55), (0.034, 0.56), (0.034, 1)], 24)
+    f.box("gun", (0.01, 0, 0.505), (0.38, 0.36, 0.025), 0.008, 2)
+    f.box("leather", (0.02, 0, 0.570), (0.50, 0.50, 0.105), 0.045, 4)
+    with f.turned((-0.225, 0, 0.55), "Y", -9):
+        for s in SIDES:
+            f.box("gun", (-0.030, s * 0.15, 0.20), (0.016, 0.045, 0.50), 0.004, 1)
+        f.box("leather", (0, 0, 0.36), (0.085, 0.47, 0.50), 0.040, 4)
     for s in SIDES:
-        with f.wall((0, s * 0.285 + 0.025, 0), (1, 0, 0), UP):
-            f.prism("slab", [(-0.12, 0.05), (0.145, 0.05), (0.195, 1.125), (-0.155, 0.995)], 0, 0.05, 0.008, 2)
-        heads([(lerp(0.125, 0.170, t), s * 0.311, lerp(0.14, 1.03, t)) for t in np.linspace(0, 1, 7)], 0.010, "worn", (0, s, 0))
-    with f.wall((0.151, 0, 0.62), (0, 1, 0), V((0.05, 0, 1.05))):
-        with f.turned((0, 0.10, 0)):
-            crest("worn", 0.200, 0.022, "steel")
-        f.box("inlay", (0, -0.36, 0.0), (0.40, 0.018, 0.010), 0.002, 1)
-        f.box("inlay", (0, -0.40, 0.0), (0.40, 0.018, 0.010), 0.002, 1)
-    with f.wall((0.012, 0, 1.074), (0, -1, 0), V((0.30, 0, 0.113))):
-        f.box("ribs", (0, 0, 0), (0.70, 0.42, 0.030), 0.008, 2)
-        f.box("leather", (0, 0.01, 0.014), (0.54, 0.34, 0.012), 0.005, 2)
-        f.box("worn", (0, -0.196, 0.022), (0.66, 0.014, 0.030), 0.004, 2)
+        f.tube("gun", f.curve([(-0.15, s * 0.21, 0.51), (-0.15, s * 0.285, 0.56), (-0.15, s * 0.290, 0.75)], 6), 0.013, 12)
+        f.tube("gun", f.curve([(0.14, s * 0.21, 0.51), (0.14, s * 0.285, 0.56), (0.14, s * 0.290, 0.75)], 6), 0.013, 12)
+        f.box("wood", (0, s * 0.290, 0.765), (0.40, 0.065, 0.028), 0.012, 4)
+
+
+def chart_table():
+    """a sloping wooden desk on steel legs with a chart pinned out under a lamp"""
+    for x, h in ((-0.20, 0.90), (0.20, 1.00)):
         for s in SIDES:
-            f.box("steel", (s * 0.310, 0.01, 0.014), (0.056, 0.34, 0.010), 0.004, 1)
-            with f.turned((s * 0.310, 0.01, 0.019)):
-                lampline(("pilot", "amber", "gun", "warning"), [(0, 0.12), (0, 0.075), (0, 0.03), (0, -0.015)], 0.009)
-                knob(0, -0.09, 0.015, -30 * s)
+            f.box("gun", (x, s * 0.36, h / 2), (0.045, 0.045, h), 0.006, 2)
+            f.box("gun", (x, s * 0.36, 0.008), (0.11, 0.11, 0.016), 0.004, 1)
+        f.box("gun", (x, 0, 0.20), (0.030, 0.70, 0.030), 0.004, 1)
+    for s in SIDES:
+        f.box("gun", (0, s * 0.36, 0.20), (0.40, 0.030, 0.030), 0.004, 1)
+    with f.wall((0, 0, 0.985), (0, -1, 0), V((0.40, 0, 0.10))):
+        f.box("wood", (0, 0, -0.035), (0.90, 0.60, 0.090), 0.012, 4)
+        f.box("wood", (0, -0.306, 0.012), (0.90, 0.022, 0.046), 0.006, 2)
+        f.box("wood", (0, -0.306, -0.035), (0.62, 0.024, 0.056), 0.005, 2)
         for s in SIDES:
-            stem = f.curve([(s * 0.13, 0.195, 0.01), (s * 0.13, 0.225, 0.08), (s * 0.125, 0.215, 0.17), (s * 0.11, 0.165, 0.235)], 8)
-            f.tube("gun", stem, 0.0065, 12)
-            f.lathe("rubbers", stem[-1], stem[-1] + (stem[-1] - stem[-2]).normalized() * 0.075, [(0.010, 0), (0.0165, 0.08), (0.0165, 0.75), (0.012, 0.95), (0.004, 1)], 20)
+            f.lathe("brass", (s * 0.18, -0.315, -0.035), (s * 0.18, -0.338, -0.035), [(0.008, 0), (0.014, 0.6), (0.010, 1)], 14)
+        with f.turned((0, 0.01, 0), "Z", 90):
+            printed(0, 0, 0.0115, 0.52, 0.76)
+        for a in SIDES:
+            for b in SIDES:
+                f.lathe("brass", (a * 0.36, 0.01 + b * 0.24, 0.011), (a * 0.36, 0.01 + b * 0.24, 0.018), [(0.009, 0), (0.007, 0.7), (0.002, 1)], 12)
+        with f.turned((0.10, -0.05, 0.016), "Z", 28):
+            f.box("worn", (0, 0, 0), (0.46, 0.036, 0.004), 0.001, 1)
+        stem = f.curve([(-0.36, 0.27, 0.01), (-0.37, 0.29, 0.20), (-0.31, 0.24, 0.36), (-0.18, 0.13, 0.37)], 10)
+        f.tube("brass", stem, 0.008, 12)
+        f.lathe("gun", stem[-1], stem[-1] + V((0.03, -0.02, -0.095)), [(0.022, 0), (0.030, 0.15), (0.070, 0.95), (0.070, 1)], 24)
 
 
 def telegraphs():
@@ -532,7 +532,7 @@ def telegraphs():
         telegraph(y)
 
 
-BRIDGE = (shell, ceiling, stations, lintel, helm, telegraphs, voicepipes, after_walls, dais)
+BRIDGE = (shell, ceiling, stations, lintel, helm, telegraphs, voicepipes, after_walls, platform)
 INSIDE_VIEWS = {"helm": ((-2.05, 0, z(1.74)), (3.1, 0, z(1.55)), 19), "aft": ((-0.4, 0.5, z(1.75)), (-6.4, -0.1, z(1.35)), 19), "side": ((-4.0, -1.3, z(1.75)), (-1.2, 1.8, z(1.25)), 21), "above": ((-2.05, 0, z(1.74)), (2.0, 2.2, z(3.0)), 19), "station": ((-3.0, 1.9, z(1.65)), (-3.2, 3.6, z(1.12)), 24), "chair": ((-2.6, 1.15, z(1.75)), (-4.75, -0.1, z(0.95)), 26), "pier": ((-0.6, 0.55, z(1.75)), (0.5, 1.6, z(1.8)), 24), "door": ((-5.55, 0.9, z(1.7)), (-7.0, 1.0, z(1.6)), 15), "whole": ((-6.2, 0.95, z(2.25)), (0.6, -0.1, z(1.25)), 17)}
 
 

@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
-import { createPennants, paintBanner, paintStandard } from './dreadnought-colours.js'
+import { createPennants, paintBanner, paintChart } from './dreadnought-colours.js'
 import { Ironclad } from './dreadnought-motion.js'
 import { BRIDGE_FLOOR, CEILING, DECK, LINES, ROOM, STEERING, STERN, TOWER_X } from './dreadnought-plan.js'
 import { indoors, skin, worn } from './dreadnought-skin.js'
@@ -132,7 +132,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       const models = new GLTFLoader().setPath('dreadnought/').setMeshoptDecoder(MeshoptDecoder), whole = new THREE.Group(), panes = [], turning = []
       const [{ scene: ironclad }, { scene: bridge }, ...light] = await Promise.all([models.loadAsync('dreadnought.glb'), models.loadAsync('bridge.glb'), ...['day', 'lamps', 'bridge-day', 'bridge-lamps'].map(name => loadPicture(renderer, name))])
       ;[worn.uDay.value, worn.uLamps.value, indoors.uDay.value, indoors.uLamps.value] = light
-      const prints = { dials: printGauges(), banner: paintBanner(), standard: paintStandard() }
+      const prints = { dials: printGauges(), banner: paintBanner(), chart: paintChart() }
       dress(ironclad, name => skin(name, { prints }), panes)
       dress(bridge, name => skin(name, { lights: indoors, inside: true, prints }), panes)
       bridge.traverse(part => { if (part.isMesh && part.material.name.startsWith('wheel')) turning.push(part) })

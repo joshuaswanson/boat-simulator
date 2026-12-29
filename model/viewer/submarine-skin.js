@@ -101,6 +101,7 @@ const FACES = {
     diffuseColor.rgb *= 0.74 + 0.52 * drift_(vec2(vShip.x * 3.0, vShip.z * 90.0));`,
 }
 
+const SEA_COLOURED = 'mix(vec3(0.30, 1.06, 1.0), waterHues[1] / (0.5 * (waterHues[1].g + waterHues[1].b)), 0.68)'
 const outsideWith = (tint, absorbs) => /* glsl */`
   float open_ = pow(texture2D(uDay, vLight).r, 3.0), upward = dot(normalize(vUpright), normal), lamps_ = pow(texture2D(uLamps, vLight).r, 3.0) * ${n(LAMPS_BRIGHTEST)};
   float shade_ = clamp(open_ / (${OPEN_SKY.toFixed(2)} * (0.65 + 0.35 * upward)), 0.0, 1.0);
@@ -109,7 +110,7 @@ const outsideWith = (tint, absorbs) => /* glsl */`
   reflectedLight.indirectSpecular *= mix(0.12 + 0.30 * metalnessFactor, 1.0, shine_);
   float sunk_ = max(-vHigh, 0.0), under_ = smoothstep(0.0, 0.7, sunk_) * uDived;
   if (under_ > 0.0) {
-    vec3 passed_ = exp(-sunk_ * vec3(${absorbs.map(v => v.toFixed(4))}));
+    vec3 passed_ = exp(-sunk_ * vec3(${absorbs.map(v => v.toFixed(4))}))${tint ? '' : ` * mix(vec3(1.0), ${SEA_COLOURED}, 1.0 - exp(-sunk_ / 9.0))`};
     vec2 at_ = vWide + 0.6 * vHigh;
     float ripple_ = 0.0, turn_ = 0.0;
     for (int i = 0; i < 3; i++) {
@@ -118,11 +119,11 @@ const outsideWith = (tint, absorbs) => /* glsl */`
       q += 0.55 * vec2(sin(q.y * 1.9 + uTime * 0.71), cos(q.x * 2.3 - uTime * 0.63));
       ripple_ += abs(sin(q.x * 3.1 + uTime * 0.5) + cos(q.y * 2.7 - uTime * 0.6)) * 0.5;
     }
-    float caustic_ = pow(max(1.0 - ripple_ / 2.1, 0.0), 2.6) * 3.4 + 0.55, lost_ = exp(-sunk_ * 0.045);
+    float caustic_ = pow(max(1.0 - ripple_ / 2.1, 0.0), 2.6) * 3.4 + 0.55, lost_ = exp(-sunk_ * 0.12);
     reflectedLight.directDiffuse *= mix(vec3(1.0), passed_ * mix(0.8, caustic_, lost_ * clamp(upward * 1.6 - 0.1, 0.0, 1.0)), under_);
     reflectedLight.directSpecular *= mix(vec3(1.0), passed_ * 0.25 * lost_, under_);
-    reflectedLight.indirectDiffuse *= mix(vec3(1.0), passed_ * vec3(${tint.map(n)}) * (0.6 + 2.6 * max(upward, 0.0)), under_);
-    reflectedLight.indirectSpecular *= mix(vec3(1.0), passed_ * vec3(0.14, 0.24, 0.25), under_);
+    reflectedLight.indirectDiffuse *= mix(vec3(1.0), passed_ * ${tint ? `vec3(${tint.map(n)})` : SEA_COLOURED} * (0.6 + 2.6 * max(upward, 0.0)), under_);
+    reflectedLight.indirectSpecular *= mix(vec3(1.0), passed_ * ${tint ? 'vec3(0.14, 0.24, 0.25)' : `0.25 * ${SEA_COLOURED}`}, under_);
   }
   vec3 warm_ = vec3(1.0, 0.86, 0.66) * lamps_ * uLit * 40.0;
   reflectedLight.indirectDiffuse += warm_ * diffuseColor.rgb;`
@@ -161,7 +162,7 @@ const BELOW = /* glsl */`
     reflectedLight.indirectSpecular = mix(painted, polished, smoothstep(0.2, 0.8, metalnessFactor)) * vec3(1.0, 0.95, 0.86) * shine;
   }`
 
-export const tailor = ({ key, looks, faces, below, worn, indoors, soaks, tint = [0.62, 1.05, 1.08], absorbs = [0.042, 0.006, 0.005], extra = '', ending = '#include <fog_fragment>', sealed = true }) => function skin(name, { inside = false, print } = {}) {
+export const tailor = ({ key, looks, faces, below, worn, indoors, soaks, tint, absorbs = [0.042, 0.006, 0.005], extra = '', ending = '#include <fog_fragment>', sealed = true }) => function skin(name, { inside = false, print } = {}) {
   const { tone, face, glow = 0, glows = [0, 0, 0], clear, both, always, flashes, pictured, printed, ...look } = looks[name] ?? looks.iron
   const material = new THREE.MeshStandardMaterial({ ...look, color: new THREE.Color(...tone), emissive: new THREE.Color(...glows), emissiveIntensity: glow, transparent: Boolean(clear), depthWrite: !clear, side: both ? THREE.DoubleSide : THREE.FrontSide })
   if (printed) material.map = print

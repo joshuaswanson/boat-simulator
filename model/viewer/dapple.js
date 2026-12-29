@@ -28,7 +28,7 @@ export function dapple(shader) {
       }`)
     .replace('#include <opaque_fragment>', /* glsl */`
       float upward_ = max(inverseTransformDirection(normal, viewMatrix).y, 0.0);
-      outgoingLight *= 1.0 + uDapple * exp(vAfloat.y / 26.0) * upward_ * (2.2 * dancing(mod(vAfloat.xz * 2.4, 6.2832) - 250.0) - 0.15);
+      outgoingLight *= 1.0 + uDapple * exp(vAfloat.y / 9.0) * upward_ * (2.2 * dancing(mod(vAfloat.xz * 2.4, 6.2832) - 250.0) - 0.15);
       outgoingLight *= mix(vec3(1.0), vec3(0.50, 0.86, 1.06), uDapple);
       #include <opaque_fragment>`)
 }

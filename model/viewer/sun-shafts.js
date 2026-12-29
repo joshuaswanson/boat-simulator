@@ -43,7 +43,7 @@ export function createSunShafts(light) {
         float broad = cloudy(entry / (5.2 * wide) + uTime * vec2(0.045, -0.03)), beam = cloudy(entry / (1.5 * wide) + uTime * vec2(-0.11, 0.08) + 7.0), fine = cloudy(entry / (0.55 * wide) + uTime * vec2(0.19, 0.13));
         float shaft = smoothstep(0.44, 0.84, broad * 0.55 + beam * 0.45) * (0.55 + 0.45 * mix(fine, 0.5, smoothstep(6.0, 24.0, vFar)));
         float reach = distance(vAt, cameraPosition);
-        float left = exp(vAt.y / 24.0) * smoothstep(0.0, -9.0, vAt.y) * exp(-reach / 46.0) * smoothstep(0.8, 3.5, reach);
+        float left = exp(vAt.y / 8.0) * smoothstep(0.0, -9.0, vAt.y) * exp(-reach / 34.0) * smoothstep(0.8, 3.5, reach);
         gl_FragColor = vec4(vec3(0.42, 0.80, 0.88) * shaft * left * uBright * 0.048 * outdoors(vAt), 1.0);
         #include <colorspace_fragment>
       }`,

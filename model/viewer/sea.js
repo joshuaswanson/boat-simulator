@@ -143,7 +143,7 @@ export function waterFlow(x, z, flow) {
 export const submerged = { value: 0 }
 const MURK = [0.016, 0.056, 0.057], CLARITY = 0.05
 const SUNLIT = { up: [0.050, 0.330, 0.520], level: [0.005, 0.074, 0.165], down: [0.0004, 0.0045, 0.018] }
-export const clearness = { waterSeen: { value: new Float32Array([CLARITY, 1, 1]) }, waterHues: { value: new Float32Array(9) } }
+export const clearness = { waterSeen: { value: new Float32Array([CLARITY, 1, 1]) }, waterHues: { value: new Float32Array(9) }, waterTakes: { value: new Float32Array(3) } }
 export const sunlit = () => THREE.MathUtils.clamp((9 - weather.force) / 8, 0, 1) ** 1.25
 export const MURK_GLSL = /* glsl */`
   uniform vec3 waterSeen;
@@ -194,7 +194,7 @@ export function hazed(material, kind = 'veil') {
 
 const CLEAR_OF_THE_HULL = '7.0'
 const BACKLIT = 0.75
-const LOSS_PER_METRE = [0.16, 0.035, 0.045]
+const LOSS_PER_METRE = { stormy: [0.16, 0.035, 0.045], sunlit: [0.16, 0.050, 0.018] }
 Object.assign(THREE.ShaderChunk, {
   fog_pars_vertex: '#ifdef USE_FOG\nvarying vec3 vFogView;\n#endif',
   fog_vertex: '#ifdef USE_FOG\nvFogView = mvPosition.xyz;\n#endif',
@@ -203,6 +203,7 @@ Object.assign(THREE.ShaderChunk, {
       uniform vec3 fogColor;
       uniform float fogDensity;
       varying vec3 vFogView;
+      uniform vec3 waterTakes;
       ${MURK_GLSL}
       ${HAZE_GLSL}
     #endif`,
@@ -222,7 +223,7 @@ Object.assign(THREE.ShaderChunk, {
           fogWater.rgb = toneMapping(fogWater.rgb);
         #endif
         fogWater = linearToOutputTexel(fogWater);
-        vec3 fogSeen = gl_FragColor.rgb * mix(vec3(1.0), ${BACKLIT} * exp(-vec3(${LOSS_PER_METRE.join(', ')}) * fogReach * waterSeen.y), fogDensity / waterSeen.x);
+        vec3 fogSeen = gl_FragColor.rgb * mix(vec3(1.0), ${BACKLIT} * exp(-waterTakes * fogReach * waterSeen.y), fogDensity / waterSeen.x);
         gl_FragColor.rgb = mix(fogWater.rgb, fogSeen, exp(-pow(fogReach * fogDensity, 2.0)));
       }
       #endif
@@ -237,6 +238,7 @@ export function createMurk() {
       const clearer = 1 - 0.3 * sunlit() - 0.25 * weather.uniforms.uStill.value
       clarity *= clearer
       tint(depth)
+      clearness.waterTakes.value.set(LOSS_PER_METRE.stormy.map((loss, i) => THREE.MathUtils.lerp(loss, LOSS_PER_METRE.sunlit[i], sunlit())))
       clearness.waterSeen.value.set([clarity, loss * clearer, Math.exp(-darkening * Math.max(depth, 0))])
       submerged.value = THREE.MathUtils.smoothstep(depth, -0.2, -0.05)
       fog.density = clarity * THREE.MathUtils.smoothstep(depth, 0, 0.18)

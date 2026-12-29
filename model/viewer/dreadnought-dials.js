@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-const SIDE = 512, SCALE = SIDE / 1024, BLACK = '#0c0d0c', CREAM = '#e9dfc2', RED = '#e0341c', DIM = '#8f8a76', FACE = '"Avenir Next Condensed", "Arial Narrow", "Helvetica Neue", sans-serif'
+const SIDE = 512, SCALE = SIDE / 1024, BLACK = '#0c0d0c', CREAM = '#ff4a2a', RED = '#f4e9d6', DIM = '#a3301c', FACE = '"Avenir Next Condensed", "Arial Narrow", "Helvetica Neue", sans-serif'
 
 function blank(g) {
   const shade = g.createRadialGradient(0, 0, 60, 0, 0, 490)
@@ -80,7 +80,7 @@ function range(g) {
 
 function rudder(g) {
   blank(g)
-  ticks(g, 30, -1.8, 3.6, u => u < 0.5 ? RED : u > 0.5 ? '#58a05c' : CREAM)
+  ticks(g, 30, -1.8, 3.6, u => u < 0.5 ? CREAM : u > 0.5 ? DIM : RED)
   round(g, ['30', '20', '10', '0', '10', '20', '30'], 92, 300, -1.8, 3.6)
   g.fillStyle = DIM
   g.font = `600 60px ${FACE}`
@@ -110,7 +110,7 @@ function compass(g) {
     g.moveTo(0, -230)
     g.lineTo(62 * side, 0)
     g.lineTo(0, 230)
-    g.fillStyle = side < 0 ? RED : '#8c1c0e'
+    g.fillStyle = side < 0 ? RED : '#8c7f70'
     g.fill()
   }
 }

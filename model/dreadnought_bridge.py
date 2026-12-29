@@ -6,12 +6,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from titanic_bridge import disc
 from dreadnought import *
+from dreadnought_menace import furnace, fang, hook, scowl, skull, tusk
 
 FLOOR, CEILING, IN = BALCONY + 0.05, CAB_TOP - 0.2, CAB - 0.22
 WHEEL = V((TOWER.x + 2.85, 0, FLOOR + 1.12))
 COLOURS.update({
     "steel": ((0.075, 0.080, 0.066), 0.5), "ribs": ((0.040, 0.043, 0.038), 0.5), "overhead": ((0.075, 0.080, 0.066), 0.5), "floor": ((0.05, 0.05, 0.05), 0.6), "gun": ((0.055, 0.057, 0.058), 0.35, 1.0), "worn": ((0.30, 0.30, 0.29), 0.3, 1.0),
-    "wheel": ((0.055, 0.057, 0.058), 0.35, 1.0), "wheelworn": ((0.30, 0.30, 0.29), 0.3, 1.0), "wheelgrip": ((0.030, 0.026, 0.024), 0.6), "bezel": ((0.055, 0.057, 0.058), 0.35, 1.0), "facing": ((0.03, 0.03, 0.03), 0.4), "leather": ((0.030, 0.026, 0.024), 0.6), "warning": ((0.42, 0.03, 0.015), 0.45), "casing": ((0.60, 0.40, 0.15), 0.3, 1.0),
+    "wheel": ((0.055, 0.057, 0.058), 0.35, 1.0), "wheelworn": ((0.30, 0.30, 0.29), 0.3, 1.0), "wheelgrip": ((0.030, 0.026, 0.024), 0.6), "bezel": ((0.055, 0.057, 0.058), 0.35, 1.0), "facing": ((0.03, 0.03, 0.03), 0.4), "leather": ((0.030, 0.026, 0.024), 0.6), "warning": ((0.42, 0.03, 0.015), 0.45), "ember": ((0.9, 0.18, 0.02), 0.8), "wheeleye": ((0.6, 0.02, 0.01), 0.3), "standard": ((0.42, 0.03, 0.02), 0.9), "casing": ((0.60, 0.40, 0.15), 0.3, 1.0),
 })
 z = lambda h: FLOOR + h
 eight = lambda r: ring_of(TOWER, r)
@@ -40,7 +41,10 @@ def shell():
         f.box("ribs", (p.x, p.y, (FLOOR + CEILING) / 2), (0.20, 0.20, CEILING - FLOOR), 0.03, 2)
         q = V((*TOWER, CEILING - 0.10))
         out = V((math.cos(a), math.sin(a), 0))
-        f.tube("ribs", [q + out * 0.5, q + out * (IN - 0.1)], 0.085, 8)
+        foot = V((*TOWER, FLOOR)) + out * (IN - 0.16)
+        tusk("ribs", [q + out * 0.30 - UP * 0.02, q + out * 1.7 - UP * 0.03, q + out * 2.9 - UP * 0.16, foot + UP * 2.62 - out * 0.22, foot + UP * 2.05 - out * 0.08], 0.13, 0.02, 14)
+        for h in np.arange(0.35, 2.0, 0.27):
+            fang("gun", foot + UP * h + out * 0.05, foot + UP * (h + 0.02) - out * 0.13, 0.10, 0.10)
         rivets([V((p.x - 0.115 * out.x, p.y - 0.115 * out.y, z(h))) for h in np.arange(0.15, 3.0, 0.24)], -out, 0.018, "ribs")
     f.lathe("ribs", (*TOWER, CEILING - 0.20), (*TOWER, CEILING), [(0.62, 0), (0.70, 0.3), (0.70, 1)], 8)
     for k in range(8):
@@ -50,11 +54,27 @@ def shell():
         with at_side(k):
             for h, tall in ((SILL - FLOOR - 0.03, 0.07), (0.10, 0.18), (HEAD - FLOOR + 0.05, 0.07)):
                 f.box("ribs", (0, h, 0.05), (wide - 0.12, tall, 0.12), 0.02, 2)
-            f.box("ribs", (0, (SILL + HEAD) / 2 - FLOOR, -0.10), (0.05, HEAD - SILL, 0.09), 0.015, 2)
+            down = {0: (0.46, 0.10), 1: (0.36, 0.08), 7: (0.08, 0.36), 2: (0.24, 0.10), 6: (0.10, 0.24), 3: (0.12, 0.12), 5: (0.12, 0.12)}[k]
+            scowl(k, wide - 0.16, SILL - FLOOR, HEAD - FLOOR, *down)
+            if k:
+                f.box("ribs", (0, (SILL + HEAD) / 2 - FLOOR, -0.10), (0.05, HEAD - SILL, 0.09), 0.015, 2)
             rivets([V((u, h, 0.105)) for h in (0.10,) for u in np.arange(-wide / 2 + 0.2, wide / 2 - 0.1, 0.22)], V((0, 0, 1)), 0.018, "ribs")
     with at_side(4):
         f.box("steel", (0, (SILL + HEAD) / 2 - FLOOR, -0.02), (2 * IN * math.sin(math.pi / 8) - 0.1, HEAD - SILL + 0.1, 0.05), 0.01, 1)
         door()
+        for s in SIDES:
+            hang = lambda u, v: V((s * 1.07 + 0.72 * (u - 0.5), 2.62 - 1.75 * v + (0.10 * abs(math.sin(u * math.pi * 2.5)) if v > 0.99 else 0), 0.09 + 0.022 * math.sin(u * 9 + 2 * v)))
+            n, m = 20, 18
+            spots = [(u, 1 - v) for v in np.linspace(0, 1, m) for u in np.linspace(0, 1, n)]
+            faces = [[(i + 1) * n + k, (i + 1) * n + k + 1, i * n + k + 1, i * n + k] for i in range(m - 1) for k in range(n - 1)]
+            f.add("standard", [hang(u, 1 - v) for u, v in spots], faces, [[(1 - spots[v][0], spots[v][1]) for v in q] for q in faces])
+            f.lathe("gun", (s * 1.07 - 0.42, 2.63, 0.09), (s * 1.07 + 0.42, 2.63, 0.09), [(0.004, 0), (0.026, 0.08), (0.018, 0.1), (0.018, 0.9), (0.026, 0.92), (0.004, 1)], 12)
+    with at_side(0):
+        with f.turned((0, HEAD - FLOOR - 0.02, 0.17), "X", 14):
+            skull("worn", 0.29, "navRed", horns=[(0.50, 0.58, 0.10), (1.05, 0.80, 0.10), (1.55, 1.10, 0.24), (1.75, 1.62, 0.50)])
+    for a in (1.9, 2.75, 3.9, 4.5):
+        c = V((TOWER.x + 3.05 * math.cos(a), 3.05 * math.sin(a), CEILING - 0.05))
+        hook(c, 0.75 + 0.25 * math.sin(a * 5))
     for u in np.arange(-3.4, 3.5, 0.42):
         reach = math.sqrt(max((IN * 0.93) ** 2 - u * u, 0))
         f.box("ribs", (TOWER.x + u, 0, FLOOR + 0.012), (0.035, 2 * min(reach, 3.55), 0.022), 0.006, 1)
@@ -94,13 +114,14 @@ def helm():
             f.prism("wheel", [(0.08, -0.050), (0.40, -0.034), (0.40, 0.034), (0.08, 0.050)], -0.018, 0.018, 0.008, 2)
         with f.wall(WHEEL + V((-0.018, 0, 0)), V((0, math.cos(a), math.sin(a))), side):
             f.prism("wheelgrip", [(0.17, -0.016), (0.33, -0.011), (0.33, 0.011), (0.17, 0.016)], -0.0195, 0.0195, 0.002, 1)
-        for at_ in (a, a + math.tau / 10):
-            f.lathe("wheel", spin(at_, 0.455), spin(at_, 0.52), [(0.026, 0), (0.026, 0.8), (0.020, 1)], 18)
-            f.lathe("wheelgrip", spin(at_, 0.505), spin(at_, 0.64), [(0.019, 0), (0.026, 0.2), (0.027, 0.7), (0.022, 1)], 18)
-            f.lathe("wheelworn", spin(at_, 0.635), spin(at_, 0.665), [(0.025, 0), (0.025, 0.6), (0.010, 1)], 18)
+        for at_, long in ((a, 0.235), (a + math.tau / 10, 0.13)):
+            with f.wall(WHEEL, V((0, math.cos(at_), math.sin(at_))), V((0, -math.sin(at_), math.cos(at_)))):
+                f.lathe("wheel", (0.445, 0, 0), (0.50, 0, 0), [(0.034, 0), (0.030, 0.8), (0.022, 1)], 18)
+                hooked = 0.05 if long > 0.2 else 0.0
+                f.prism("wheelworn", [(0.47, -0.026), (0.47 + long * 0.35, -0.040), (0.47 + long * 0.7, -0.018), (0.47 + long, hooked), (0.47 + long * 0.6, 0.030), (0.47, 0.026)], -0.009, 0.009, 0.007, 2)
     f.lathe("wheel", WHEEL + V((-0.075, 0, 0)), WHEEL + V((0.04, 0, 0)), [(0.045, 0), (0.095, 0.14), (0.115, 0.4), (0.115, 1)], 40)
-    bolt_line([spin(a, 0.092, -0.052) for a in np.linspace(0, math.tau, 8, endpoint=False)], (-1, 0, 0), 0.012, "wheelworn")
-    f.lathe("wheelworn", WHEEL + V((-0.110, 0, 0)), WHEEL + V((-0.065, 0, 0)), [(0.004, 0), (0.026, 0.25), (0.036, 0.7), (0.036, 1)], 6)
+    with f.wall(WHEEL + V((-0.115, 0, 0.006)), (0, -1, 0), UP):
+        skull("wheelworn", 0.115, "wheeleye", (48, 40))
 
 
 def throttle(y):
@@ -115,7 +136,8 @@ def throttle(y):
             f.rod("worn", arc(0.39, a, d), arc(0.425, a, d), 0.008, 6)
     for d, a in ((-0.058, 0.42), (0.058, 0.30)):
         f.lathe("gun", arc(0.30, a, d), arc(0.86, a, d), [(0.024, 0), (0.019, 0.5), (0.015, 1)], 14)
-        f.lathe("warning", arc(0.84, a, d), arc(1.00, a, d), [(0.016, 0), (0.033, 0.15), (0.037, 0.5), (0.033, 0.85), (0.004, 1)], 20)
+        with f.wall(arc(0.90, a, d), (0, -1, 0), (arc(1.0, a, d) - arc(0.9, a, d)).normalized()):
+            skull("worn", 0.056, "navRed", (32, 28))
         f.rod("worn", arc(0.70, a, d) + V((-0.045, 0, 0)), arc(0.84, a, d) + V((-0.05, 0, 0)), 0.008, 8)
     bolt_line([(x + a, y + 0.172 * s, FLOOR + b) for s in SIDES for a in (-0.27, 0.27) for b in (0.08, 0.44)], (0, 1, 0), 0.018)
 
@@ -145,6 +167,8 @@ def console():
                     f.lathe("gun", (u, 0.09, 0.02), (u, 0.09, 0.042), [(0.028, 0), (0.024, 1)], 20)
                     f.lathe("navRed" if n in (0, 1, 3) else "lamp", (u, 0.09, 0.040), (u, 0.09, 0.062), [(0.020, 0), (0.017, 0.5), (0.002, 1)], 18)
             bolt_line([(u, 0.62, 0.41) for u in np.linspace(-wide / 2 + 0.12, wide / 2 - 0.12, 9)], V((0, -0.55, 0.83)), 0.018)
+            for u in np.linspace(-wide / 2 + 0.10, wide / 2 - 0.10, 17):
+                fang("gun", (u, 0.80, 0.505), (u, 0.62 - 0.05 * math.sin(u * 7), 0.52), 0.12, 0.07)
             for u in (-0.9, -0.3, 0.3, 0.9):
                 f.tube("pipe", [V((u, 0.02, 0.10)), V((u, 0.40, 0.10))], 0.036, 10)
                 f.lathe("gun", (u, 0.17, 0.10), (u, 0.23, 0.10), [(0.052, 0), (0.052, 1)], 14)
@@ -182,10 +206,9 @@ def firing_board():
                 f.lathe("warning" if n % 3 == 0 else "gun", (u, 0.33, 0.22), (u, 0.46, 0.22), [(0.083, 0), (0.078, 0.3), (0.045, 0.75), (0.006, 1)], 24)
     for k in (2, 6):
         with at_side(k):
-            for h in (0.55, 0.95):
-                f.box("ribs", (0, h, 0.10), (2.3, 0.16, 0.18), 0.02, 2)
-            for u in (-0.75, 0.0, 0.75):
-                f.tube("pipe", f.curve([V((u, 0.05, 0.20)), V((u, 0.70, 0.20)), V((u, 1.10, 0.20)), V((u + 0.12, 1.30, 0.20)), V((u + 0.40, 1.34, 0.16))], 6), 0.045, 12)
+            furnace()
+            for u in (-1.28, 1.28):
+                f.tube("pipe", f.curve([V((u, 0.05, 0.20)), V((u, 0.70, 0.20)), V((u, 1.10, 0.20)), V((u * 0.93, 1.30, 0.20)), V((u * 0.70, 1.34, 0.12))], 6), 0.045, 12)
                 f.lathe("gun", (u, 0.70, 0.20), (u, 0.76, 0.20), [(0.066, 0), (0.066, 1)], 16)
                 with f.wall((u, 0.73, 0.27), (1, 0, 0), (0, 1, 0)):
                     f.torus("warning", (0, 0, 0.05), (0, 0, 1), 0.085, 0.013, 32, 8)

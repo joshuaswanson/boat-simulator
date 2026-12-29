@@ -7,6 +7,7 @@ import { createPennants, paintBanner } from './dreadnought-colours.js'
 import { Ironclad } from './dreadnought-motion.js'
 import { BRIDGE_FLOOR, CEILING, DECK, LINES, ROOM, STEERING, STERN, TOWER_X } from './dreadnought-plan.js'
 import { indoors, skin, worn } from './dreadnought-skin.js'
+import { printGauges } from './dreadnought-dials.js'
 import { createField } from './field.js'
 import { createFunnelSmoke } from './funnel-smoke.js'
 import { createLamps } from './lamps.js'
@@ -14,7 +15,6 @@ import { createWalls } from './motoryacht-rain.js'
 import { openWater } from './open-water.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { createSplashes } from './spectacle.js'
-import { printDials } from './titanic-dials.js'
 import { rainfall } from './weather.js'
 import { UNWIPED, wetGlass } from './wipers.js'
 
@@ -24,18 +24,18 @@ const INSIDE = new THREE.Box3(new THREE.Vector3(TOWER_X - ROOM, BRIDGE_FLOOR, -R
 
 export const framing = {
   scale: 5.6, makesItsOwnSpray: true, softest: 1.15,
-  outside: new THREE.Vector3(84, 40, 76), target: new THREE.Vector3(0, 13, 0), nearest: 14, indoors: true, farthest: 460, clearance: 1,
+  outside: new THREE.Vector3(84, 40, 76), target: new THREE.Vector3(0, 13, 0), nearest: 14, indoors: true, farthest: 460, lowest: 1.3,
   closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25,
   astern: new THREE.Vector3(-104, 36, 44), asternTarget: new THREE.Vector3(0, 13, 0), arrived: 1.4, riding: [36, 130],
   shadow: { left: -58, right: 58, top: 56, bottom: -44, near: -70, far: 150 }, softness: 0.07, sunTarget: 12, room: 26,
-  seat: { eye: new THREE.Vector3(-1.15, BRIDGE_FLOOR + 1.74, 0), roundTheSheet: 0, lookAhead: -0.10, steadying: 0.05 },
+  seat: { eye: new THREE.Vector3(TOWER_X + 1.15, BRIDGE_FLOOR + 1.74, 0), roundTheSheet: 0, lookAhead: -0.10, steadying: 0.05 },
 }
 
 const LAMPS = [
-  { x: -6.9, y: 42.8, z: 0, size: 0.4, colour: WHITE }, { x: -1.2, y: 26.85, z: 6.15, size: 0.42, colour: 0x18ff60 }, { x: -1.2, y: 26.85, z: -6.15, size: 0.42, colour: 0xff2a18 },
-  ...[-1, 1].flatMap(side => [[8.2, 17.2, 6.75], [-8.4, 17.5, 6.45], [-14, 17.5, 6.45], [-17.75, 17.2, 1.45]].map(([x, y, z]) => ({ x, y, z: z * side, size: 0.24, colour: WARM }))),
+  { x: -6.7, y: 40.7, z: 0, size: 0.4, colour: WHITE }, { x: -3.2, y: 27.25, z: 5.45, size: 0.42, colour: 0x18ff60 }, { x: -3.2, y: 27.25, z: -5.45, size: 0.42, colour: 0xff2a18 },
+  ...[-1, 1].flatMap(side => [[8.0, 18.7, 6.8], [-10.2, 17.2, 5.6], [-14, 17.2, 5.6], [-16.3, 16.9, 1.45]].map(([x, y, z]) => ({ x, y, z: z * side, size: 0.24, colour: WARM }))),
 ]
-const SMOKING = [2.7, -2.7].map(z => new THREE.Vector3(-22.4, 31.6, z)), PENNANTS = [[1.9, 38.3, 4.3, 3.6, 1.05], [-17, 36.6, 0, 4.0, 1.15], [-17, 35.1, 0, 4.0, 1.15]]
+const SMOKING = [2.6, -2.6].map(z => new THREE.Vector3(-22.2, 31.1, z)), PENNANTS = [[2.15, 37.2, 4.3, 3.6, 1.05], [-15.9, 35.3, 0, 4.0, 1.15], [-15.9, 33.8, 0, 4.0, 1.15]]
 
 async function loadPicture(renderer, name) {
   const map = await new THREE.TextureLoader().loadAsync(`dreadnought/${name}.webp`)
@@ -112,7 +112,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     worn.uWet.value = damp(worn.uWet.value, rainfall(), rainfall() > worn.uWet.value ? 0.6 : 0.03, dt)
     worn.uTime.value = t
     washed.uWay.value = Math.abs(ship.speed)
-    wheel.rotation.x = worn.uTurned.value = 4.2 * ship.rudder
+    wheel.rotation.x = 2.6 * ship.rudder
     worn.uBreeze.value = smoothstep(weather.wind, 2, 26)
     pennants.stream(drift, ship.heading)
     smoke.advance(dt)
@@ -130,7 +130,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       const models = new GLTFLoader().setPath('dreadnought/').setMeshoptDecoder(MeshoptDecoder), whole = new THREE.Group(), panes = [], turning = []
       const [{ scene: ironclad }, { scene: bridge }, ...light] = await Promise.all([models.loadAsync('dreadnought.glb'), models.loadAsync('bridge.glb'), ...['day', 'lamps', 'bridge-day', 'bridge-lamps'].map(name => loadPicture(renderer, name))])
       ;[worn.uDay.value, worn.uLamps.value, indoors.uDay.value, indoors.uLamps.value] = light
-      const prints = { dials: printDials(), banner: paintBanner() }
+      const prints = { dials: printGauges(), banner: paintBanner() }
       dress(ironclad, name => skin(name, { prints }), panes)
       dress(bridge, name => skin(name, { lights: indoors, inside: true, prints }), panes)
       bridge.traverse(part => { if (part.isMesh && part.material.name.startsWith('wheel')) turning.push(part) })

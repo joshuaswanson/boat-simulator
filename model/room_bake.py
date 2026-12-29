@@ -6,11 +6,12 @@ from bpy_extras.mesh_utils import mesh_linked_uv_islands
 from room_kit import *
 
 
-def look(name, eye, to, lens=24, size=(1500, 940), exposure=0.9):
+def look(name, eye, to, lens=24, size=(1500, 940), exposure=0.9, shift=(0, 0)):
     scene = bpy.context.scene
     camera = bpy.data.objects.new(name, bpy.data.cameras.new(name))
     scene.collection.objects.link(camera)
     camera.data.sensor_width, camera.data.lens, camera.data.clip_start = 36, lens, 0.02
+    camera.data.shift_x, camera.data.shift_y = shift
     camera.location = eye
     camera.rotation_euler = (V(to) - V(eye)).to_track_quat("-Z", "Y").to_euler()
     scene.camera = camera

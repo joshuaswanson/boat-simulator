@@ -193,46 +193,6 @@ def glazed(path, tall=1.1, side=None, mat="railglass"):
         block("rail", (p.x - 0.03, p.y - 0.03, p.z), (p.x + 0.03, p.y + 0.03, p.z + tall), "tb")
 
 
-def lifeboats():
-    """seven enclosed boats a side, hung from their davits in the recess"""
-    for side in SIDES:
-        for k in range(7):
-            x = -80.5 + 23.0 * k
-            lifeboat(V((x, side * 16.95, CABINS - 2.15)), side)
-            for dx in (-5.2, 5.2):
-                block("white", (x + dx - 0.22, side * 14.2, CABINS - 1.0), (x + dx + 0.22, side * 18.1, CABINS - SLAB), "t")
-                block("white", (x + dx - 0.18, side * 17.6, CABINS - 1.35), (x + dx + 0.18, side * 18.1, CABINS - 0.9), "t")
-                f.tube("wire", [V((x + dx, side * 16.95, CABINS - 1.0)), V((x + dx, side * 16.95, CABINS - 1.75))], 0.04, 6)
-
-
-def lifeboat(c, side):
-    long, wide = 7.6, 1.62
-    full = lambda u: max(1 - abs(u) ** 3.4, 0.0) ** 0.55
-    us = [math.sin(math.pi / 2 * t) for t in np.linspace(-1, 1, 25)]
-
-    def ring(u):
-        w, up = wide * max(full(u), 0.02), 0.25 * u * u
-        lower = [(math.cos(a), math.sin(a)) for a in np.linspace(0, -math.pi / 2, 7)]
-        upper = [(math.cos(a), math.sin(a)) for a in np.linspace(math.pi / 2, 0, 7)]
-        half = [(w * max(p, 0) ** 0.62, 1.15 * max(full(u), 0.25) * s * abs(s) ** 0.1 + up if s < 0 else 0) for p, s in lower]
-        top = [(w * max(p, 0) ** 0.70 * 0.985, 1.30 * max(full(u), 0.06) ** 0.8 * s) for p, s in upper]
-        return [V((c.x + u * long, c.y + y, c.z + z)) for y, z in half], [V((c.x + u * long, c.y + y, c.z + z)) for y, z in top]
-
-    rings = [ring(u) for u in us]
-    for s in SIDES:
-        turned = lambda rows: [[V((p.x, c.y + s * (p.y - c.y), p.z)) for p in row] for row in rows]
-        sheet("white", turned([a for a, _ in rings]), c)
-        sheet("orange", turned([b for _, b in rings]), c)
-        strip("iron", [V((c.x + u * long, c.y + s * wide * max(full(u), 0.02), c.z)) for u in us[1:-1]], 0.12, 0.06, (0, s, 0), 0.02)
-        for u in np.linspace(-0.62, 0.62, 8):
-            w = wide * full(u)
-            with f.wall((c.x + u * long, c.y + s * (w * 0.93), c.z + 0.60), (-s, 0, 0), (0, -s * 0.55, 1)):
-                f.add("glass", [V((p.x, p.y, 0.055)) for p, _ in f.rounded_path(0.95, 0.42, 0.10, 3)], [list(range(16))])
-    block("orange", (c.x - 5.6, c.y - 0.55, c.z + 1.0), (c.x - 4.2, c.y + 0.55, c.z + 1.75))
-    for dx in (-0.28, 0.28):
-        f.add("glass", [V((c.x - 4.19, c.y + dx + u, c.z + v)) for u, v in ((-0.2, 1.42), (0.2, 1.42), (0.2, 1.68), (-0.2, 1.68))], [[0, 1, 2, 3]])
-
-
 def staterooms():
     """eight floors of cabins behind their balconies"""
     for k in range(FLOORS + 1):
@@ -268,14 +228,6 @@ def balcony(x, side, z, top, i, k):
         quad(glass_, (a, out + side * 0.015, z + 0.10), (b, out + side * 0.015, z + 0.10), (b, out + side * 0.015, z + 2.20), (a, out + side * 0.015, z + 2.20), (0, side, 0))
     if (i * 7 + k * 3) % 3 == 0:
         block("lamp", (x + PITCH / 2 - 0.09, side * (CABIN_WALL + 0.5), top - 0.03), (x + PITCH / 2 + 0.09, side * (CABIN_WALL + 0.68), top), "t")
-    for dx, turn in ((0.62, 0.10), (2.05, -0.12)):
-        cx, cy = x + dx + 0.1 * R.random(), side * (CABIN_WALL + 0.80 + 0.12 * R.random())
-        block("chair", (cx - 0.28, cy - 0.28, z + 0.36), (cx + 0.28, cy + 0.28, z + 0.42), "b")
-        block("chair", (cx - 0.28, cy - side * 0.28, z + 0.42), (cx + 0.28, cy - side * 0.34, z + 0.98), "b")
-        for ex in (-0.25, 0.25):
-            block("table", (cx + ex - 0.02, cy - 0.26, z), (cx + ex + 0.02, cy + 0.26, z + 0.37), "tb")
-    block("table", (x + 1.32, side * (CABIN_WALL + 0.75), z + 0.44), (x + 1.74, side * (CABIN_WALL + 1.17), z + 0.48))
-    block("table", (x + 1.50, side * (CABIN_WALL + 0.93), z), (x + 1.56, side * (CABIN_WALL + 0.99), z + 0.44), "tb")
 
 
 def along_path(path, spacing, start=0.0):
@@ -740,41 +692,15 @@ def slides():
             f.tube("white", [V((p.x, p.y, LIDO)), V((p.x, p.y, p.z - 0.62))], 0.13, 10)
 
 
-def lounger(x, y, z, turn, back=0.55):
-    """a sunbed on a pale frame, its head raised"""
-    c, sn = math.cos(turn), math.sin(turn)
-    at = lambda u, v, h: V((x + u * c - v * sn, y + u * sn + v * c, z + h))
-    for mat, half, low, high in (("chair", 0.29, 0.31, 0.38), ("table", 0.33, 0.27, 0.31)):
-        side_ = [(-0.95, low), (0.32, low), (0.95, low + back), (0.92, high + back), (0.30, high), (-0.95, high)]
-        n = len(side_)
-        verts = [at(u, v, h) for v in (-half, half) for u, h in side_]
-        f.add(mat, verts, [[0, 1, 4, 5], [1, 2, 3, 4], [n + 5, n + 4, n + 1, n], [n + 4, n + 3, n + 2, n + 1]] + [[(k + 1) % n, k, n + k, n + (k + 1) % n] for k in range(n)])
-    for u in (-0.8, 0.45):
-        for v in (-0.27, 0.27):
-            p = at(u, v, 0)
-            block("table", (p.x - 0.022, p.y - 0.022, z), (p.x + 0.022, p.y + 0.022, z + 0.3), "tb")
-
-
 def parasol_stand(x, y, z):
     """the foot and pole; the viewer hoists the canopy itself"""
     f.lathe("white", (x, y, z), (x, y, z + 2.5), [(0.26, 0), (0.26, 0.03), (0.03, 0.035), (0.03, 1)], 10)
 
 
-def sunbathing():
-    """the sunbeds, in rows round the pools and along the sun deck"""
-    face = lambda side: side * math.pi / 2
+def parasol_stands():
     for side in SIDES:
-        for x in np.arange(3.0, 57.0, 1.05):
-            if abs(x - 29) > 4.2:
-                lounger(x, side * 9.2, LIDO, face(side))
-        for x in np.arange(-6.0, 54.0, 1.15):
-            lounger(x, side * 15.9, SUN, face(-side), 0.5)
         for x in np.arange(-4.0, 54.0, 5.75):
             parasol_stand(x + 0.58, side * 14.6, SUN)
-        for x in np.arange(-105.5, -98.0, 1.1):
-            lounger(x, side * 11.0, LIDO, face(side))
-        for x in np.arange(-86.0, -64.0, 1.15):
-            lounger(x, side * 15.4, LIDO, face(-side), 0.5)
         for x in np.arange(-82.0, -64.0, 5.75):
             parasol_stand(x + 0.6, side * 13.9, LIDO)
 
@@ -851,7 +777,7 @@ VIEWS = {
     "whole": ((215, 175, 80), (0, 0, 20), 40), "bow": ((205, 60, 24), (95, 0, 22), 40), "stern": ((-215, 80, 62), (-85, 0, 26), 40), "side": ((0, 330, 40), (0, 0, 24), 40), "cabins": ((10, 62, 32), (0, 18, 26), 38), "boats": ((-70, 48, 16), (-62, 16, 15), 32),
     "lido": ((70, 26, 66), (20, 0, 41), 32), "pool": ((58, 6, 45.6), (10, 0, 42), 24), "slides": ((-128, 26, 62), (-94, 0, 46), 32), "aft": ((-150, 0, 58), (-100, 0, 42), 34), "bridge": ((140, 26, 38), (103, 0, 30), 40), "fore": ((112, 7, 36), (130, 0, 15), 22), "funnel": ((-40, 40, 66), (-74, 0, 54), 38), "terraces": ((-190, 22, 34), (-130, 0, 26), 40), "above": ((0.01, 0, 260), (0, 0, 0), 32),
 }
-PARTS = (shell, hull_windows, names, promenade, lifeboats, staterooms, foredeck, bridge, lido, gallery, bars, solarium, big_screen, buffet, funnel, radomes, mast, slides, sunbathing, rafts, emblem, fittings, running_gear)
+PARTS = (shell, hull_windows, names, promenade, staterooms, foredeck, bridge, lido, gallery, bars, solarium, big_screen, buffet, funnel, radomes, mast, slides, parasol_stands, rafts, emblem, fittings, running_gear)
 
 
 def picture_it(names_):

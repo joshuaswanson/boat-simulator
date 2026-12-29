@@ -11,6 +11,8 @@ export const indoors = { ...worn, uDay: { value: null }, uLamps: { value: null }
 
 const CABIN_LIGHT = { color: 0x0b0a08, roughness: 0.05, emissive: 0xffffff, glow: 0.95, face: 'inhabited' }
 const LOOKS = {
+  paper_plain: { color: 0xe4e1d6, roughness: 0.85 }, tintedglass: { color: 0x1a1613, roughness: 0.08 },
+  nameStar: { color: 0x10314f, roughness: 0.4, both: true }, namePort: { color: 0x10314f, roughness: 0.4, both: true }, rope: { color: 0xc9c2a8, roughness: 0.9, thread: true },
   hull: { color: 0xeceeee, roughness: 0.32, face: 'liveried', unlamped: true }, boot: { color: 0x12304e, roughness: 0.55, face: 'plated', unlamped: true }, white: { color: 0xecedec, roughness: 0.40, face: 'painted' }, cabin: { color: 0xd9d5cc, roughness: 0.6 }, divider: { color: 0xe4e6e6, roughness: 0.5 }, soffit: { color: 0xdfe0de, roughness: 0.65 },
   deck: { color: 0x9a7350, roughness: 0.66, face: 'planked' }, green: { color: 0x4d7768, roughness: 0.8, face: 'trodden' }, court: { color: 0x3d6890, roughness: 0.75, face: 'trodden' }, track: { color: 0x96432f, roughness: 0.8, face: 'trodden' }, roof: { color: 0xb4b8b9, roughness: 0.75, face: 'trodden' },
   trim: { color: 0xecedec, roughness: 0.40, open: true }, seam: { color: 0xa9adaf, roughness: 0.5, open: true }, pane: { color: 0x070a0c, roughness: 0.04, open: true }, litpane: { ...CABIN_LIGHT, open: true },
@@ -150,7 +152,7 @@ export function skin(name, { lights = worn, inside = false, print } = {}) {
     Object.assign(shader.uniforms, lights)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}vLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}vLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\n#ifdef USE_INSTANCING\ntoShip = toShip * instanceMatrix;\n#endif\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}float square_(float v) { return v * v; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0)) * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${FACES[face] ?? ''}`)

@@ -6,6 +6,8 @@ import { breaker } from './breaker.js'
 import { createField } from './field.js'
 import { CruiseShip } from './cruise-motion.js'
 import { BRIDGE_FLOOR, CABINS, FOREDECK, FUNNEL_TOP, LIDO, LINES, STEERING, STERN, SUN, WHEELHOUSE } from './cruise-plan.js'
+import { hangBoats } from './cruise-boats.js'
+import { createFurniture } from './cruise-furniture.js'
 import { createParasols } from './cruise-parasols.js'
 import { createPools } from './cruise-pools.js'
 import { mountScreens } from './freighter-screens.js'
@@ -68,8 +70,8 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   const ship = new CruiseShip(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const running = { uHigh: { value: 1 }, uLit: worn.uLit, uTime: worn.uTime, uWet: worn.uWet }, smoke = createFunnelSmoke(SMOKING, ship, drift, 0.55), wheel = new THREE.Group()
   const middle = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.negate())
-  let sounder, screens, slam = 0, sinceSplash = 9
-  const parasols = createParasols(ship), pools = createPools(ship, { uTime: worn.uTime }, slop)
+  let sounder, screens, boats, slam = 0, sinceSplash = 9
+  const parasols = createParasols(ship), furniture = createFurniture(ship), pools = createPools(ship, { uTime: worn.uTime }, slop)
   fromStern.position.x = STERN
   wheel.position.copy(STEERING)
   model.position.x = -STERN
@@ -133,6 +135,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     smoke.advance(dt)
     pools.advance(dt)
     parasols.advance(t, dt)
+    furniture.advance(t, dt)
   }
 
   return {
@@ -145,8 +148,9 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     },
     async load() {
       const models = new GLTFLoader().setPath('cruise/').setMeshoptDecoder(MeshoptDecoder), whole = new THREE.Group(), panes = [], turning = []
-      const [{ scene: liner }, { scene: bridge }, ...light] = await Promise.all([models.loadAsync('cruise.glb'), models.loadAsync('bridge.glb'), ...['day', 'lamps', 'bridge-day', 'bridge-lamps'].map(name => loadPicture(renderer, name))])
+      const [{ scene: liner }, { scene: bridge }, { scene: tender }, ...light] = await Promise.all([models.loadAsync('cruise.glb'), models.loadAsync('bridge.glb'), models.loadAsync('boat.glb'), ...['day', 'lamps', 'bridge-day', 'bridge-lamps', 'boat-day', 'boat-lamps'].map(name => loadPicture(renderer, name))])
       ;[worn.uDay.value, worn.uLamps.value, indoors.uDay.value, indoors.uLamps.value] = light
+      boats = hangBoats(tender, light.slice(4))
       dress(liner, name => skin(name), panes)
       dress(bridge, name => skin(name, { lights: indoors, inside: true }), panes)
       bridge.traverse(part => { if (part.isMesh && part.material.name.startsWith('wheel')) turning.push(part) })
@@ -158,7 +162,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       facing.removeFromParent()
       for (const part of turning) wheel.attach(part)
       const { roofs, glass } = createWalls(whole, panes), wet = wetGlass(glass, worn.uWet, worn.uTime, { front: 1000, floor: 0, middle: 0 }, UNWIPED)
-      model.add(whole, ...screens.parts, pools.group, parasols.mesh, wet, createLamps(LAMPS, running), createSplashes(roofs, running, { count: 9000, above: FOREDECK - 0.4, dry: INSIDE, smallest: 0 }))
+      model.add(whole, ...screens.parts, pools.group, parasols.mesh, furniture.group, boats.group, wet, createLamps(LAMPS, running), createSplashes(roofs, running, { count: 9000, above: FOREDECK - 0.4, dry: INSIDE, smallest: 0 }))
       sounder = createSounder(renderer, boat, model)
       return { hull: { ...LINES, kind: 'cruise' }, deck: { cell: 1, start: 0, columns: 2, rows: 2, top: flat, below: flat, hooded: flat } }
     },
@@ -171,12 +175,14 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       ship.renew()
       pools.renew()
       parasols.renew()
+      furniture.renew()
       smoke.clear()
     },
     sound(camera) {
       running.uHigh.value = renderer.domElement.height
       worn.uToShip.value.copy(model.matrixWorld).invert()
       sounder(camera)
+      boats.seen(camera.position.distanceTo(boat.position))
     },
     advance(t, dt, helm, throttle) {
       ship.step(t, dt, helm, throttle)

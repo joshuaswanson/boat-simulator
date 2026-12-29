@@ -284,16 +284,19 @@ def circle(x, y, r, n=40):
     return [(x + r * math.cos(k * math.tau / n), y + r * math.sin(k * math.tau / n)) for k in range(n)]
 
 
-def lettering(text, high, thick, mat, face="Georgia.ttf"):
+def lettering(text, high, thick, mat, face="Georgia.ttf", mirrored=False, painted=False):
     """raised letters centred on the current frame's origin, reading along local x"""
     curve = bpy.data.curves.new("letters", "FONT")
     curve.body, curve.size, curve.extrude, curve.bevel_depth, curve.bevel_resolution = text, high, thick, thick * 0.35, 1
-    curve.align_x, curve.align_y, curve.resolution_u, curve.space_character = "CENTER", "CENTER", 5, 1.14
+    if painted:
+        curve.extrude, curve.bevel_depth = 0, 0
+    curve.align_x, curve.align_y, curve.resolution_u, curve.space_character = "CENTER", "CENTER", 2 if painted else 5, 1.14
     curve.font = bpy.data.fonts.load(f"/System/Library/Fonts/Supplemental/{face}", check_existing=True)
     ob = bpy.data.objects.new("letters", curve)
     bpy.context.scene.collection.objects.link(ob)
     mesh = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    f.add(mat, [v.co.copy() for v in mesh.vertices], [list(p.vertices) for p in mesh.polygons])
+    way = -1 if mirrored else 1
+    f.add(mat, [V((v.co.x * way, v.co.y, v.co.z)) for v in mesh.vertices], [list(p.vertices)[::way] for p in mesh.polygons])
     bpy.data.objects.remove(ob)
 
 

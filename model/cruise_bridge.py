@@ -6,10 +6,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import freighter_bridge as standard
 from cruise import *
+from cruise_bridge_fit import FITTINGS
 from room_kit import binoculars, chair, mug
 
 COLOURS.update({k: v for k, v in standard.COLOURS.items() if k not in COLOURS})
-COLOURS.update({"floor": ((0.10, 0.115, 0.13), 0.6), "desk": ((0.62, 0.63, 0.62), 0.4), "liner": ((0.70, 0.70, 0.67), 0.5), "wood": ((0.34, 0.20, 0.10), 0.35), "bench": ((0.13, 0.14, 0.15), 0.5), "clearfloor": ((0.6, 0.65, 0.65), 0.02)})
+COLOURS.update({"floor": ((0.10, 0.115, 0.13), 0.6), "desk": ((0.62, 0.63, 0.62), 0.4), "liner": ((0.70, 0.70, 0.67), 0.5), "wood": ((0.34, 0.20, 0.10), 0.35), "bench": ((0.13, 0.14, 0.15), 0.5), "clearfloor": ((0.6, 0.65, 0.65), 0.02), "paper_plain": ((0.78, 0.77, 0.72), 0.8), "tintedglass": ((0.10, 0.09, 0.08), 0.08), "leather": ((0.045, 0.065, 0.10), 0.5), "wheelsteel": ((0.62, 0.63, 0.63), 0.25)})
 AFT, TOP = 98.96, BRIDGE_FLOOR + 2.54
 AHEAD, RISE = 109.45 - standard.HOUSE_FORE, BRIDGE_FLOOR - standard.FLOOR
 STEERING = standard.STEERING + V((AHEAD, 0, RISE))
@@ -126,8 +127,8 @@ def wings():
                     f.lathe("keys", (u, -0.143, 0.12), (u, -0.128, 0.165), [(0.016, 0), (0.022, 0.5), (0.010, 1)], 14)
 
 
-BRIDGE_PARTS = (shell, consoles, safety_centre, wings)
-INSIDE_VIEWS = {"helm": ((104.8, 0, z(1.75)), (109.5, 0, z(1.20)), 20), "aft": ((108.4, 3.0, z(1.8)), (99.5, -3.0, z(1.0)), 18), "wing": ((103.4, 11.0, z(1.75)), (102.4, 21, z(0.9)), 18), "wide": ((100.0, 10.5, z(2.0)), (106, -4, z(0.9)), 18)}
+BRIDGE_PARTS = (shell, consoles, safety_centre, wings, *FITTINGS)
+INSIDE_VIEWS = {"helm": ((104.8, 0, z(1.75)), (109.5, 0, z(1.20)), 20), "aft": ((108.4, 3.0, z(1.8)), (99.5, -3.0, z(1.0)), 18), "port": ((103.2, 11.0, z(1.75)), (99.0, 14.6, z(1.0)), 19), "star": ((103.4, -10.6, z(1.75)), (99.0, -14.8, z(0.95)), 18), "keys": ((101.0, -10.9, z(1.6)), (99.0, -10.9, z(1.1)), 24), "brew": ((101.0, 15.0, z(1.55)), (99.2, 15.7, z(1.0)), 24), "flags": ((101.2, 11.0, z(1.6)), (99.0, 11.0, z(1.2)), 26), "wing": ((103.4, 11.0, z(1.75)), (102.4, 21, z(0.9)), 18), "wide": ((100.0, 10.5, z(2.0)), (106, -4, z(0.9)), 18)}
 
 
 if __name__ == "__main__":

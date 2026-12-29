@@ -4,6 +4,7 @@ export const BOATS = {
   jetski: { title: 'Jet ski', fetch: () => import('./jetski.js') },
   airboat: { title: 'Airboat', fetch: () => import('./airboat.js') },
   seaplane: { title: 'Seaplane', fetch: () => import('./seaplane.js') },
+  gondola: { title: 'Venetian gondola', fetch: () => import('./gondola.js') },
   landingcraft: { title: 'Landing craft', fetch: () => import('./landingcraft.js') },
   sailboat: { title: 'Sailboat', fetch: () => import('./sailboat.js') },
   yellowsub: { title: 'Submarine (Beatles)', fetch: () => import('./yellowsub.js') },

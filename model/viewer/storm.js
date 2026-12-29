@@ -3,7 +3,7 @@ import { clearTheCard } from './ashore.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createMurk, createSea, createSky, flash, seenHeight, squall, submerged, sunlit, updateSquall, setForce, weather } from './sea.js'
 import { createSunShafts } from './sun-shafts.js'
-import { createSpray, createSpindrift, createRain, shelter } from './weather.js'
+import { createSpray, createSpindrift, createRain, raiseBulwarks, shelter } from './weather.js'
 import { createLightning } from './lightning.js'
 import { createHelmView } from './helm.js'
 import { beneath, immersed } from './beneath.js'
@@ -564,6 +564,7 @@ async function start() {
     if (!paused) sound.update(t, { ship, slam: vessel.slam, pool: aboardWater.flow, camera: listener, aboard, depth, enclosed: vessel.enclosed })
     vessel.keepDry?.(shelter)
     shelter.uShelter.value.w = vessel.keepDry ? 1 : 0
+    raiseBulwarks(ship.group, vessel.bulwarks)
     if (aboard) {
       if (framing.windowed && depth > 0) shark.update(paused ? 0 : dt, depth, helm.camera)
       else shark.hide()

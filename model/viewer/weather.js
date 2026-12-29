@@ -49,6 +49,31 @@ const INDOORS = {
   fragment: 'uniform vec4 uShelter; varying vec3 vSheltered; bool indoors() { return uShelter.w > 0.5 && all(lessThan(abs(vSheltered), uShelter.xyz)); }',
 }
 
+export const bulwarks = { uToHull: { value: new THREE.Matrix4() }, uHullLow: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uHullHigh: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uHulled: { value: 0 } }
+export function raiseBulwarks(boat, blocks) {
+  bulwarks.uHulled.value = blocks ? 1 : 0
+  if (!blocks) return
+  bulwarks.uToHull.value.copy(boat.matrixWorld).invert()
+  blocks.forEach(({ low, high }, i) => {
+    bulwarks.uHullLow.value[i].set(...low)
+    bulwarks.uHullHigh.value[i].set(...high)
+  })
+}
+const BEHIND = {
+  vertex: 'uniform mat4 uToHull; uniform float uHulled; varying vec3 vSpot, vEye;',
+  fragment: `uniform vec3 uHullLow[2], uHullHigh[2]; uniform float uHulled; varying vec3 vSpot, vEye;
+      bool behindHull() {
+        if (uHulled < 0.5) return false;
+        vec3 way = vSpot - vEye;
+        way = mix(way, vec3(1e-5), lessThan(abs(way), vec3(1e-5)));
+        for (int i = 0; i < 2; i++) {
+          vec3 a = (uHullLow[i] - vEye) / way, b = (uHullHigh[i] - vEye) / way, near_ = min(a, b), far_ = max(a, b);
+          if (min(min(far_.x, far_.y), min(far_.z, 1.0)) > max(max(near_.x, near_.y), max(near_.z, 0.0))) return true;
+        }
+        return false;
+      }`,
+}
+
 export function createSpray(drift, capacity = 22000) {
   const position = new Float32Array(capacity * 3), velocity = new Float32Array(capacity * 3), look = new Float32Array(capacity * 4)
   const life = new Float32Array(capacity).fill(1), size = new Float32Array(capacity), kinds = new Array(capacity).fill(KINDS.drop)
@@ -61,7 +86,7 @@ export function createSpray(drift, capacity = 22000) {
     geometry.setAttribute(name, a)
     return a
   })
-  const uniforms = { uTorn: { value: tornWater() }, uPixel: { value: 0.001 }, ...shelter }
+  const uniforms = { uTorn: { value: tornWater() }, uPixel: { value: 0.001 }, ...shelter, ...bulwarks }
   const mesh = new THREE.Mesh(geometry, hazed(new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
@@ -69,6 +94,7 @@ export function createSpray(drift, capacity = 22000) {
       attribute vec4 look;
       uniform float uPixel;
       ${INDOORS.vertex}
+      ${BEHIND.vertex}
       varying vec2 vUv;
       varying vec3 vLook;
       varying float vFade;
@@ -87,6 +113,10 @@ export function createSpray(drift, capacity = 22000) {
           reach = size * (1.0 + min(length(v.xy) * 0.07, 0.8));
         }
         p.xy += across * position.x * width + heading * position.y * reach;
+        if (uHulled > 0.5) {
+          vSpot = (uToHull * vec4(cameraPosition + transpose(mat3(viewMatrix)) * p.xyz, 1.0)).xyz;
+          vEye = (uToHull * vec4(cameraPosition, 1.0)).xyz;
+        }
         if (kind > 1.5) p.xyz *= max(1.0 - 1.3 * size / length(p.xyz), 0.4);
         if (kind > 3.5) vFade *= 1.0 - smoothstep(0.22, 0.65, size / distance);
         vSheltered = (uToShelter * vec4(cameraPosition + transpose(mat3(viewMatrix)) * p.xyz, 1.0)).xyz;
@@ -100,8 +130,9 @@ export function createSpray(drift, capacity = 22000) {
       varying vec3 vLook;
       varying float vFade;
       ${INDOORS.fragment}
+      ${BEHIND.fragment}
       void main() {
-        if (indoors()) discard;
+        if (indoors() || vLook.y > 0.5 && behindHull()) discard;
         float age = vLook.x, kind = vLook.y, seed = vLook.z, r = length(vUv), alpha;
         vec3 water = vec3(0.50, 0.545, 0.555);
         if (kind < 0.5) {

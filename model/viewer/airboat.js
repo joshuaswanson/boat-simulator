@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { REFERENCE, airscrew, exhaust } from './airboat-engine.js'
 import { Airboat } from './airboat-motion.js'
-import { DIALS_FACE, HORN, HUB, LINES, PROP_REACH, RUDDERS, STEM, STERN, STICK, breadth, deckHeights, keelAt, needleAt } from './airboat-plan.js'
+import { BULWARKS, DIALS_FACE, HORN, HUB, LINES, PROP_REACH, RUDDERS, STEM, STERN, STICK, breadth, deckHeights, keelAt, needleAt } from './airboat-plan.js'
 import { createPropeller } from './airboat-propeller.js'
 import { skin, worn } from './airboat-skin.js'
 import { createSounder } from './beneath.js'
@@ -94,7 +94,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     stirred = Math.max(stirred - 2.5 * dt, force)
     if (fresh > 0.03) for (let i = 520 * fresh + 30; i > 0; i--) {
       const side = Math.random() < 0.5 ? -1 : 1, x = lerp(-1.2, STEM - 0.25, Math.random() ** 0.6), low = keelAt(x) + 0.05, power = (0.3 + 0.9 * Math.random() ** 1.5) * (0.5 + force)
-      boat.localToWorld(point.set(x, low, side * (breadth(x, low) + 0.08)))
+      boat.localToWorld(point.set(x, low, side * (breadth(x, low) + 0.16)))
       point.y = seenHeight(point.x, point.z) + 0.04
       const r = Math.random()
       emit(ship.speed * 0.5 + (x > 1.4 ? 1.4 * power : 0), (1.3 + 2.8 * force) * power, side * (2.0 + 3.6 * force) * power, 0.5 + 0.6 * force, r < 0.22 ? 'burst' : r < 0.40 ? 'sheet' : r < 0.46 ? 'mist' : r < 0.54 ? 'spatter' : 'drop', r < 0.54 ? 0.6 + 0.5 * force : 0.7)
@@ -144,7 +144,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   }
 
   return {
-    ship, washed, root, model: fromStern, aboardWater: deckWater,
+    ship, washed, root, model: fromStern, aboardWater: deckWater, bulwarks: BULWARKS,
     get slam() { return slam },
     get wrecked() { return goneFor > SECONDS_BEFORE_ANOTHER },
     async load() {

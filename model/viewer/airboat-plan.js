@@ -32,6 +32,11 @@ export function breadth(x, y) {
   return (at(j, i) * (1 - f) + at(j, i + 1) * f) * (1 - g) + (at(j + 1, i) * (1 - f) + at(j + 1, i + 1) * f) * g
 }
 
+export const BULWARKS = [
+  { low: [STERN + 0.04, 0, -1.04], high: [1.9, sheerAt(0) - 0.02, 1.04] },
+  { low: [1.9, 0.28, -1.0], high: [STEM - 0.12, sheerAt(2.2) - 0.02, 1.0] },
+]
+
 export function deckHeights() {
   const columns = Math.ceil(LINES.length / CELL) + 3, rows = 15, start = -CELL, inside = [], top = []
   for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) {

@@ -67,7 +67,8 @@ def hull():
         for z in [-DRAUGHT + 0.001] + levels[1:]:
             row = []
             for t in share:
-                x = lerp(post(level(x, z)), stem(level(x, z)), t)
+                guess = lerp(post(z), stem(z), t)
+                x = lerp(post(level(guess, z)), stem(level(guess, z)), t)
                 row.append(side_point(clamp(x, post(level(x, z)), stem(level(x, z)) - 1e-4), level(x, z), s))
             rows.append(row)
         sheet(lambda i: "under" if i < 11 else "strake", rows, (0, 0, 1))
@@ -745,13 +746,11 @@ def helm():
 
 def anchors():
     for s in SIDES:
-        x = 12.9
-        z = 3.9
-        y = half(x, z) + 0.20
-        top, foot = V((x + 0.4, s * (half(x + 0.4, 5.6) + 0.20), 5.6)), V((x - 1.3, s * (half(x - 1.3, 3.0) + 0.24), 2.95))
+        against = lambda x, z, off: V((x, s * (half(x, z) + off), z))
+        top, foot = against(14.3, 5.55, 0.24), against(13.75, 3.35, 0.30)
         f.lathe("iron", top, foot, [(0.07, 0), (0.09, 0.3), (0.12, 0.95), (0.13, 1)], 12)
         way = (foot - top).normalized()
-        side = way.cross(V((0, s, 0))).normalized()
+        side = (against(14.4, 3.6, 0) - against(13.1, 3.6, 0)).normalized()
         arms = [foot - way * (1.05 * (1 - math.cos(a))) + side * (1.15 * math.sin(a)) for a in np.linspace(-1.15, 1.15, 17)]
         f.tube("iron", arms, 0.10, 10)
         for end, before in ((arms[0], arms[2]), (arms[-1], arms[-3])):
@@ -766,7 +765,7 @@ def anchors():
 
 VIEWS = {
     "bow": ((34, 24, 11), (4, 0, 8), 34), "side": ((0, 66, 14), (1, 0, 13), 34), "stern": ((-36, 14, 10), (-8, 0, 8), 40), "deck": ((-15.6, 3.0, 13.4), (4, -0.6, 5.0), 24),
-    "head": ((26, 8.5, 8), (17.5, 0, 6), 42), "waist": ((7.8, -1.6, 7.6), (-6, 1.0, 4.6), 22), "helm": ((-10.75, 0, 7.1), (-4, 0, 6.5), 20), "gallery": ((-25, 7, 7), (-16.5, 0, 6.4), 40),
+    "anchor": ((19, 17, 6), (12.8, 3, 3.6), 45), "head": ((26, 8.5, 8), (17.5, 0, 6), 42), "waist": ((7.8, -1.6, 7.6), (-6, 1.0, 4.6), 22), "helm": ((-10.75, 0, 7.1), (-4, 0, 6.5), 20), "gallery": ((-25, 7, 7), (-16.5, 0, 6.4), 40),
 }
 PARTS = (hull, bulwarks, decks, balustrades, stairs, stem_and_stern, beakhead, transom, quarter_galleries, guns, masts, standing_rigging, deck_furniture, helm, anchors)
 

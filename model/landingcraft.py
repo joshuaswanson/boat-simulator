@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from motoryacht_kit import *
+from browning import browning
 from landingcraft_lines import *
 from room_bake import assemble, bake, look
 
@@ -15,7 +16,7 @@ COLOURS = {
     "floor": ((0.19, 0.20, 0.205), 0.75), "grit": ((0.05, 0.052, 0.055), 0.95), "ramp": (GREY, 0.5, 0.3), "rampin": (GREY, 0.55, 0.3), "box": ((0.205, 0.23, 0.245), 0.6), "coaming": ((0.21, 0.235, 0.25), 0.6),
     "steel": (STEEL, 0.4, 1.0), "iron": ((0.13, 0.14, 0.145), 0.55, 0.7), "wire": ((0.26, 0.25, 0.235), 0.5, 1.0), "black": ((0.02, 0.02, 0.021), 0.55), "rubber": ((0.02, 0.02, 0.02), 0.85), "bronze": ((0.42, 0.27, 0.11), 0.35, 1.0),
     "rope": ((0.36, 0.29, 0.19), 0.95), "drab": ((0.115, 0.115, 0.055), 0.7), "stencil": ((0.62, 0.60, 0.44), 0.7), "letters": ((0.68, 0.69, 0.68), 0.55), "red": ((0.42, 0.025, 0.018), 0.45), "canvas": ((0.23, 0.215, 0.14), 0.95),
-    "wood": ((0.34, 0.22, 0.12), 0.6), "gun": ((0.045, 0.047, 0.05), 0.42, 0.8), "brass": ((0.55, 0.38, 0.13), 0.35, 1.0), "dial": ((0.012, 0.012, 0.012), 0.35), "white": ((0.72, 0.72, 0.69), 0.5), "glass": ((0.6, 0.65, 0.65), 0.05),
+    "wood": ((0.34, 0.22, 0.12), 0.6), "gun": ((0.060, 0.063, 0.066), 0.46, 0.7), "gunsteel": ((0.16, 0.16, 0.158), 0.32, 0.9), "mount": ((0.10, 0.105, 0.10), 0.5), "can": ((0.105, 0.115, 0.060), 0.55), "stencil": ((0.62, 0.55, 0.25), 0.6), "webbing": ((0.27, 0.23, 0.145), 0.9), "copper": ((0.62, 0.28, 0.13), 0.3, 1.0), "grip": ((0.030, 0.028, 0.026), 0.5), "engraved": ((0.55, 0.55, 0.52), 0.5), "brass": ((0.55, 0.38, 0.13), 0.35, 1.0), "dial": ((0.012, 0.012, 0.012), 0.35), "white": ((0.72, 0.72, 0.69), 0.5), "glass": ((0.6, 0.65, 0.65), 0.05),
     "lamp": ((1.0, 0.92, 0.80), 0.3), "navRed": ((0.6, 0.02, 0.01), 0.3), "navGreen": ((0.02, 0.45, 0.1), 0.3), "wheel": ((0.05, 0.05, 0.052), 0.45), "shift": (STEEL, 0.35, 1.0), **{f"needle{k}": ((0.72, 0.72, 0.69), 0.5) for k in range(3)}, "rudder": ((0.02, 0.021, 0.022), 0.6), "screw": ((0.42, 0.27, 0.11), 0.3, 1.0),
 }
 SIDES = (1, -1)
@@ -33,53 +34,6 @@ def deck_at(x):
 
 def skin_row(s, side_, heights):
     return [on(s, side_ * side(s, lerp(chine(s)[1], sheer(s), t)), lerp(chine(s)[1], sheer(s), t)) for t in heights]
-
-
-def strip(mat, points, wide, thick, face, bevel=0.004):
-    """a flat bar bent along a line, `face` pointing out of its broad side"""
-    rows = []
-    for i, p in enumerate(points):
-        along = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]).normalized()
-        n = V(face(p) if callable(face) else face)
-        n = (n - along * n.dot(along)).normalized()
-        across = along.cross(n)
-        w, t, b = wide / 2, thick, min(bevel, wide * 0.4, thick * 0.8)
-        rows.append([p + across * u + n * h for u, h in ((-w, 0), (-w, t - b), (-w + b, t), (w - b, t), (w, t - b), (w, 0))])
-    n = len(rows[0])
-    verts = [q for row in rows for q in row]
-    faces = [[i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k] for i in range(len(rows) - 1) for k in range(n)]
-    faces += [list(range(n))[::-1], [(len(rows) - 1) * n + k for k in range(n)]]
-    bm = bmesh.new()
-    made = [bm.verts.new(v) for v in verts]
-    for q in faces:
-        bm.faces.new([made[k] for k in q])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    f.take(mat, bm)
-
-
-def plate(mat, outline, z, holes=(), up=True):
-    """a level sheet with round holes cut through it"""
-    bm = bmesh.new()
-    edges = []
-    for ring in (outline, *holes):
-        made = [bm.verts.new((x, y, z)) for x, y in ring]
-        edges += [bm.edges.new((a, b)) for a, b in zip(made, made[1:] + made[:1])]
-    bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=edges)
-    bm.normal_update()
-    for face in bm.faces:
-        if (face.normal.z > 0) != up:
-            face.normal_flip()
-    f.take(mat, bm)
-
-
-def panel(mat, points, facing):
-    """one flat sheet seen from the side `facing` points to"""
-    normal = sum(((a - points[0]).cross(b - points[0]) for a, b in zip(points[1:], points[2:])), V((0, 0, 0)))
-    f.add(mat, points if normal.dot(V(facing)) > 0 else points[::-1], [list(range(len(points)))])
-
-
-def circle(x, y, r, n=40):
-    return [(x + r * math.cos(k * math.tau / n), y + r * math.sin(k * math.tau / n)) for k in range(n)]
 
 
 def hull():
@@ -477,6 +431,8 @@ def afterdeck():
     for side_ in SIDES:
         f.box("strake", (COCKPIT_AFT + 0.012, side_ * 1.40, AFTERDECK - 0.012), (0.060, 0.43, 0.036), 0.006, 2)
         strip("strake", [V((q, side_ * (w - 0.034), AFTERDECK - 0.014)) for q, w in [(COCKPIT_AFT + 0.03, port[0][1]), *port[1:], (STERN + 0.02, port[-1][1])]], 0.085, 0.022, (0, 0, 1), 0.006)
+        shelf = [[V((q, side_ * (side(share(q, z), z) - 0.010), z)) for q, _ in port] for z in (AFTERDECK - 0.004, 1.04, 0.92)]
+        sheet("strake", shelf, (-4.3, 0, 1.0))
         c = V((x, side_ * y, 0))
         ring = lambda q, z: [c + V((q * math.cos(k * math.tau / 40), q * math.sin(k * math.tau / 40), z)) for k in range(40)]
         sheet("ply", [ring(r, z) for z in np.linspace(STAND, AFTERDECK + 0.02, 5)], c + UP * 0.8, flip=True, closed=True)
@@ -496,40 +452,36 @@ def afterdeck():
 
 
 def machine_gun(c, side_):
-    """an air-cooled .30 on the tub's ring, muzzle lashed down ahead and outboard"""
+    """a .30 Browning on a carriage that rolls round the tub's rail, laid ahead and outboard"""
     x, y, r = TUB
-    foot = c + V(((r + 0.030) * math.cos(0.75), side_ * (r + 0.030) * math.sin(0.75), AFTERDECK + 0.232))
-    f.box("iron", foot + UP * 0.012, (0.085, 0.085, 0.050), 0.008, 2)
-    f.rod("iron", foot, foot + UP * 0.17, 0.019, 16)
-    head = foot + UP * 0.19
-    aim = V((math.cos(0.52), side_ * math.sin(0.52), 0.10)).normalized()
-    across = aim.cross(UP).normalized()
-    over = across.cross(aim)
-    at = lambda u, v=0.0, w=0.0: head + aim * u + across * v + over * w
-    m = Matrix((aim, -across, over)).transposed().to_4x4()
-    m.translation = at(0, 0, 0.055)
-    f.box("iron", head, (0.05, 0.075, 0.06), 0.006, 2)
+    where, rail_ = 0.75, r + 0.030
+    foot = c + V((rail_ * math.cos(where), side_ * rail_ * math.sin(where), AFTERDECK + 0.232))
+    out = V((math.cos(where), side_ * math.sin(where), 0))
+    along = V((-out.y, out.x, 0))
+    with f.wall(foot, along, UP):
+        with f.wall((0, 0, 0), (1, 0, 0), (0, 0, -1)):
+            f.box("mount", (0, 0, 0.034), (0.150, 0.074, 0.018), 0.004, 2)
+        for u in (-0.052, 0.052):
+            for d in (-0.030, 0.030):
+                f.box("mount", (u, 0.006, d), (0.030, 0.056, 0.008), 0.002, 2)
+                f.lathe("gunsteel", (u, -0.012, d), (u, -0.012, d + math.copysign(0.010, d)), [(0.0075, 0), (0.0075, 0.7), (0.0055, 1)], 6)
+            f.rod("gunsteel", (u, 0.0225, -0.026), (u, 0.0225, 0.026), 0.0070, 16)
+            f.rod("gunsteel", (u, -0.0235, -0.026), (u, -0.0235, 0.026), 0.0070, 16)
+        f.tube("gunsteel", [(0.075, 0.034, 0), (0.092, 0.036, 0), (0.104, 0.020, 0), (0.108, -0.022, 0)], 0.0050, 10)
+        f.lathe("black", (0.108, -0.018, 0), (0.108, -0.044, 0), [(0.0060, 0), (0.0100, 0.25), (0.0100, 0.75), (0.0050, 1)], 16)
+    post = foot + UP * 0.042
+    f.lathe("mount", post, post + UP * 0.130, [(0.036, 0), (0.036, 0.06), (0.024, 0.14), (0.020, 0.30), (0.020, 1)], 28)
+    head = post + UP * 0.118
+    f.lathe("mount", head, head + UP * 0.034, [(0.0265, 0), (0.0285, 0.10), (0.0285, 0.90), (0.0265, 1)], 28)
+    f.rod("gunsteel", head + along * 0.026 + UP * 0.016, head + along * 0.058 + UP * 0.016, 0.0052, 12)
+    f.rod("gunsteel", head + along * 0.055 + UP * 0.016 - out * 0.026, head + along * 0.055 + UP * 0.016 + out * 0.026, 0.0045, 12)
+    aim = V((math.cos(0.52), side_ * math.sin(0.52), 0.05)).normalized()
+    left = UP.cross(aim).normalized()
+    over = aim.cross(left)
+    m = Matrix((aim, left, over)).transposed().to_4x4()
+    m.translation = head + UP * 0.030 + aim * 0.070 + over * 0.146
     with f.frame(m):
-        f.box("gun", (-0.10, 0, 0), (0.36, 0.060, 0.092), 0.005, 2)
-        f.box("gun", (-0.09, 0, 0.052), (0.24, 0.056, 0.016), 0.004, 2)
-        f.box("gun", (-0.292, 0, -0.004), (0.026, 0.052, 0.080), 0.005, 2)
-        f.box("gun", (-0.335, 0, -0.055), (0.030, 0.026, 0.105), 0.007, 2)
-        f.tube("gun", [(-0.300, 0, -0.030), (-0.345, 0, -0.024), (-0.372, 0, -0.052)], 0.007, 8)
-        f.rod("gun", (0.08, 0, 0.004), (0.70, 0, 0.004), 0.0215, 20)
-        for k in range(13):
-            for a in range(6):
-                t = a * math.tau / 6 + (k % 2) * math.pi / 6
-                n = V((0, math.cos(t), math.sin(t)))
-                f.lathe("black", V((0.13 + 0.040 * k, 0, 0.004)) + n * 0.0212, V((0.13 + 0.040 * k, 0, 0.004)) + n * 0.0222, [(0.0075, 0), (0.0074, 1)], 10)
-        f.rod("gun", (0.70, 0, 0.004), (0.755, 0, 0.004), 0.0125, 16)
-        f.lathe("gun", (0.685, 0, 0.004), (0.720, 0, 0.004), [(0.0235, 0), (0.0245, 0.5), (0.018, 1)], 20)
-        f.box("gun", (0.655, 0, 0.036), (0.012, 0.004, 0.030), 0.001, 1)
-        f.box("gun", (-0.20, 0, 0.080), (0.010, 0.032, 0.046), 0.002, 1)
-        f.rod("steel", (-0.12, -0.030, 0.016), (-0.12, -0.075, 0.016), 0.006, 10)
-        f.box("drab", (-0.06, 0.105, -0.040), (0.27, 0.095, 0.175), 0.006, 2)
-        f.box("iron", (-0.06, 0.042, -0.060), (0.10, 0.040, 0.012), 0.002, 1)
-        for k in range(9):
-            f.rod("brass", (-0.085, 0.036 + 0.0135 * k, 0.026 + 0.010 * math.sin(k * 0.45)), (-0.020, 0.036 + 0.0135 * k, 0.026 + 0.010 * math.sin(k * 0.45)), 0.0055, 8, r1=0.0038)
+        browning()
 
 
 def cleat(c, turn=0.0):
@@ -665,7 +617,7 @@ def stowage():
 VIEWS = {
     "whole": ((10.5, 8.5, 4.2), (0.2, 0, 0.7), 38), "bow": ((10.6, -2.6, 1.9), (3.8, 0, 0.9), 40), "quarter": ((-10.5, 7.5, 4.6), (-0.8, 0, 0.7), 38), "side": ((0, 17, 1.4), (0, 0, 0.6), 46), "top": ((0.01, 0, 17), (0, 0, 0), 46),
     "below": ((-9, 5.5, -2.4), (-3.2, 0, -0.3), 40), "cox": ((-3.12, 0.72, 2.10), (3.0, 0.1, 1.2), 17), "well": ((-0.2, 0.3, 1.9), (4.6, -0.1, 0.4), 18), "back": ((4.2, 0.3, 1.8), (-2.2, 0, 0.7), 20), "wheel": ((-3.35, 0.25, 2.0), (-2.5, 0.75, 1.15), 28),
-    "guns": ((-2.6, -1.9, 2.4), (-4.4, 0.0, 1.15), 30), "ramp": ((2.6, 0.5, 1.6), (5.1, -0.1, 0.9), 22), "port": ((5.8, 6.8, 1.5), (2.8, 1.3, 0.8), 40), "deckside": ((-0.2, 2.6, 2.4), (-1.3, 1.3, 1.2), 35), "stern": ((-9.6, -2.2, 2.0), (-4.8, 0, 0.7), 44),
+    "under": ((-3.6, -3.4, 1.15), (-4.0, -1.55, 1.05), 60), "gunL": ((-4.05, -1.55, 1.95), (-3.98, -0.62, 1.56), 40), "gunR": ((-4.65, 0.05, 1.95), (-3.95, -0.62, 1.56), 40), "gunC": ((-3.55, -0.35, 1.78), (-3.98, -0.66, 1.58), 42), "guns": ((-2.6, -1.9, 2.4), (-4.4, 0.0, 1.15), 30), "ramp": ((2.6, 0.5, 1.6), (5.1, -0.1, 0.9), 22), "port": ((5.8, 6.8, 1.5), (2.8, 1.3, 0.8), 40), "deckside": ((-0.2, 2.6, 2.4), (-1.3, 1.3, 1.2), 35), "stern": ((-9.6, -2.2, 2.0), (-4.8, 0, 0.7), 44),
 }
 PARTS = (hull, side_decks, well, ramp, engine_box, cockpit, afterdeck, fenders, winch, markings, stowage)
 

@@ -237,6 +237,53 @@ def cushion(x, y, z, long, wide, tall, mat="cushion", r=0.06, turn=0):
             f.tube("piping", [V((sx * (long / 2 - r * 0.45), sy * (wide / 2 - r * 0.45), tall / 2 + s * (tall / 2 - r * 0.45))) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 0.004, 5, closed=True)
 
 
+def strip(mat, points, wide, thick, face, bevel=0.004):
+    """a flat bar bent along a line, `face` pointing out of its broad side"""
+    rows = []
+    for i, p in enumerate(points):
+        along = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]).normalized()
+        n = V(face(p) if callable(face) else face)
+        n = (n - along * n.dot(along)).normalized()
+        across = along.cross(n)
+        w, t, b = wide / 2, thick, min(bevel, wide * 0.4, thick * 0.8)
+        rows.append([p + across * u + n * h for u, h in ((-w, 0), (-w, t - b), (-w + b, t), (w - b, t), (w, t - b), (w, 0))])
+    n = len(rows[0])
+    verts = [q for row in rows for q in row]
+    faces = [[i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k] for i in range(len(rows) - 1) for k in range(n)]
+    faces += [list(range(n))[::-1], [(len(rows) - 1) * n + k for k in range(n)]]
+    bm = bmesh.new()
+    made = [bm.verts.new(v) for v in verts]
+    for q in faces:
+        bm.faces.new([made[k] for k in q])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    f.take(mat, bm)
+
+
+def plate(mat, outline, z, holes=(), up=True):
+    """a level sheet with round holes cut through it"""
+    bm = bmesh.new()
+    edges = []
+    for ring in (outline, *holes):
+        made = [bm.verts.new((x, y, z)) for x, y in ring]
+        edges += [bm.edges.new((a, b)) for a, b in zip(made, made[1:] + made[:1])]
+    bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=edges)
+    bm.normal_update()
+    for face in bm.faces:
+        if (face.normal.z > 0) != up:
+            face.normal_flip()
+    f.take(mat, bm)
+
+
+def panel(mat, points, facing):
+    """one flat sheet seen from the side `facing` points to"""
+    normal = sum(((a - points[0]).cross(b - points[0]) for a, b in zip(points[1:], points[2:])), V((0, 0, 0)))
+    f.add(mat, points if normal.dot(V(facing)) > 0 else points[::-1], [list(range(len(points)))])
+
+
+def circle(x, y, r, n=40):
+    return [(x + r * math.cos(k * math.tau / n), y + r * math.sin(k * math.tau / n)) for k in range(n)]
+
+
 def lettering(text, high, thick, mat, face="Georgia.ttf"):
     """raised letters centred on the current frame's origin, reading along local x"""
     curve = bpy.data.curves.new("letters", "FONT")

@@ -379,6 +379,18 @@ def genoa_track():
         winch(64.5, s * (float(sheer_y(64.5)) - 1.6), float(sheer_z(64.5)) + 1.4, 0.56, 90 * s)
         box("Rail winch pad", (5.4, 5.0, 1.3), "honey", (64.5, s * (float(sheer_y(64.5)) - 1.9), float(sheer_z(64.5)) + 0.75), bevel=0.5)
 
+def sheet_tail(s, x=119):
+    """From the last turn round the primary winch, down over its base, across the coaming cap and over the inner lip into a coil that hangs clear of the cockpit side and seat."""
+    drum, cap = np.array([x, s * 43.2]), float(coaming_z(116))
+    leaves = pi if s > 0 else 0
+    turning = np.linspace(0, leaves, 12)[:-1] if leaves else []
+    P = [(drum[0] + 2.62 * np.cos(a), drum[1] + 2.62 * np.sin(a), cap + 4.75 - 0.25 * a / pi) for a in turning]
+    out = np.cos(leaves)
+    P += [(drum[0] + 2.62 * out, drum[1], cap + 4.5), (drum[0] + 2.8 * out, s * 41.3, cap + 3.5), (drum[0] + 2.4 * out, s * 39.7, cap + 1.5)]
+    P += [(116.4 + 0.9 * out * (s < 0), s * 38.6, cap + 0.72), (116.0, s * 37.80, cap + 0.52), (115.7, s * 37.42, cap - 0.2), (115.4, s * 37.1, cap - 0.9), (115.0, s * 36.7, cap - 1.4)]
+    tube("Sheet tail", catmull(P, 8), 0.24, "rope", 8)
+    rope_coil((115.0, s * 36.5, cap - 1.2), 6, 9.4, 6, (0, 1, 0), spread=1.1)
+
 def cockpit_fittings():
     for s in (1, -1):
         for x, k, wraps in ((119, 1.0, 9), (145.5, 0.86, 0)):
@@ -390,9 +402,7 @@ def cockpit_fittings():
         lathe("Winch pod", [(3.6, -8.6), (3.6, -0.7)], "white_paint", (o[0], o[1], z), seg=40)
         lathe("Winch pod cap", [(3.7, -0.8), (4.3, -0.45), (4.25, 0.1), (3.8, 0.45), (0, 0.55)], "honey", (o[0], o[1], z), seg=40)
         winch(o[0], o[1], z + 0.5, 0.84, 120 * s)
-        rope_coil((116, s * 38.6, coaming_z(116) - 0.5), 7, 13, 6, (0, 1, 0))
-        P = [(119 + 2.2, s * 43.2, coaming_z(119) + 5.0), (117, s * 39.6, coaming_z(119) + 2.0), (116, s * 38.4, coaming_z(119) - 0.5)]
-        tube("Sheet tail", catmull(P, 8), 0.24, "rope", 8)
+        sheet_tail(s)
         a = np.array([150, s * (float(sheer_y(150)) - 0.9), float(sheer_z(150)) + 4.6])
         b = np.array([119, s * 45.3, coaming_z(119) + 4.8])
         tube("Genoa sheet", catmull([b, (a + b) / 2 - [0, 0, 0.8], a, a + [30, s * 1.0, 6]], 10), 0.24, "rope", 8)

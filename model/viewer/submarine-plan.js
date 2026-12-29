@@ -9,7 +9,7 @@ export const VENTS = [72.6, 59.6, -51.0, -57.6].flatMap(x => [-0.95, 0.95].map(z
 export const SCREW = { x: -83.9, y: AXIS, z: 0 }
 export const HINGES = { rudders: { x: -76.43, y: AXIS, z: 0 }, planes: { x: -76.43, y: AXIS, z: 0 }, sailplanes: { x: 36.4, y: 6.9, z: 0 }, yokeport: { x: 36.86, y: ROOM.low[1] + 0.98, z: -0.98 }, yokestar: { x: 36.86, y: ROOM.low[1] + 0.98, z: 0.98 } }
 export const MASTS = {
-  scope: { x: 35.45, z: -0.42, tall: 6.85, eye: 17.25, girth: 0.12 }, mast: { x: 34.75, z: 0.40, tall: 6.75, girth: 0.16 }, radar: { x: 36.0, z: 0.28, tall: 3.95, girth: 0.11 }, snorkel: { x: 33.75, z: 0, tall: 3.2, girth: 0.4 },
+  scope: { x: 35.45, z: -0.42, tall: 6.85, eye: 17.25, girth: 0.12 }, mast: { x: 34.75, z: 0.40, tall: 6.75, girth: 0.16 }, radar: { x: 36.62, z: 0.28, tall: 3.95, girth: 0.11 }, snorkel: { x: 33.75, z: 0, tall: 3.2, girth: 0.4 },
 }
 
 export function breadth(x, y) {

@@ -301,12 +301,34 @@ def sail():
                 path = rounded([(-0.38, -0.95, 0.16), (0.38, -0.95, 0.16), (0.38, 0.95, 0.16), (-0.38, 0.95, 0.16)], 5)
                 f.tube("gap", [V((p.x, p.y, 0.0)) for p in path], 0.014, 6, closed=True)
                 f.box("gap", (0.24, 0, 0.0), (0.05, 0.22, 0.02), 0.008, 1)
-        for h in np.arange(3.6, 10.5, 0.42):
-            x = 33.4
-            slope = (V((x + 0.2, side * sail_half(x + 0.2), 0)) - V((x - 0.2, side * sail_half(x - 0.2), 0))).normalized() * -side
-            with f.wall((x, side * sail_half(x), h), slope, UP):
-                f.box("gap", (0, 0, 0.0), (0.38, 0.11, 0.014), 0.005, 1)
-                f.rod("steel", (-0.19, 0.0, 0.008), (0.19, 0.0, 0.008), 0.014, 8)
+        ladder(33.4, side)
+
+
+def sail_side(x, z):
+    t = clamp((SAIL_FORE - x) / SAIL_LONG)
+    return sail_half(x) + 0.55 * math.exp(-max(z - 2.7, 0) / 0.34) * min(1, 3.2 * math.sqrt(t) + 0.05)
+
+
+def ladder(x, side, wide=0.42, proud=0.17):
+    """a fixed ladder from the casing to the top of the sail, its rails turned over the edge as handholds"""
+    foot, crown = deck(x, sail_side(x, 2.7)) + 0.02, SAIL_TOP + 0.86
+    for s in SIDES:
+        at = x + s * wide / 2
+        stand = lambda z: V((at, side * (sail_side(at, z) + proud), z))
+        climb = [stand(z) for z in (foot, *np.arange(3.0, 4.2, 0.2), *np.arange(4.6, SAIL_TOP, 0.8), SAIL_TOP - 0.1, crown - 0.16)]
+        over = [V((at, side * (sail_side(at, crown) + proud - d), crown - h)) for d, h in ((0.17 - 0.17 * math.cos(t) if t < math.pi / 2 else 0.40 - 0.17 * math.cos(t), 0.17 - 0.17 * math.sin(t)) for t in np.linspace(0.2, math.pi, 12))]
+        landing = V((at, side * (sail_side(at, crown) + proud - 0.57), SAIL_TOP))
+        f.tube("iron", [*climb, *over, landing], 0.024, 10)
+        f.lathe("iron", landing, landing + UP * 0.03, [(0.060, 0), (0.055, 1), (0.01, 1)], 16)
+        f.lathe("iron", stand(foot) - UP * 0.03, stand(foot) + UP * 0.02, [(0.060, 0), (0.055, 1), (0.01, 1)], 16)
+        for z in np.arange(3.9, SAIL_TOP - 0.2, 1.24):
+            root = V((at, side * (sail_side(at, z) - 0.01), z))
+            out = (stand(z) - root).normalized()
+            f.rod("iron", root, stand(z), 0.017, 10)
+            f.lathe("iron", root, root + out * 0.026, [(0.055, 0), (0.050, 0.8), (0.018, 1)], 16)
+    for z in np.arange(foot + 0.30, SAIL_TOP + 0.02, 0.30):
+        ends = [V((x + s * wide / 2, side * (sail_side(x + s * wide / 2, z) + proud), z)) for s in SIDES]
+        f.rod("steel", *ends, 0.0165, 12)
 
 
 def cockpit():
@@ -381,7 +403,7 @@ def masts():
     f.lathe("mast", (x, y, 16.3), (x, y, 17.5), [(0.022, 0), (0.014, 1)], 8)
     for a in np.linspace(0, math.tau, 8, endpoint=False):
         f.box("mast", (x + 0.19 * math.cos(a), y + 0.19 * math.sin(a), 15.95), (0.05, 0.05, 0.34), 0.015, 1)
-    x, y = 36.0, -0.28
+    x, y = 36.62, -0.28
     collar(x, y, 0.11)
     f.lathe("radar", (x, y, low), (x, y, 14.2), [(0.11, 0), (0.11, 0.8), (0.085, 0.82), (0.085, 1)], 22)
     f.lathe("radar", (x, y, 14.2), (x, y, 14.42), [(0.16, 0), (0.16, 0.7), (0.10, 1)], 22)
@@ -389,13 +411,13 @@ def masts():
         f.rod("radar", (x + 0.0, y, 14.42), (x, y, 14.56), 0.05, 12)
     with f.wall((x, y, 14.62), (0, 1, 0), UP):
         f.box("radar", (0, 0, 0.02), (1.55, 0.13, 0.17), 0.05, 2)
-        f.box("rubber", (0, 0, 0.11), (1.48, 0.09, 0.012), 0.005, 1)
+        f.box("radar", (0, 0, 0.11), (1.48, 0.09, 0.012), 0.005, 1)
     with f.wall((33.75, 0, low), FORE, (0, 1, 0)):
         shape = lambda k: [V((0.52 * k * math.cos(a), 0.25 * k * math.sin(a))) for a in np.linspace(0, math.tau, 28, endpoint=False)]
         f.prism("snorkel", shape(1.0), 0, 13.4 - low, 0.03, 2)
         f.prism("snorkel", [p + V((0.03, 0)) for p in shape(1.18)], 13.0 - low, 13.95 - low, 0.10, 3)
     for h in (13.25, 13.45, 13.65):
-        f.tube("gap", [V((33.78 + 0.625 * math.cos(a), 0.303 * math.sin(a), h)) for a in np.linspace(0, math.tau, 32, endpoint=False)], 0.022, 6, closed=True)
+        f.tube("snorkel", [V((33.78 + 0.625 * math.cos(a), 0.303 * math.sin(a), h)) for a in np.linspace(0, math.tau, 32, endpoint=False)], 0.022, 6, closed=True)
     f.tube("gap", [V((33.75 + 0.56 * math.cos(a), 0.29 * math.sin(a), SAIL_TOP + 0.004)) for a in np.linspace(0, math.tau, 32, endpoint=False)], 0.03, 6, closed=True)
     x, y = 32.6, 0.0
     f.lathe("iron", (x, y, SAIL_TOP - 0.02), (x, y, 14.6), [(0.05, 0), (0.045, 0.5), (0.030, 0.9), (0.028, 1)], 14)
@@ -440,7 +462,7 @@ def marks():
 
 
 VIEWS = {
-    "whole": ((150, 130, 46), (0, 0, 0), 40), "bow": ((118, 34, 14), (62, 0, 0), 40), "sail": ((60, 17, 14.5), (36, 0, 7), 32), "sailaft": ((18, 9, 15), (36, 0, 9), 32), "cockpit": ((36.6, 0.25, 12.9), (39.6, 0, 10.4), 20), "deck": ((27, 2.6, 7.5), (0, 0, 2.6), 26), "hatch": ((22, 3.6, 5.2), (18, 0.6, 2.9), 28),
+    "whole": ((150, 130, 46), (0, 0, 0), 40), "bow": ((118, 34, 14), (62, 0, 0), 40), "sail": ((60, 17, 14.5), (36, 0, 7), 32), "sailaft": ((18, 9, 15), (36, 0, 9), 32), "ladder": ((29.5, 11.0, 8.2), (33.4, 1.3, 7.0), 40), "ladderfoot": ((31.6, 5.0, 4.6), (33.4, 1.8, 3.6), 32), "laddertop": ((31.2, 4.2, 12.6), (33.4, 1.0, 10.9), 32), "cockpit": ((36.6, 0.25, 12.9), (39.6, 0, 10.4), 20), "deck": ((27, 2.6, 7.5), (0, 0, 2.6), 26), "hatch": ((22, 3.6, 5.2), (18, 0.6, 2.9), 28),
     "stern": ((-100, 14, 4), (-76, 0, AXIS), 34), "screw": ((-93, 5, -2), (-83, 0, AXIS), 34), "belly": ((70, 26, -16), (40, 0, -5), 34), "after": ((-96, 40, 16), (-40, 0, 0), 36), "side": ((0, 190, 4), (0, 0, 0), 36), "eye": ((38.75, 0, 11.38), (60, 0, 9.0), 22),
 }
 PARTS = (hull, hatches, escape_hatches, safety_track, deck_fittings, belly, tail, screw, sail, cockpit, masts, sail_planes, marks)

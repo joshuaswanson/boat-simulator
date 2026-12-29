@@ -6,7 +6,7 @@ export const PERISCOPE = 7.0, DEEPEST = 60, KEEL = -2.4
 export const SCREWS = [-1.22, 1.22].map(z => ({ x: -7.62, y: -0.42, z }))
 export const EYE = { x: 4.3, y: 1.30, z: 0 }
 export const CABIN = { low: [-3.0, -0.35, -2.85], high: [7.3, 2.35, 2.85] }
-export const PORTS = { x: 3.07, y: 1.476, below: { x: -1.166, y: 0.19 }, apart: 0.952, r: 0.36 }, WINDOW = { y: 1.05, r: 1.0 }
+export const PORTS = { x: 3.046, y: 1.476, below: { x: -1.190, y: 0.19 }, apart: 1.095, r: 0.36 }, WINDOW = { y: 1.05, r: 1.0 }
 export const WHEEL = { x: 5.28, y: 0.38, z: 0 }, WHEEL_WAY = { x: -0.86, y: 0.51, z: 0 }
 export const LEVERS = { throttle: { x: 5.80, y: 0.225, z: 0.98 }, ballast: { x: 5.80, y: 0.225, z: -0.98 } }
 export const RUDDER = { x: -8.51, y: 2.38, z: 0 }

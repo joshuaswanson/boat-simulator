@@ -27,7 +27,7 @@ export const framing = {
   outside: new THREE.Vector3(12.5, 4.6, 12.5), target: new THREE.Vector3(-0.2, 1.0, 0), farTarget: new THREE.Vector3(0, 5.2, 0), nearest: 3.2, farthest: 100, lowest: 0.45,
   astern: new THREE.Vector3(-15, 4.8, 5.4), asternTarget: new THREE.Vector3(0, 1.4, 0), arrived: 0.2, riding: [1e3, 2e3],
   shadow: { left: -8, right: 8, top: 8, bottom: -8, near: 12, far: 52 }, sunTarget: 0, sunFollows: true,
-  seat: { eye: new THREE.Vector3(-3.16, 2.12, -0.72), roundTheSheet: 0, lookAhead: -0.12, steadying: 0.35 },
+  seat: { eye: new THREE.Vector3(-3.20, 2.10, 0.80), roundTheSheet: 0, lookAhead: -0.34, steadying: 0.35 },
 }
 
 async function loadPicture(renderer, name) {

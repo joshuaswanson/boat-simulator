@@ -96,7 +96,7 @@ class Thing {
 }
 const SPARE = new Float64Array(3), ACROSS = new Float64Array(3), EDGES = new Float64Array(5), CHOSEN = new Int32Array(5)
 
-class DeckMotion {
+export class DeckMotion {
   constructor() {
     this.last = new THREE.Quaternion()
     this.turned = new THREE.Quaternion()

@@ -171,6 +171,38 @@ const LINER_SEEN = /* glsl */`
     return nearest < 1e4;
   }`
 
+const FREIGHTER_SEEN = /* glsl */`${MEETS_HOUSE}
+  bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
+    vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way + 1e-5, hit;
+    float side = p.z > 0.0 ? 1.0 : -1.0, t, nearest = 1e4, sunny = 0.62 + 0.75 * max(normalize(mat3(uToBoat) * uLight).z * side, 0.0), lit = mix(0.45, 1.0, uFair) * sunny;
+    seen = vec3(0.0);
+    if (-v.z * side > 0.02) {
+      t = max((p.z * side - 16.4) / (-v.z * side), 0.0);
+      for (int i = 0; i < 5; i++) {
+        vec3 h = p + v * t;
+        t = max(t + (h.z * side - max(halfBreadth(vec3(clamp(h.x, 0.5, uHull.x - 0.5), clamp(h.y, 0.0, uHull.z), 0.0)), 0.0)) / (-v.z * side) * 0.9, 0.0);
+      }
+      vec3 h = p + v * t;
+      float wide = halfBreadth(vec3(h.x, clamp(h.y, 0.0, uHull.z), 0.0));
+      if (h.x > 0.0 && h.x < uHull.x && h.y < rail(h.x) + 0.1 && wide > 0.05 && abs(h.z * side - wide) < 1.2) {
+        seen = mix(vec3(0.17, 0.028, 0.017), vec3(0.008, 0.026, 0.078), smoothstep(1.0, 1.2, h.y)) * lit;
+        nearest = t;
+      }
+    }
+    #define BLOCK(low, high, paint) if (meetsHouse(p, v, low, high, vec4(0.0), t, hit) && t < nearest) { nearest = t; seen = paint; }
+    BLOCK(vec3(52.0, 8.6, -13.0), vec3(60.0, 30.6, 13.0), vec3(0.58, 0.60, 0.60) * lit)
+    BLOCK(vec3(45.8, 8.6, -5.4), vec3(52.0, 34.2, 5.4), vec3(0.55, 0.57, 0.57) * lit)
+    BLOCK(vec3(46.4, 34.2, -3.4), vec3(51.0, 42.0, 3.4), mix(vec3(0.008, 0.026, 0.078), vec3(0.55, 0.11, 0.015), step(36.6, hit.y) * step(hit.y, 39.6)) * lit)
+    vec2 box = vec2(0.0);
+    vec3 cargo = vec3(0.0);
+    #define STOWED(aft, fore, top) if (meetsHouse(p, v, vec3(aft, 9.2, -16.0), vec3(fore, top, 16.0), vec4(0.0), t, hit) && t < nearest) { nearest = t; box = vec2(floor((hit.x - 18.4) / 13.8), floor((hit.y - 10.9) / 2.59)); float own = fract(sin(dot(box + side, vec2(12.99, 78.23))) * 43758.5); cargo = own < 0.3 ? vec3(0.010, 0.034, 0.10) : own < 0.5 ? vec3(0.23, 0.026, 0.012) : own < 0.68 ? vec3(0.40, 0.095, 0.012) : own < 0.85 ? vec3(0.014, 0.13, 0.082) : vec3(0.36); seen = hit.y < 10.9 ? vec3(0.02) : cargo * lit; }
+    STOWED(18.4, 44.4, 21.5)
+    STOWED(61.6, 128.9, 24.5)
+    STOWED(130.6, 156.6, 22.5)
+    STOWED(158.2, 184.2, 18.8)
+    return nearest < 1e4;
+  }`
+
 const NO_GLOW = 'vec3 shipGlow(vec3 b, float foam) { return vec3(0.0); }'
 const YACHT_GLOW = /* glsl */`
   uniform float uDeckLit;
@@ -186,6 +218,7 @@ const SCALED = { blunt: false, size: 1, longer: 1, taller: 1, alongside: 1, wake
 export const GREAT_SHIPS = {
   carrier: { ...SCALED, seen: CARRIER_SEEN, glow: NO_GLOW },
   liner: { ...SCALED, size: 0.8458, taller: 1.1, wake: 15, taper: 'mix(0.42, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.9, begins: 'smoothstep(14.0, 4.0, b.x + 5.0 * (roil - 0.5))', seen: LINER_SEEN, glow: NO_GLOW },
+  freighter: { ...SCALED, size: 0.6562, longer: 1.1, taller: 1.2, alongside: 1.05, wake: 21, jets: 11, step: 0.8, taper: 'mix(0.62, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.85, begins: 'smoothstep(16.0, 2.0, b.x + 12.0 * (roil - 0.5)) * PATCHY', seen: FREIGHTER_SEEN, glow: NO_GLOW },
   longship: { ...SCALED, size: 0.0751, longer: 1.8, taller: 1.5, alongside: 1.2, wake: 19, jets: 13, step: 0.2, taper: 'mix(0.82, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.62, begins: 'smoothstep(105.0, 20.0, b.x + 60.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d) * (1.0 - smoothstep(0.15, 0.6, texture2D(uDrowned, (from_.xz - uSolidSpan.xy) * uSolidSpan.zw).a)); collar *= ashore; foam *= ashore;', seen: LONGSHIP_SEEN, glow: NO_GLOW },
   galleon: { ...SCALED, size: 0.1186, longer: 1.9, taller: 1.7, alongside: 1.25, wake: 20, jets: 13, step: 0.3, taper: 'mix(0.80, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.60, begins: 'smoothstep(70.0, 8.0, b.x + 44.0 * (roil - 0.5)) * PATCHY', seen: GALLEON_SEEN, glow: NO_GLOW },
   ironclad: { ...SCALED, blunt: true, size: 0.2110, longer: 1.7, taller: 1.7, alongside: 1.25, wake: 44, jets: 25, step: 0.4, taper: 'mix(0.80, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.60, begins: 'smoothstep(4.0, -26.0, b.x - 86.0 * (1.0 - sqrt(max(1.0 - square(nearest / 63.0), 0.0))) + 52.0 * (roil - 0.5)) * PATCHY', seen: IRONCLAD_SEEN, glow: NO_GLOW },

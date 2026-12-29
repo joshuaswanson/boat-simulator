@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { WIND, weather, hazed } from './sea.js'
 
-const PUFFS = 420, LASTS = 15, PER_SECOND = 8
+const FEWEST = 420, PER_MOUTH = 100, LASTS = 15, PER_SECOND = 8
 const { smoothstep } = THREE.MathUtils
 
 export function createFunnelSmoke(mouths, ship, drift, scale = 1) {
+  const PUFFS = Math.max(FEWEST, PER_MOUTH * mouths.length)
   const geometry = new THREE.InstancedBufferGeometry(), place = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4), 4), nature = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3)
   const puffs = Array.from({ length: PUFFS }, () => ({ at: new THREE.Vector3(), speed: new THREE.Vector3(), age: LASTS, lasts: LASTS, size: 0, turn: 0, dense: 0, swirl: 0 })), uFair = weather.uniforms.uFair
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3))
@@ -57,7 +58,11 @@ export function createFunnelSmoke(mouths, ship, drift, scale = 1) {
     p.at.x += 2.4 * scale * (Math.random() - 0.5)
     p.at.z += 2.4 * scale * (Math.random() - 0.5)
     Object.assign(p, { age: 0, lasts: LASTS * (0.55 + 0.45 * Math.random()), size: scale * (2.1 + 0.9 * Math.random()), turn: 6.28 * Math.random(), dense: 0.15 + 0.13 * Math.random(), swirl: Math.random() - 0.5 })
-    p.speed.set(-drift.x * 0.1, (7 + 2 * Math.random()) * scale, -drift.y * 0.1)
+    p.speed.set(0, 1, 0)
+    if (mouth.way) p.speed.copy(mouth.way).transformDirection(ship.group.matrixWorld)
+    p.speed.multiplyScalar((7 + 2 * Math.random()) * scale)
+    p.speed.x -= drift.x * 0.1
+    p.speed.z -= drift.y * 0.1
   }
 
   function advance(dt) {

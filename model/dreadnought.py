@@ -764,34 +764,14 @@ def lamps():
         f.box("navGreen" if s < 0 else "navRed", (-3.2, s * 5.24, BALCONY - 0.35), (0.55, 0.30, 0.42), 0.08, 2)
 
 
-def mines():
-    """striped mines chocked down on the after deck"""
-    for s in SIDES:
-        a, way = V((-21.8, s * 6.2, DECK + 0.98)), V((-0.96, -s * 0.28, 0)).normalized()
-        rows = [("redpaint", -1.45, 0.02), ("redpaint", -1.44, 0.34), ("redpaint", -1.22, 0.36), ("redpaint", -1.20, 0.52), ("redpaint", -0.95, 0.72), ("whitepaint", -0.45, 0.88), ("whitepaint", -0.44, 0.885), ("redpaint", -0.10, 0.90), ("redpaint", 0.10, 0.90), ("whitepaint", 0.40, 0.85), ("whitepaint", 0.41, 0.85), ("redpaint", 0.78, 0.72), ("redpaint", 1.02, 0.55), ("redpaint", 1.05, 0.02)]
-        side = way.cross(UP).normalized()
-        sheet(lambda i: rows[i][0], [[a + way * d + (side * math.cos(t) + UP * math.sin(t)) * r for t in np.linspace(0, math.tau, 40, endpoint=False)] for _, d, r in rows], a, closed=True)
-        for k in range(6):
-            t = math.tau * k / 6
-            out = side * math.cos(t) + UP * math.sin(t)
-            f.rod("redpaint", a + way * 0.9 + out * 0.60, a + way * 1.62 + out * 0.60, 0.05, 8)
-            f.rod("redpaint", a + way * 1.62, a + way * 1.62 + out * 0.6, 0.045, 8)
-        f.torus("redpaint", a + way * 1.62, way, 0.62, 0.085, 36, 10)
-        f.lathe("iron", a + way * 1.5, a + way * 1.74, [(0.16, 0), (0.16, 0.7), (0.10, 1)], 14)
-        for d in (-0.75, 0.55):
-            with f.wall(a + way * d - UP * 0.72, side, UP):
-                f.box("deck", (0, 0, 0), (1.5, 0.52, 0.22), 0.03, 2)
-            f.tube("rope", [a + way * d + (side * math.cos(t) + UP * math.sin(t)) * 0.88 for t in np.linspace(-0.4, math.pi + 0.4, 24)], 0.035, 6)
-
-
 VIEWS = {
     "anchorage": ((50.0, 21.0, 9.0), (31.0, 9.0, 5.6), 85), "anchorside": ((33.0, 34.0, 7.0), (30.5, 9.6, 5.6), 75),
     "climb": ((12.0, -15.0, 34.0), (0.8, -4.4, 24.0), 30),
     "blade": ((36, 24, 33), (12.5, 6, 22), 26), "gunside": ((16, 46, 28), (4, 14, 19), 26), "drumside": ((3, 50, 19), (3, 12, 19.5), 24),
     "concept": ((93, 93, 78), (-1.5, 0, 14.5), 62), "bow": ((74, 26, 20), (4, 0, 14), 40), "side": ((0, 118, 22), (0, 0, 15), 44), "quarter": ((-72, 48, 34), (-4, 0, 13), 42), "drawn": None, "top": ((26, 24, 46), (3, 1, 20), 36),
-    "tower": ((24, 17, 36), (0, 0, 27), 34), "aft": ((-40, 18, 33), (-16, 0, 20), 34), "fore": ((38, 14, 22), (18, 0, 15), 34), "ports": ((20, 32, 11), (14.5, 11, 8.5), 46), "astern": ((-62, 30, 26), (-26, 0, 13), 48), "alone": ((-46, -26, 24), (-24, 0, 13), 40), "flank": ((-8, 40, 18), (-7, 8, 12), 34),
+    "tower": ((24, 17, 36), (0, 0, 27), 34), "aft": ((-40, 18, 33), (-16, 0, 20), 34), "fore": ((38, 14, 22), (18, 0, 15), 34), "ports": ((20, 32, 11), (14.5, 11, 8.5), 46), "astern": ((-62, 30, 26), (-26, 0, 13), 48), "afterdeck": ((-26, 0.1, 36), (-19, 0, 14), 34), "alone": ((-46, -26, 24), (-24, 0, 13), 40), "flank": ((-8, 40, 18), (-7, 8, 12), 34),
 }
-PARTS = (hull, after_platform, ground_tackle, spikes, forward_guns, triple_turret, sponsons, tower, bridge_shell, mask, upperworks, side_mortars, exhausts, after_turret, flanks, hatch_guns, banners, masts, deck_gear, running_gear, lamps, mines)
+PARTS = (hull, after_platform, ground_tackle, spikes, forward_guns, triple_turret, sponsons, tower, bridge_shell, mask, upperworks, side_mortars, exhausts, after_turret, flanks, hatch_guns, banners, masts, deck_gear, running_gear, lamps)
 
 
 def as_drawn():

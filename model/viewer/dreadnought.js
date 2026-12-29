@@ -5,6 +5,7 @@ import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
 import { createPennants, paintBanner, paintChart } from './dreadnought-colours.js'
 import { Ironclad } from './dreadnought-motion.js'
+import { createMines } from './dreadnought-mines.js'
 import { BRIDGE_FLOOR, CEILING, DECK, LINES, ROOM, STEERING, STERN, TOWER_X, breadth } from './dreadnought-plan.js'
 import { indoors, skin, stained, worn } from './dreadnought-skin.js'
 import { printGauges, readGauges } from './dreadnought-dials.js'
@@ -36,7 +37,7 @@ const LAMPS = [
   { x: -6.7, y: 40.7, z: 0, size: 0.4, colour: WHITE }, { x: -3.2, y: 27.25, z: 5.45, size: 0.42, colour: 0x18ff60 }, { x: -3.2, y: 27.25, z: -5.45, size: 0.42, colour: 0xff2a18 },
   ...[-1, 1].flatMap(side => [[8.0, 18.7, 6.8], [-10.2, 17.2, 5.6], [-14, 17.2, 5.6], [-16.3, 16.9, 1.45]].map(([x, y, z]) => ({ x, y, z: z * side, size: 0.24, colour: WARM }))),
 ]
-const SMOKING = [2.6, -2.6].map(z => new THREE.Vector3(-22.2, 31.1, z)), PENNANTS = [[2.15, 37.2, 4.3, 3.6, 1.05], [-15.9, 35.3, 0, 4.0, 1.15], [-15.9, 33.8, 0, 4.0, 1.15]]
+const SMOKING = [2.6, -2.6].map(z => new THREE.Vector3(-22.2, 31.1, z)).concat([-1, 1].flatMap(side => [-8.2, -12.0, -15.8].map(x => Object.assign(new THREE.Vector3(x - 0.21, 22.2, 10.1 * side), { way: new THREE.Vector3(-0.03, 0.93, 0.36 * side).normalize() })))), PENNANTS = [[2.15, 37.2, 4.3, 3.6, 1.05], [-15.9, 35.3, 0, 4.0, 1.15], [-15.9, 33.8, 0, 4.0, 1.15]]
 
 async function loadPicture(renderer, name) {
   const map = await new THREE.TextureLoader().loadAsync(`dreadnought/${name}.webp`)
@@ -66,6 +67,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   const running = { uHigh: { value: 1 }, uLit: worn.uLit, uTime: worn.uTime, uWet: worn.uWet }, smoke = createFunnelSmoke(SMOKING, ship, drift, 0.5), wheel = new THREE.Group(), pennants = createPennants(PENNANTS, worn.uTime)
   const middle = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.negate())
   const soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -6, high: 12 })
+  const heardFrom = new THREE.Vector3(), mines = createMines(ship, (strength, { x, z }) => sound.crack(strength * clamp(18 / heardFrom.distanceTo(point.set(x, DECK, z)), 0.15, 1)))
   let sounder, slam = 0, sinceSplash = 9
   fromStern.position.x = STERN
   wheel.position.copy(STEERING)
@@ -120,6 +122,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     worn.uBreeze.value = smoothstep(weather.wind, 2, 26)
     pennants.stream(drift, ship.heading)
     smoke.advance(dt)
+    mines.advance(dt)
   }
 
   return {
@@ -147,7 +150,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
         pane.add(tint)
       }
       const { roofs, glass } = createWalls(whole, panes), wet = wetGlass(glass, worn.uWet, worn.uTime, { front: 1000, floor: 0, middle: 0 }, UNWIPED)
-      model.add(whole, wet, pennants.group, createLamps(LAMPS, running), createSplashes(roofs, running, { count: 6000, above: DECK - 0.4, dry: INSIDE, smallest: 0 }))
+      model.add(whole, wet, pennants.group, mines.group, createLamps(LAMPS, running), createSplashes(roofs, running, { count: 6000, above: DECK - 0.4, dry: INSIDE, smallest: 0 }))
       sounder = createSounder(renderer, boat, model)
       return { hull: { ...LINES, kind: 'ironclad' }, deck: { cell: 1, start: 0, columns: 2, rows: 2, top: flat, below: flat, hooded: flat } }
     },
@@ -159,12 +162,14 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     renew() {
       ship.renew()
       smoke.clear()
+      mines.renew()
       soaking.forget()
     },
     sound(camera) {
       running.uHigh.value = renderer.domElement.height
       worn.uToShip.value.copy(model.matrixWorld).invert()
       sounder(camera)
+      model.worldToLocal(camera.getWorldPosition(heardFrom))
     },
     advance(t, dt, helm, throttle) {
       ship.step(t, dt, helm, throttle)

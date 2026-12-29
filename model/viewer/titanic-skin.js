@@ -10,6 +10,7 @@ export const worn = {
 export const indoors = { ...worn, uDay: { value: null }, uLamps: { value: null }, uTurned: { value: 0 } }
 
 const LOOKS = {
+  cowl: { color: 0xe4e3dc, roughness: 0.42, piped: true }, throat: { color: 0xcfcdc2, roughness: 0.75, piped: true },
   hull: { color: 0x0f0f10, roughness: 0.42, face: 'plated' }, red: { color: 0x6e2a20, roughness: 0.62, face: 'plated' }, gold: { color: 0xb98a2c, roughness: 0.4 }, white: { color: 0xe4e3dc, roughness: 0.42, face: 'painted' },
   pine: { color: 0xffffff, roughness: 0.78, face: 'planked' }, roof: { color: 0x9aa0a2, roughness: 0.75, face: 'painted' }, teak: { color: 0x6d3f22, roughness: 0.42, face: 'grained' }, wheel: { color: 0x74401f, roughness: 0.2, face: 'turned' }, spar: { color: 0x9a6536, roughness: 0.5, face: 'grained' },
   buff: { color: 0xb98c58, roughness: 0.5, face: 'funnel' }, soot: { color: 0x101010, roughness: 0.6, face: 'funnel' }, iron: { color: 0x17181a, roughness: 0.5 }, wire: { color: 0x474745, roughness: 0.6, thread: true }, steel: { color: 0x8d9092, roughness: 0.5 },
@@ -100,6 +101,10 @@ const LIGHTING = /* glsl */`
   reflectedLight.indirectDiffuse += warm_ * diffuseColor.rgb;
   reflectedLight.indirectSpecular += warm_ * 0.55 * metalnessFactor * diffuseColor.rgb;`
 
+const PIPED = LIGHTING.replace('pow(texture2D(uDay, vLight).r, 3.0)', `${OPEN_SKY.toFixed(2)} * 0.92 * pow(smoothstep(0.30, 1.04, vReach), 1.7)`).replace('* uLit * 62.0', '* 0.0') + /* glsl */`
+  reflectedLight.directDiffuse *= smoothstep(0.10, 0.55, shade_);
+  reflectedLight.directSpecular *= smoothstep(0.10, 0.55, shade_);`
+
 const INDOORS = /* glsl */`
   {
     vec3 low = vec3(66.6, ${BRIDGE_FLOOR.toFixed(3)}, -7.2), high = vec3(77.2, ${(BRIDGE_FLOOR + 2.55).toFixed(3)}, 7.2);
@@ -134,22 +139,22 @@ const INDOORS = /* glsl */`
 const THREAD = 'transformed += normal * max(0.0008 * -(modelViewMatrix * vec4(position, 1.0)).z / projectionMatrix[1][1] - 0.02, 0.0) / length(modelMatrix[0].xyz);\n'
 
 export function skin(name, { lights = worn, inside = false, print } = {}) {
-  const { face, glow = 0, clear, both, thread, printed, emissive = 0, ...look } = LOOKS[inside && name === 'brass' ? 'bezel' : name] ?? LOOKS.white
+  const { face, glow = 0, piped, clear, both, thread, printed, emissive = 0, ...look } = LOOKS[inside && name === 'brass' ? 'bezel' : name] ?? LOOKS.white
   const material = new THREE.MeshStandardMaterial({ ...look, emissive, emissiveIntensity: glow, transparent: Boolean(clear), depthWrite: !clear, side: both ? THREE.DoubleSide : THREE.FrontSide })
   if (printed) material.map = print
   material.name = name
-  material.customProgramCacheKey = () => `titanic ${face ?? ''}${glow ? 'glow' : ''}${thread ? 'thread' : ''}${inside ? 'inside' : ''}`
+  material.customProgramCacheKey = () => `titanic ${face ?? ''}${glow ? 'glow' : ''}${thread ? 'thread' : ''}${piped ? 'piped' : ''}${inside ? 'inside' : ''}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, lights)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}vLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
+      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying float vReach;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}vLight = uv1;\nvReach = 1.0 - uv.y;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime, uTurned;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0)) * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${FACES[face] ?? ''}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime, uTurned;\nvarying float vReach;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * ${piped ? '0.6 * vReach' : 'smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0))'} * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${FACES[face] ?? ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness * gloss_, min(roughness, 0.36), 0.85 * soaked_);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);')
-      .replace('#include <aomap_fragment>', LIGHTING + (inside ? INDOORS : ''))
+      .replace('#include <aomap_fragment>', (piped ? PIPED : LIGHTING) + (inside ? INDOORS : ''))
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= ${glow ? 'uLit * uLit' : '0.0'};`)
   }
   return material

@@ -10,7 +10,7 @@ from titanic_lines import A, B, BOAT, C, D, DRAUGHT, HALF, POST, STEM, STERN, br
 from titanic_sidelights import A_WINDOWS, B_WINDOWS, C_FORWARD, C_ROUND, C_SMALL, C_SQUARE, FORECASTLE_PORT, FORECASTLE_STARBOARD, HULL, POOP
 
 COLOURS = {
-    "hull": ((0.012, 0.012, 0.013), 0.4), "gold": ((0.55, 0.33, 0.05), 0.4), "white": ((0.80, 0.80, 0.77), 0.45), "red": ((0.20, 0.035, 0.022), 0.6), "pine": ((0.50, 0.37, 0.22), 0.7), "roof": ((0.36, 0.38, 0.39), 0.7),
+    "hull": ((0.012, 0.012, 0.013), 0.4), "gold": ((0.55, 0.33, 0.05), 0.4), "white": ((0.80, 0.80, 0.77), 0.45), "throat": ((0.62, 0.61, 0.57), 0.7), "cowl": ((0.80, 0.80, 0.77), 0.45), "red": ((0.20, 0.035, 0.022), 0.6), "pine": ((0.50, 0.37, 0.22), 0.7), "roof": ((0.36, 0.38, 0.39), 0.7),
     "buff": ((0.56, 0.31, 0.09), 0.5), "soot": ((0.012, 0.012, 0.012), 0.6), "teak": ((0.16, 0.065, 0.028), 0.5), "spar": ((0.30, 0.15, 0.055), 0.5), "glass": ((0.02, 0.025, 0.03), 0.05), "dome": ((0.55, 0.58, 0.58), 0.2),
     "iron": ((0.02, 0.02, 0.021), 0.5), "wire": ((0.05, 0.05, 0.05), 0.5), "bronze": ((0.42, 0.24, 0.07), 0.3, 1.0), "brass": ((0.70, 0.46, 0.16), 0.25, 1.0), "canvas": ((0.52, 0.48, 0.40), 0.9), "rope": ((0.36, 0.28, 0.17), 0.9),
     "steel": ((0.30, 0.31, 0.31), 0.5), "windscreen": ((0.6, 0.65, 0.65), 0.02), "navRed": ((0.6, 0.02, 0.01), 0.3), "navGreen": ((0.02, 0.45, 0.1), 0.3), "lamp": ((1.0, 0.82, 0.55), 0.5), "wheel": ((0.16, 0.065, 0.028), 0.4), "litglass": ((0.30, 0.19, 0.08), 0.1), "dial": ((0.75, 0.72, 0.62), 0.4),
@@ -553,17 +553,29 @@ def rails():
 def cowl(x, y, z, tall, r, turn=0.0):
     """a ventilator with its bell mouth turned `turn` degrees from ahead"""
     with f.turned((x, y, z), "Z", turn):
-        f.lathe("white", (0, 0, 0), (0, 0, tall), [(r * 1.25, 0), (r * 1.25, 0.05), (r, 0.06), (r, 1)], 16)
-        rings = []
-        for t in np.linspace(0, 1, 7):
-            a, grow = t * math.pi / 2, r * (1 + 0.85 * t ** 2)
-            centre = V((r * 1.35 * (1 - math.cos(a)), 0, tall + r * 1.35 * math.sin(a)))
-            u = V((math.cos(a), 0, -math.sin(a)))
-            rings.append([centre + u * (grow * math.cos(b)) + V((0, grow * math.sin(b), 0)) for b in np.linspace(0, math.tau, 16, endpoint=False)])
-        sheet("white", rings, (0, 0, tall), closed=True)
-        inner = [[p + V((-0.03, 0, 0)) for p in rings[-1]], [V((r * 0.5, 0, tall + r * 1.35)) + (p - V((r * 1.35, 0, tall + r * 1.35))) * 0.5 for p in rings[-1]]]
-        sheet("white", inner, (r * 0.8, 0, tall + r * 1.35), flip=True, closed=True)
-        f.add("iron", inner[1], [list(range(16))])
+        f.lathe("white", (0, 0, 0), (0, 0, tall * 0.5), [(r * 1.25, 0), (r * 1.25, 0.10), (r * 0.97, 0.12)], 28)
+        bend, wall, sides = r * 1.35, 0.035, 28
+
+        def ring(t, inset=0.0, ahead=0.0):
+            """a hoop of the pipe, t running up the shaft from -2 at the deck to 0 and round the elbow to its mouth at 1"""
+            a = max(t, 0) * math.pi / 2
+            grow = r * (1 + 0.85 * max(t, 0) ** 2.2) - inset
+            along, u = V((math.sin(a), 0, math.cos(a))), V((math.cos(a), 0, -math.sin(a)))
+            centre = V((bend * (1 - math.cos(a)), 0, tall + bend * math.sin(a) + min(t, 0) * tall * 0.5)) + along * ahead
+            return [centre + u * (grow * math.cos(b)) + V((0, grow * math.sin(b), 0)) for b in np.linspace(0, math.tau, sides, endpoint=False)]
+
+        def skinned(mat, rings, inward, reach):
+            """a sheet round the hoops, `reach` telling the shader how near the mouth each one is"""
+            n, way = len(rings[0]), -1 if inward else 1
+            faces = [[k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i][::way] for k in range(len(rings) - 1) for i in range(n)]
+            f.add(mat, [p for row in rings for p in row], faces, [[(0.5, reach[v // n]) for v in face] for face in faces])
+        elbow = np.linspace(0, 1, 13)
+        lip = [ring(1, wall * (0.5 - 0.95 * math.cos(b)), wall * 0.95 * math.sin(b)) for b in np.linspace(-0.4, math.pi + 0.4, 9)]
+        skinned("cowl", [ring(-2), ring(-1), *[ring(t) for t in elbow]], False, [0.88] + [1] * 14)
+        skinned("cowl", lip, False, [1] * 9)
+        depths = (-1, -0.6, -0.3, *elbow)
+        skinned("throat", [ring(t, wall) for t in depths], True, [(t + 1) / 2 for t in depths])
+        f.add("throat", ring(-0.98, wall), [list(range(sides))], [[(0.5, 0)] * sides])
 
 
 def ventilators():
@@ -924,6 +936,7 @@ def deck_lamps():
 
 
 VIEWS = {
+    "cowls": ((18.5, -7.5, 24.0), (12.6, -4.4, 23.2), 50),
     "side": ((0, 330, 24), (0, 0, 16), 42), "quarter": ((-215, 150, 62), (-15, 0, 12), 40), "bow": ((205, 95, 28), (62, 0, 13), 44), "bridge": ((112, 42, 42), (64, 0, 20), 40), "top": ((60, -45, 62), (15, 0, 18), 34),
     "sterns": ((-185, -60, 16), (-112, 0, 10), 44), "aftdecks": ((-104, 22, 27), (-83, 6, 13), 30), "poopdeck": ((-128, 20, 24), (-108, 2, 12), 28), "foredecks": ((98, 18, 22), (84, 3, 12), 26), "roof": ((14, -16, 26), (5, 0, 19), 30), "docking": ((-128, 13, 19), (-117, 4, 14), 28), "boats": ((22, 36, 30), (46, 10, 19), 46), "under": ((-165, 40, -14), (-110, 0, -4), 40), "promenade": ((-40, 60, 24), (-30, 10, 17), 50),
 }

@@ -14,6 +14,7 @@ export const BOATS = {
   submarine: { title: 'Submarine (nuclear)', fetch: () => import('./submarine.js') },
   freighter: { title: 'Freighter', fetch: () => import('./freighter.js') },
   titanic: { title: 'Titanic', fetch: () => import('./titanic.js') },
+  cruise: { title: 'Cruise ship', fetch: () => import('./cruise.js') },
   carrier: { title: 'Aircraft carrier', fetch: () => import('./carrier.js') },
 }
 export const FIRST = 'yacht'

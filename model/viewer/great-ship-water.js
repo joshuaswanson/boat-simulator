@@ -232,6 +232,13 @@ const FREIGHTER_SEEN = /* glsl */`${MEETS_HOUSE}
     return nearest < 1e4;
   }`
 
+const CRUISE_SEEN = FREIGHTER_SEEN.replace('p.z * side - 16.4', 'p.z * side - 18.7').replace(/seen = mix\(vec3.*\* lit;/, 'seen = mix(vec3(0.010, 0.035, 0.085), vec3(0.60, 0.61, 0.61), smoothstep(0.3, 0.5, h.y)) * lit;').replace(/    BLOCK\(vec3\(52[^]*STOWED\(158.*\n/, `
+    BLOCK(vec3(18.0, 17.4, -18.6), vec3(234.0, 40.2, 18.6), vec3(0.37, 0.39, 0.40) * lit)
+    BLOCK(vec3(234.0, 15.2, -14.5), vec3(255.0, 43.6, 14.5), vec3(0.58, 0.59, 0.59) * lit)
+    BLOCK(vec3(88.0, 40.2, -18.4), vec3(238.0, 43.6, 18.4), vec3(0.20, 0.23, 0.25) * lit)
+    BLOCK(vec3(66.0, 50.2, -4.8), vec3(84.0, 65.0, 4.8), vec3(0.010, 0.045, 0.125) * lit)
+`)
+
 const SUBMARINE_SEEN = /* glsl */`${MEETS_HOUSE}
   bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
     vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way + 1e-5, hit;
@@ -265,6 +272,7 @@ const SCALED = { blunt: false, metAt: 1, size: 1, longer: 1, taller: 1, alongsid
 export const GREAT_SHIPS = {
   carrier: { ...SCALED, seen: CARRIER_SEEN, glow: NO_GLOW },
   liner: { ...SCALED, size: 0.8458, taller: 1.1, wake: 15, taper: 'mix(0.42, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.9, begins: 'smoothstep(14.0, 4.0, b.x + 5.0 * (roil - 0.5))', seen: LINER_SEEN, glow: NO_GLOW },
+  cruise: { ...SCALED, size: 0.9527, longer: 1.05, wake: 17, taper: 'mix(0.55, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.9, begins: 'smoothstep(14.0, 2.0, b.x + 10.0 * (roil - 0.5)) * PATCHY', seen: CRUISE_SEEN, glow: NO_GLOW },
   submarine: { ...SCALED, size: 0.5382, longer: 1.15, taller: 1.25, alongside: 1.5, wake: 13, jets: 3.5, step: 0.7, taper: 'mix(0.50, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.85, begins: 'smoothstep(74.0, 34.0, b.x + 26.0 * (roil - 0.5)) * PATCHY', seen: SUBMARINE_SEEN, glow: NO_GLOW },
   yellowsub: { ...SCALED, dives: true, size: 0.0555, longer: 2.0, taller: 1.5, alongside: 1.1, wake: 21, jets: 12, step: 0.2, taper: 'mix(0.5, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.48, begins: 'smoothstep(80.0, 20.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', screws: { x: 2.58, z: 1.22, r: 0.93 }, seen: YELLOWSUB_SEEN, glow: NO_GLOW },
   freighter: { ...SCALED, size: 0.6562, longer: 1.1, taller: 1.2, alongside: 1.05, wake: 21, jets: 11, step: 0.8, taper: 'mix(0.62, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.85, begins: 'smoothstep(16.0, 2.0, b.x + 12.0 * (roil - 0.5)) * PATCHY', seen: FREIGHTER_SEEN, glow: NO_GLOW },

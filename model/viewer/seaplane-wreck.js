@@ -3,11 +3,13 @@ import { waterFlow, waterHeight } from './sea.js'
 
 const { clamp } = THREE.MathUtils
 const G = 9.81, WATER = 1025, TICK = 1 / 90
+const FUSELAGE = { tail: -6.2, nose: 2.6, height: 1.9, girth: 0.88 }, THICK = 0.47, THIN = 0.12, BOUNCE = 0.3
+const every = (from, to, step) => Array.from({ length: Math.ceil((to - from) / step) + 1 }, (_, i) => Math.min(from + step * i, to))
 const BUILT = {
-  floatport: { mass: 210, heart: [0.3, 0.25, -1.45], sinks: 160, holds: [[3.2, 0.35], [1.5, 0.45], [-0.3, 0.45], [-2.1, 0.35], [-3.4, 0.2]].map(([x, volume]) => ({ at: [x, 0.15, -1.45], volume, tall: 0.6 })) },
-  wingport: { mass: 260, heart: [0.35, 2.9, -3.7], sinks: 38, holds: [-1.4, -2.9, -4.4, -5.9, -6.9].map(z => ({ at: [0.3, 2.9, z], volume: 0.16, tall: 0.35 })) },
+  floatport: { mass: 210, heart: [0.3, 0.25, -1.45], sinks: 160, holds: [[3.2, 0.35], [1.5, 0.45], [-0.3, 0.45], [-2.1, 0.35], [-3.4, 0.2]].map(([x, volume]) => ({ at: [x, 0.15, -1.45], volume, tall: 0.6 })), edges: every(-3.8, 4.3, 0.5).flatMap(x => [[x, -0.05, -1.45], [x, 0.35, -1.45]]).concat([-1.2, -0.4, 0.4, 1.2].flatMap(x => [[x, 0.7, -1.1, THIN], [x, 1.0, -0.8, THIN]])) },
+  wingport: { mass: 260, heart: [0.35, 2.9, -3.7], sinks: 38, holds: [-1.4, -2.9, -4.4, -5.9, -6.9].map(z => ({ at: [0.3, 2.9, z], volume: 0.16, tall: 0.35 })), edges: every(-7.2, -0.9, 0.5).flatMap(z => [[0.6, 2.9, z], [0, 2.9, z], [-0.6, 2.9, z]]).concat(every(0, 1, 0.2).map(f => [0.3, 1.4 + 1.4 * f, -0.75 - 2.3 * f, THIN])) },
 }
-const mirrored = ({ heart, holds, ...rest }) => ({ ...rest, heart: [heart[0], heart[1], -heart[2]], holds: holds.map(({ at: [x, y, z], ...hold }) => ({ ...hold, at: [x, y, -z] })) })
+const mirrored = ({ heart, holds, edges, ...rest }) => ({ ...rest, edges: edges.map(([x, y, z, thick]) => [x, y, -z, thick]), heart: [heart[0], heart[1], -heart[2]], holds: holds.map(({ at: [x, y, z], ...hold }) => ({ ...hold, at: [x, y, -z] })) })
 Object.assign(BUILT, { floatstar: mirrored(BUILT.floatport), wingstar: mirrored(BUILT.wingport) })
 export const PIECES = Object.keys(BUILT)
 
@@ -115,14 +117,34 @@ class Piece {
       TURN.set(this.spin.x * h / 2, this.spin.y * h / 2, this.spin.z * h / 2, 0).multiply(this.turn)
       this.turn.set(this.turn.x + TURN.x, this.turn.y + TURN.y, this.turn.z + TURN.z, this.turn.w + TURN.w).normalize()
     }
+  }
+
+  settle() {
     this.group.matrix.compose(SPOT.copy(this.middle).negate().applyQuaternion(this.turn).add(this.at), this.turn, SCALE)
     this.group.updateMatrixWorld(true)
     this.group.visible = this.at.y > waterHeight(this.at.x, this.at.z, 5) - 30
   }
 
+  fendOff(model, ship) {
+    HULL.copy(model.matrixWorld).invert()
+    for (let pass = 0; pass < 6; pass++) for (const edge of this.edges) {
+      ARM.fromArray(edge).sub(this.middle).applyQuaternion(this.turn)
+      SPOT.copy(ARM).add(this.at).applyMatrix4(HULL)
+      PUSH.set(SPOT.x - clamp(SPOT.x, FUSELAGE.tail, FUSELAGE.nose), SPOT.y - FUSELAGE.height, SPOT.z)
+      const into = (FUSELAGE.girth + (edge[3] ?? THICK)) * Math.min(0.72 + 0.6 * this.age, 1) - PUSH.length()
+      if (into <= 0) continue
+      PUSH.normalize().transformDirection(model.matrixWorld)
+      this.at.addScaledVector(PUSH, into)
+      const closing = FLOW.crossVectors(this.spin, ARM).add(this.going).sub(ship.motion).dot(PUSH)
+      if (closing >= 0) continue
+      this.going.addScaledVector(PUSH, -(1 + BOUNCE) * closing * 0.6)
+      this.spin.addScaledVector(ARM.cross(PUSH), -(1 + BOUNCE) * closing * 0.4 / Math.max(ARM.lengthSq(), 1))
+    }
+  }
+
   place(model) { this.uToShip.value.copy(this.loose ? this.group.matrixWorld : model.matrixWorld).invert() }
 }
-const SCALE = new THREE.Vector3(1, 1, 1), SPOT = new THREE.Vector3(), ARM = new THREE.Vector3(), PULL = new THREE.Vector3(), TWIST = new THREE.Vector3(), PUSH = new THREE.Vector3(), FLOW = new THREE.Vector3(), TURN = new THREE.Quaternion()
+const HULL = new THREE.Matrix4(), SCALE = new THREE.Vector3(1, 1, 1), SPOT = new THREE.Vector3(), ARM = new THREE.Vector3(), PULL = new THREE.Vector3(), TWIST = new THREE.Vector3(), PUSH = new THREE.Vector3(), FLOW = new THREE.Vector3(), TURN = new THREE.Quaternion()
 
 export function createWreck(root, model) {
   const pieces = Object.fromEntries(PIECES.map(name => [name, new Piece(name, root)]))
@@ -134,7 +156,11 @@ export function createWreck(root, model) {
         torn(pieces[name].at)
       }
       for (const piece of Object.values(pieces)) {
-        if (piece.loose) piece.drift(dt, ship)
+        if (piece.loose) {
+          piece.drift(dt, ship)
+          piece.fendOff(model, ship)
+          piece.settle()
+        }
         piece.place(model)
       }
     },

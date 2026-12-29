@@ -50,7 +50,7 @@ export const BENEATH_GLSL = /* glsl */`
     bool nothingThere = d > 0.999999 || d <= 0.0;
     return nothingThere ? 1e4 : projectionMatrix[3][2] / (2.0 * d - 1.0 + projectionMatrix[2][2]);
   }
-  vec3 seenThrough(float path, float stirred) {
+  vec3 seenThrough(float path, float stirred, float calm) {
     path *= 1.0 + 0.8 * stirred;
-    return exp(-vec3(0.80, 0.42, 0.52) * 1.6 * path - 1.1 * pow(path, 3.0));
+    return exp(-vec3(0.80, 0.42, 0.52) * 1.6 * mix(1.0, 0.13, calm) * path - 1.1 * pow(path * mix(1.0, 0.10, calm), 3.0));
   }`

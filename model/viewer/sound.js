@@ -32,7 +32,7 @@ function openAudio(files) {
     loops[name] = { source, gain, pan }
   })
   for (const name of SHOTS) decode(name).then(buffer => { shots[name] = buffer })
-  return { context, master, air, loops, shots }
+  return { context, master, air, loops, shots, motors: {} }
 }
 
 export function createSound(button) {
@@ -138,6 +138,24 @@ export function createSound(button) {
         source.start(now + after)
       }
       thump(strength)
+    },
+    motor(name, render, level, rate, cutoff) {
+      if (!audio) return
+      const { context, air, motors } = audio, now = context.currentTime
+      motors[name] ??= (() => {
+        const source = context.createBufferSource(), gain = context.createGain(), filter = context.createBiquadFilter(), samples = render(context.sampleRate), buffer = context.createBuffer(1, samples.length, context.sampleRate)
+        buffer.copyToChannel(samples, 0)
+        Object.assign(source, { buffer, loop: true })
+        gain.gain.value = 0
+        filter.type = 'lowpass'
+        source.connect(filter).connect(gain).connect(air)
+        source.start()
+        return { source, gain, filter }
+      })()
+      const { source, gain, filter } = motors[name]
+      gain.gain.setTargetAtTime(level, now, 0.06)
+      source.playbackRate.setTargetAtTime(rate, now, 0.06)
+      filter.frequency.setTargetAtTime(cutoff, now, 0.1)
     },
     splash(level, pan = 0) {
       play(Math.random() < 0.5 ? 'splash-1' : 'splash-2', { level, rate: 0.55 + 0.2 * Math.random(), pan })

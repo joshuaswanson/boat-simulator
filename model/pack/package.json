@@ -12,6 +12,7 @@
     "airwing": "for craft in hornet hornet-spread hawkeye seahawk tractor phalanx cart crane covers; do node solid.mjs /tmp/lv1/$craft-raw.glb ../viewer/airwing/$craft.glb; done",
     "dreadnought": "node solid.mjs /tmp/lv1/dreadnought-raw.glb ../viewer/dreadnought/dreadnought.glb && node solid.mjs /tmp/lv1/dreadnought-bridge-raw.glb ../viewer/dreadnought/bridge.glb",
     "freighter": "node solid.mjs /tmp/lv1/freighter-raw.glb ../viewer/freighter/freighter.glb && node solid.mjs /tmp/lv1/freighter-bridge-raw.glb ../viewer/freighter/bridge.glb",
+    "airboat": "node solid.mjs /tmp/lv1/airboat-raw.glb ../viewer/airboat/airboat.glb",
     "galleon": "node solid.mjs /tmp/lv1/galleon-raw.glb ../viewer/galleon/galleon.glb",
     "titanic": "node solid.mjs /tmp/lv1/titanic-raw.glb ../viewer/titanic/titanic.glb && node solid.mjs /tmp/lv1/titanic-bridge-raw.glb ../viewer/titanic/bridge.glb"
   },

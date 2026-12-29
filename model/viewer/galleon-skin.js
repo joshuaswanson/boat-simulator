@@ -8,7 +8,7 @@ export const worn = {
 }
 
 const LOOKS = {
-  strake: { color: 0x4d3220, roughness: 0.72, face: 'strakes' }, under: { color: 0x3c3527, roughness: 0.82, face: 'strakes' }, wale: { color: 0x15110e, roughness: 0.62, face: 'strakes' }, blood: { color: 0x7c1a10, roughness: 0.62, face: 'painted' },
+  strake: { color: 0x4d3220, roughness: 0.72, face: 'strakes' }, under: { color: 0x54402c, roughness: 0.82, face: 'strakes' }, wale: { color: 0x15110e, roughness: 0.62, face: 'strakes' }, blood: { color: 0x7c1a10, roughness: 0.62, face: 'painted' },
   oak: { color: 0x6b4527, roughness: 0.62, face: 'timber' }, dark: { color: 0x34231a, roughness: 0.66, face: 'timber' }, mast: { color: 0x7a5432, roughness: 0.5, face: 'timber' }, plank: { color: 0xffffff, roughness: 0.82, face: 'deck' },
   gilt: { color: 0xc98f2c, roughness: 0.34, metalness: 0.9, face: 'gilded' }, bronze: { color: 0xa9702f, roughness: 0.32, metalness: 0.95, face: 'gilded' }, iron: { color: 0x25231f, roughness: 0.52, metalness: 0.55, face: 'forged' }, bore: { color: 0x040404, roughness: 0.95 },
   bone: { color: 0xc4b48e, roughness: 0.66, face: 'bony' }, rope: { color: 0x9c8258, roughness: 0.95, face: 'laid', thread: true }, tarred: { color: 0x1c1611, roughness: 0.85, thread: true }, canvas: { color: 0xa89a7c, roughness: 0.95 },
@@ -43,8 +43,11 @@ const FACES = {
       diffuseColor.rgb *= 1.0 - 0.55 * (1.0 - smoothstep(0.010, 0.017, length(nail - vec2(0.03, 0.0)))) * seen_(0.03);
       bump_ += (vec3(lump(vShip * 4.0 + 40.0), lump(vShip * 4.0 + 60.0), lump(vShip * 4.0 + 80.0)) - 0.5) * 0.12 * seen_(0.4);
       float ragged = level_ + 0.5 * lump(vShip * vec3(1.6, 0.8, 1.6)) + 0.25 * lump(vShip * vec3(7.0, 2.0, 7.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.030, 0.040, 0.020) * (0.6 + 0.9 * mottled), 0.75 * smoothstep(1.05, 0.35, ragged));
-      float shells = smoothstep(0.62, 0.74, lump(vShip * 13.0) * 0.6 + lump(vShip * 31.0) * 0.4) * smoothstep(0.55, 0.05, ragged) * seen_(0.08);
+      float sunk_ = smoothstep(1.15, 0.45, ragged), growth = lump(vShip * vec3(0.9, 1.6, 0.9) + 60.0) * 0.6 + lump(vShip * vec3(3.4, 1.1, 3.4) + 25.0) * 0.4;
+      diffuseColor.rgb *= 1.0 - 0.26 * sunk_;
+      float weed = smoothstep(0.56, 0.74, growth) * sunk_ * mix(0.30, 1.0, smoothstep(-1.5, 0.2, ragged));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.040, 0.037, 0.018) * (0.7 + 0.7 * mottled), 0.55 * weed);
+      float shells = smoothstep(0.62, 0.74, lump(vShip * 13.0) * 0.6 + lump(vShip * 31.0) * 0.4) * smoothstep(0.55, 0.05, ragged) * smoothstep(0.50, 0.66, lump(vShip * 0.75 + 90.0)) * seen_(0.08);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.25), 0.8 * shells);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.33, 0.30), 0.22 * smoothstep(0.25, 0.0, abs(ragged - 1.55)) * mottled);
       gloss_ = 0.82 + 0.4 * grain - 0.25 * smoothstep(1.3, 0.4, ragged);

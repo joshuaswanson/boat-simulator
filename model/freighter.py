@@ -144,7 +144,7 @@ def hull():
     sheet("hull", [[V((stern(z) + 0.08, y * breadth(stern(z) + 0.08, z), z)) for y in np.linspace(-1, 1, 9)] for z in (DECK - 0.1, DECK + 0.18)], (0, 0, 2), flip=True)
     keel = [V((x, y * breadth(x, -DRAUGHT + 0.02), -DRAUGHT + 0.02)) for x in stations(POST, 88, 3) for y in (-1, 1)]
     sheet("boot", [keel[0::2], keel[1::2]], (0, 0, 0))
-    inside = [x for x in stations(BREAK - 4.5, STEM - 0.9, 0.8)]
+    inside = [x for x in stations(BREAK - 4.5, STEM - 2.4, 0.8)]
     for side in SIDES:
         rows = [[V((x, side * max(breadth(x, z) - 0.10, 0.0), z)) for x in inside for z in (lerp(DECK if x < BREAK else FORECASTLE, side_top(x), h),)] for h in (0, 0.5, 1)]
         sheet("hull", rows, ((inside[0] + inside[-1]) / 2, 0, 12), flip=True)
@@ -162,8 +162,8 @@ def hull():
     half, top = breadth(x, side_top(x)) - 0.02, side_top(x)
     f.add("hull", [V((x, -half, top + 0.02)), V((x, half, top + 0.02)), V((stem(top) - 0.02, 0, top + 0.02))], [[2, 1, 0]])
     f.tube("rail", [V((x, half - 0.03, top + 0.03)), V((stem(top) - 0.12, 0, top + 0.03)), V((x, 0.03 - half, top + 0.03))], 0.10, 8)
-    low = breadth(x, FORECASTLE) - 0.02
-    f.add("hull", [V((x, -low, FORECASTLE)), V((x, low, FORECASTLE)), V((x, half, top + 0.02)), V((x, -half, top + 0.02))], [[3, 2, 1, 0]])
+    heights = [FORECASTLE - 0.05, FORECASTLE, lerp(FORECASTLE, top, 0.5), top, top + 0.02]
+    sheet("hull", [[V((x - 0.004, y * (breadth(x, z) - 0.09), z)) for y in np.linspace(-1, 1, 9)] for z in heights], (x - 9, 0, FORECASTLE + 0.5), flip=True)
 
 
 def names():
@@ -185,7 +185,7 @@ def decked(mat, x0, x1, level, step=1.6, over=0.0):
 
 def decks():
     decked("deck", STERN + 0.05, BREAK + 0.05, DECK)
-    decked("deck", BREAK, STEM - 1.2, FORECASTLE)
+    decked("deck", BREAK, STEM - 2.36, FORECASTLE)
     wide = breadth(BREAK, FORECASTLE)
     sheet("coaming", [[V((BREAK, y * breadth(BREAK, z), z)) for y in np.linspace(-1, 1, 5)] for z in (DECK, FORECASTLE)], (BREAK + 40, 0, 10))
     f.tube("coaming", [V((BREAK - 0.02, -wide + 0.1, FORECASTLE - 0.03)), V((BREAK - 0.02, wide - 0.1, FORECASTLE - 0.03))], 0.07, 8)
@@ -466,17 +466,210 @@ def bitts(x, y, z, turn=0):
             f.lathe("iron", (d, 0, 0.10), (d, 0, 0.92), [(0.24, 0), (0.22, 0.1), (0.22, 0.8), (0.29, 0.86), (0.29, 0.96), (0.22, 1)], 18)
 
 
+def bolted(mat, centre, axis, r, count, size=0.028):
+    c, axis = V(centre), V(axis).normalized()
+    s = axis.orthogonal().normalized()
+    o = axis.cross(s)
+    for k in range(count):
+        p = c + (s * math.cos(math.tau * k / count) + o * math.sin(math.tau * k / count)) * r
+        f.lathe(mat, p, p + axis * size * 1.1, [(size, 0), (size, 0.7), (size * 0.6, 1)], 6)
+
+
+def pedestal(y, h, foot=0.62):
+    """a gusseted stand with a split bearing for the shaft"""
+    with f.wall((0, y + 0.07, 0), (1, 0, 0), UP):
+        f.prism("roof", [(-foot, 0.10), (foot, 0.10), (foot, 0.20), (0.24, h - 0.06), (0.24, h), (-0.24, h), (-0.24, h - 0.06), (-foot, 0.20)], 0, 0.14, 0.018, 2)
+    for d in SIDES:
+        wedge("roof", [V((d * 0.02 + a, y + b, c)) for a in (-0.02, 0.02) for b, c in ((-0.26, 0.10), (0.26, 0.10), (0.0, h - 0.10))])
+        f.lathe("steel", (d * 0.19, y, h - 0.02), (d * 0.19, y, h + 0.17), [(0.030, 0), (0.030, 0.75), (0.018, 0.8), (0.018, 1)], 8)
+    f.box("roof", (0, y, 0.12), (2 * foot + 0.12, 0.52, 0.045), 0.012, 2)
+    for a in SIDES:
+        for b in SIDES:
+            f.lathe("iron", (a * (foot - 0.02), y + b * 0.19, 0.14), (a * (foot - 0.02), y + b * 0.19, 0.18), [(0.034, 0), (0.034, 0.7), (0.02, 1)], 6)
+    f.lathe("roof", (0, y - 0.13, h), (0, y + 0.13, h), [(0.17, 0), (0.20, 0.08), (0.20, 0.92), (0.17, 1)], 28)
+    f.box("roof", (0, y, h + 0.02), (0.50, 0.20, 0.09), 0.02, 2)
+    f.lathe("yellow", (0, y, h + 0.19), (0, y, h + 0.25), [(0.020, 0), (0.026, 0.5), (0.012, 1)], 10)
+
+
+def wound(a, b, h, core, r=0.045, layers=2):
+    """a mooring rope laid turn by turn on its drum"""
+    path, turns = [], int((b - a) / (2.06 * r))
+    for n in range(layers):
+        for k in range(turns * 22 + 1):
+            t = k / (turns * 22)
+            y = lerp(a + r, b - r, t if n % 2 == 0 else 1 - t)
+            angle = math.tau * (turns * (n + t))
+            out = core + r + 1.75 * r * n
+            path.append(V((out * math.cos(angle), y, h + out * math.sin(angle))))
+    f.tube("rope", path, r, 7)
+    return path[-1]
+
+
+def rope_drum(a, b, h, r=0.74):
+    a, b = sorted((a, b))
+    for y, d in ((a, 1), (b, -1)):
+        f.lathe("roof", (0, y, h), (0, y + d * 0.06, h), [(r - 0.02, 0), (r, 0.15), (r, 0.85), (r - 0.02, 1)], 44)
+        f.torus("roof", (0, y + d * 0.03, h), (0, 1, 0), r, 0.038, 44, 8)
+        for k in range(8):
+            t = math.tau * k / 8
+            with f.wall((0, y - d * 0.022, h), V((math.cos(t), 0, math.sin(t))), V((-math.sin(t), 0, math.cos(t)))):
+                f.box("roof", (0.45, 0, 0), (0.50, 0.040, 0.050), 0.008, 1)
+    f.lathe("roof", (0, a - 0.02, h), (0, b + 0.02, h), [(0.09, 0), (0.27, 0.004), (0.30, 0.03), (0.30, 0.97), (0.27, 0.996), (0.09, 1)], 28)
+    wound(a + 0.07, b - 0.07, h, 0.30)
+
+
+def warping_head(a, b, h):
+    f.lathe("steel", (0, a, h), (0, b, h), [(0.40, 0), (0.42, 0.05), (0.40, 0.10), (0.29, 0.30), (0.265, 0.55), (0.30, 0.80), (0.40, 0.93), (0.42, 0.97), (0.38, 1)], 36)
+    f.lathe("roof", (0, b - (b - a) * 0.02, h), (0, b + (b - a) * 0.07, h), [(0.15, 0), (0.15, 0.7), (0.10, 1)], 20)
+    bolted("iron", (0, b, h), (0, b - a, 0), 0.24, 6, 0.024)
+
+
+def drive(y, h, s):
+    """a finned motor on a bolted gearbox, turning the shaft from inboard"""
+    f.box("roof", (0, y, h - 0.20), (1.22, 0.56, 1.22), 0.14, 4)
+    f.box("roof", (0, y, h - 0.02), (1.34, 0.60, 0.09), 0.012, 2)
+    for a in np.linspace(-0.60, 0.60, 6):
+        for d in SIDES:
+            f.lathe("iron", (a, y + d * 0.265, h + 0.02), (a, y + d * 0.265, h + 0.06), [(0.026, 0), (0.026, 0.7), (0.015, 1)], 6)
+    f.box("steel", (0.0, y, h + 0.418), (0.42, 0.30, 0.018), 0.006, 1)
+    f.box("roof", (0, y, 0.18), (1.40, 0.62, 0.16), 0.02, 2)
+    f.lathe("roof", (0, y + s * 0.28, h), (0, y + s * 0.36, h), [(0.30, 0), (0.30, 0.6), (0.22, 1)], 28)
+    bolted("iron", (0, y + s * 0.33, h), (0, s, 0), 0.25, 8, 0.022)
+    m, c, r = y - s * 0.30, V((-0.22, 0, h - 0.26)), 0.31
+    at = lambda d: c + V((0, m - s * d, 0))
+    f.lathe("roof", at(0), at(0.10), [(0.38, 0), (0.38, 0.8), (0.31, 1)], 28)
+    bolted("iron", at(0.09), (0, -s, 0), 0.345, 8, 0.022)
+    f.lathe("roof", at(0.08), at(0.95), [(r, 0), (r, 1)], 28)
+    for k in range(26):
+        t = math.tau * k / 26
+        with f.wall(at(0.52), V((0, 1, 0)), V((math.cos(t), 0, math.sin(t)))):
+            f.box("roof", (0, r + 0.018, 0), (0.72, 0.060, 0.014), 0.003, 1)
+    f.lathe("roof", at(0.92), at(1.16), [(r + 0.055, 0), (r + 0.055, 0.6), (r - 0.04, 0.95), (0.08, 1)], 28)
+    f.box("roof", at(0.48) + V((0, 0, r + 0.12)), (0.26, 0.34, 0.18), 0.02, 2)
+    for d in (0.22, 0.80):
+        f.box("roof", at(d) + V((0, 0, -0.44 * (h - 0.26))), (0.62, 0.10, 0.90 * (h - 0.26) - 0.02), 0.015, 1)
+    f.tube("iron", f.curve([at(0.48) + V((-0.13, 0, r + 0.10)), at(0.48) + V((-0.38, 0, r)), at(0.48) + V((-0.50, 0, -0.2)), V((-0.76, at(0.48).y, 0.0))], 8), 0.026, 8)
+
+
+def handwheel(at, way, r=0.21):
+    at, way = V(at), V(way).normalized()
+    f.torus("yellow", at, way, r, 0.017, 36, 10)
+    side = way.orthogonal().normalized()
+    for k in range(4):
+        spoke = side * math.cos(k * math.pi / 2) + way.cross(side) * math.sin(k * math.pi / 2)
+        f.rod("yellow", at, at + spoke * r, 0.012, 8)
+    f.lathe("yellow", at - way * 0.03, at + way * 0.03, [(0.034, 0), (0.040, 0.5), (0.028, 1)], 14)
+
+
+def band_brake(y, h, r, wide=0.20):
+    """a lined steel band closed on its drum by a screw and a handwheel"""
+    f.lathe("steel", (0, y - wide / 2 - 0.03, h), (0, y + wide / 2 + 0.03, h), [(r - 0.10, 0), (r, 0.02), (r, 0.98), (r - 0.10, 1)], 48)
+    turns = np.linspace(math.radians(-62), math.radians(242), 60)
+    rows = [[V(((r + d) * math.cos(a), y + w, h + (r + d) * math.sin(a))) for w, d in ((-wide / 2, 0.004), (-wide / 2, 0.038), (wide / 2, 0.038), (wide / 2, 0.004))] for a in turns]
+    sheet("roof", rows, (0, y, h))
+    for a in turns[4:-4:9]:
+        for w in SIDES:
+            p = V((math.cos(a), 0, math.sin(a)))
+            f.lathe("iron", V((0, y + w * wide * 0.3, h)) + p * (r + 0.036), V((0, y + w * wide * 0.3, h)) + p * (r + 0.056), [(0.018, 0), (0.016, 0.6), (0.008, 1)], 8)
+    ends = [V(((r + 0.06) * math.cos(a), y, h + (r + 0.06) * math.sin(a))) for a in (turns[0], turns[-1])]
+    for p in ends:
+        f.box("iron", p, (0.10, wide * 0.8, 0.16), 0.02, 2)
+    f.box("roof", (ends[1].x - 0.10, y, 0.20), (0.24, wide, 0.24), 0.02, 2)
+    top = V((0.80, y, h + 0.46))
+    f.rod("steel", ends[0] + V((0.02, 0, 0)), top, 0.024, 12)
+    stand = ends[0].lerp(top, 0.62)
+    f.box("roof", stand, (0.13, 0.15, 0.13), 0.02, 2)
+    f.rod("roof", (stand.x, y, 0.10), stand, 0.036, 12)
+    handwheel(top, top - ends[0])
+
+
+def link(p, along, flat, d):
+    """one studded link of anchor cable, of bar `d` thick"""
+    along = V(along).normalized()
+    flat = (V(flat) - along * V(flat).dot(along)).normalized()
+    straight, bend = 1.2 * d, 1.3 * d
+    ring = []
+    for turn, side in ((0, 1), (math.pi, -1)):
+        ring += [V(p) + along * (side * straight + bend * math.sin(turn + a)) + flat * bend * math.cos(turn + a) for a in np.linspace(0, math.pi, 9)]
+    f.tube("iron", ring, d / 2, 8, closed=True)
+    f.rod("iron", V(p) - flat * bend, V(p) + flat * bend, d * 0.36, 8)
+
+
+def cable(path, d, across):
+    """lays links end to end along a line, every other one turned on edge"""
+    path = [V(p) for p in path]
+    far = np.cumsum([0] + [(b - a).length for a, b in zip(path, path[1:])])
+    where = lambda t: V([float(np.interp(t, far, [p[i] for p in path])) for i in range(3)])
+    pitch = 4.0 * d
+    for k in range(int(far[-1] / pitch)):
+        t = (k + 0.5) * pitch
+        along = (where(min(t + pitch / 2, far[-1])) - where(t - pitch / 2)).normalized()
+        link(where(t), along, across if k % 2 else along.cross(V(across)), d)
+
+
+def cable_lifter(y, h, r, d):
+    """the pocketed wheel that grips the anchor cable"""
+    f.lathe("steel", (0, y - 0.36, h), (0, y + 0.36, h), [(r + 0.02, 0), (r + 0.10, 0.03), (r + 0.10, 0.12), (r - 0.02, 0.20), (r - 0.10, 0.34), (r - 0.13, 0.5), (r - 0.10, 0.66), (r - 0.02, 0.80), (r + 0.10, 0.88), (r + 0.10, 0.97), (r + 0.02, 1)], 50)
+    count = 6
+    for k in range(count):
+        t = math.tau * k / count
+        out, round_ = V((math.cos(t), 0, math.sin(t))), V((-math.sin(t), 0, math.cos(t)))
+        for s in SIDES:
+            with f.wall(V((0, y + s * 0.185, h)) + out * (r - 0.02), round_, V((0, 1, 0))):
+                f.box("steel", (0, 0, 0), (0.17, 0.13, 0.20), 0.035, 2)
+        for s in SIDES:
+            c = V((0, y + s * 0.362, h)) + out * (r * 0.62)
+            f.lathe("roof", c, c + V((0, s * 0.02, 0)), [(0.085, 0), (0.085, 0.5), (0.06, 1)], 18)
+
+
+def windlass(side):
+    """an anchor windlass: motor, brake, cable lifter, rope drum and warping head on one shaft"""
+    h, d, r = 1.18, 0.092, 0.56
+    y = lambda v: side * v
+    for x in (-0.66, 0.66):
+        f.box("roof", (x, y(0.10), 0.05), (0.22, 5.2, 0.10), 0.015, 1)
+    f.lathe("steel", (0, y(-1.35), h), (0, y(2.30), h), [(0.095, 0), (0.095, 1)], 24)
+    drive(y(-1.62), h, side)
+    pedestal(y(-0.98), h)
+    band_brake(y(-0.66), h, 0.66)
+    cable_lifter(y(-0.12), h, r, d)
+    f.lathe("steel", (0, y(0.28), h), (0, y(0.44), h), [(0.24, 0), (0.24, 0.3), (0.17, 0.35), (0.17, 0.65), (0.24, 0.7), (0.24, 1)], 6)
+    f.tube("yellow", [V((0.16, y(0.36), h)), V((0.62, y(0.36), h + 0.10)), V((0.92, y(0.36), h + 0.34))], 0.020, 10)
+    f.rod("roof", (0.62, y(0.36), 0.10), (0.62, y(0.36), h + 0.10), 0.030, 10)
+    pedestal(y(0.62), h)
+    rope_drum(y(0.86), y(1.98), h)
+    pedestal(y(2.20), h)
+    warping_head(y(2.36), y(2.92), h)
+    lane, up = y(-0.12), r + 0.02
+    over = [V((up * math.cos(a), lane, h + up * math.sin(a))) for a in np.linspace(math.radians(196), math.radians(62), 26)]
+    fore = V((1.86, lane, 0.66))
+    cable([V((-0.63, lane, -0.05)), V((-0.60, lane, 0.50)), *over, fore, V((2.75, lane, 0.40)), V((3.10, lane, 0.20)), V((3.34, lane, -0.12))], d, (0, 1, 0))
+    f.lathe("roof", (-0.63, lane, 0), (-0.63, lane, 0.34), [(0.34, 0), (0.30, 0.10), (0.28, 0.80), (0.31, 0.88), (0.31, 1), (0.23, 0.99), (0.22, 0.2)], 32)
+    for s in SIDES:
+        with f.wall((1.86, lane + s * 0.27 + 0.03, 0), (1, 0, 0), UP):
+            f.prism("roof", [(-0.46, 0.0), (0.46, 0.0), (0.40, 0.30), (0.22, 0.92), (-0.16, 0.92), (-0.40, 0.30)], 0, 0.06, 0.012, 2)
+        wedge("roof", [V((1.86 + a, lane + s * b, c)) for a in (-0.02, 0.02) for b, c in ((0.29, 0.0), (0.56, 0.0), (0.29, 0.62))])
+    f.lathe("steel", (1.86, lane - 0.26, 0.44), (1.86, lane + 0.26, 0.44), [(0.17, 0), (0.17, 0.12), (0.115, 0.3), (0.115, 0.7), (0.17, 0.88), (0.17, 1)], 26)
+    f.box("yellow", (1.98, lane, 0.845), (0.09, 0.74, 0.10), 0.018, 2)
+    f.lathe("iron", (1.98, lane - 0.40, 0.845), (1.98, lane - 0.34, 0.845), [(0.055, 0), (0.055, 1)], 16)
+    f.box("roof", (1.86, lane, 0.02), (1.25, 1.24, 0.04), 0.01, 1)
+    f.torus("roof", (3.30, lane, 0.06), (-0.30, 0, 1), 0.42, 0.105, 44, 14)
+    f.lathe("iron", (3.32, lane, 0.015), (3.32, lane, 0.030), [(0.40, 0), (0.40, 1)], 32)
+
+
 def winch(x, y, z, turn=0):
+    h = 0.98
     with f.turned((x, y, z), "Z", turn):
-        for d in (-1.35, -0.25, 1.35):
-            f.box("roof", (0, d, 0.62), (1.25, 0.10, 1.24), 0.05, 2)
-        for a, b, mat in ((-1.3, -0.3, "rope"), (-0.2, 1.3, "rope")):
-            f.lathe("roof", (0, a, 0.86), (0, b, 0.86), [(0.72, 0), (0.72, 0.05), (0.30, 0.06), (0.30, 0.94), (0.72, 0.95), (0.72, 1)], 28)
-            f.lathe(mat, (0, a + 0.07, 0.86), (0, b - 0.07, 0.86), [(0.56, 0), (0.58, 0.1), (0.55, 0.3), (0.58, 0.6), (0.56, 1)], 28)
-        f.lathe("steel", (0, 1.40, 0.86), (0, 2.05, 0.86), [(0.36, 0), (0.24, 0.35), (0.24, 0.65), (0.38, 1)], 24)
-        f.box("roof", (0.1, -1.85, 0.72), (0.95, 0.9, 1.05), 0.10, 2)
-        f.lathe("roof", (0.1, -2.25, 0.9), (0.1, -3.0, 0.9), [(0.34, 0), (0.34, 0.9), (0.26, 1)], 20)
-        f.box("roof", (0, -0.3, 0.05), (1.6, 5.4, 0.12), 0.03, 1)
+        for d in (-0.62, 0.62):
+            f.box("roof", (d, 0.2, 0.05), (0.20, 5.3, 0.10), 0.015, 1)
+        f.lathe("steel", (0, -1.5, h), (0, 2.0, h), [(0.085, 0), (0.085, 1)], 24)
+        drive(-1.62, h, 1)
+        pedestal(-1.02, h)
+        band_brake(-0.72, h, 0.56, 0.17)
+        rope_drum(-0.52, 0.46, h, 0.70)
+        rope_drum(0.60, 1.62, h, 0.70)
+        pedestal(1.86, h)
+        warping_head(2.04, 2.55, h)
 
 
 def fairlead(x, y, z, turn):
@@ -495,19 +688,8 @@ def foredeck():
         x = 85.95 + 1.9 * (1 - abs(y) / 12.6)
         wedge("coaming", [V((x + a, y + d, z + h)) for d in (-0.03, 0.03) for a, h in ((0, 0), (-1.3, 0), (0.24, 2.2))])
     for side in SIDES:
-        with f.turned((92.0, side * 4.4, z), "Z", 0):
-            f.box("roof", (0, 0, 0.08), (2.6, 3.4, 0.16), 0.04, 1)
-            for d in (-1.2, 1.2):
-                f.box("roof", (0, d, 0.85), (1.7, 0.16, 1.6), 0.10, 2)
-            f.lathe("steel", (0, -0.55, 1.05), (0, 0.55, 1.05), [(0.82, 0), (0.82, 0.12), (0.55, 0.2), (0.55, 0.8), (0.82, 0.88), (0.82, 1)], 26)
-            f.lathe("rope", (0, side * 1.35, 1.05), (0, side * 2.6, 1.05), [(0.70, 0), (0.52, 0.04), (0.55, 0.5), (0.52, 0.96), (0.70, 1)], 26)
-            f.box("roof", (-1.1, 0, 0.8), (0.9, 1.3, 1.3), 0.12, 2)
-        chain = [V((92.9, side * 4.4, z + 1.35)), V((94.2, side * 4.45, z + 0.62)), V((95.2, side * 4.5, z + 0.14))]
-        for k in range(11):
-            t = k / 10
-            p = chain[0].lerp(chain[1], t * 2) if t < 0.5 else chain[1].lerp(chain[2], t * 2 - 1)
-            f.torus("iron", p, (0, 1, 0) if k % 2 else (0.3, 0, 1), 0.15, 0.045, 12, 6, 1.5 if k % 2 else 1)
-        f.lathe("iron", (95.2, side * 4.5, z - 0.02), (95.2, side * 4.5, z + 0.22), [(0.42, 0), (0.42, 0.6), (0.30, 1), (0.26, 0.4), (0.02, 0.35)], 24)
+        with f.turned((92.0, side * 4.4, z)):
+            windlass(side)
         bitts(96.6, side * 3.6, z, 62 * side)
         bitts(89.6, side * 9.6, z, 74 * -side)
         fairlead(98.3, side * 4.1, z, -58 * side)
@@ -680,7 +862,7 @@ def lamps():
 
 VIEWS = {
     "whole": ((165, 150, 70), (0, 0, 12), 40), "bow": ((150, 46, 26), (78, 0, 10), 40), "stern": ((-165, 60, 40), (-75, 0, 14), 42), "house": ((-86, 34, 40), (-52, 0, 24), 34), "balcony": ((-68, 16, 24), (-52.5, 9, 20), 30), "front": ((-14, 14, 42), (-46, 0, 29), 32),
-    "deck": ((22, 0.5, 26), (60, -2, 9), 28), "foredeck": ((78, 12, 24), (93, -1, 11), 32), "passage": ((-40, 14.9, 10.3), (0, 14.9, 9.9), 24), "afterdeck": ((-112, 18, 24), (-94, 0, 12), 36), "boat": ((-109, 13, 18), (-98, 0, 13), 34), "slide": ((-98, 24, 12.5), (-98, 0, 13), 36), "door": ((-86, 5, 23), (-95, 0, 15), 34), "side": ((0, 210, 20), (0, 0, 12), 36), "bridge": ((-86, 3, 26), (-60, 0, 14), 26),
+    "deck": ((22, 0.5, 26), (60, -2, 9), 28), "foredeck": ((78, 12, 24), (93, -1, 11), 32), "windlass": ((97.2, 9.4, 15.4), (92.6, 4.4, 12.4), 30), "windlass2": ((88.0, 9.2, 15.0), (93.0, 4.6, 12.3), 30), "winch": ((-89.5, 14.5, 12.5), (-94, 9.2, 9.4), 30), "passage": ((-40, 14.9, 10.3), (0, 14.9, 9.9), 24), "afterdeck": ((-112, 18, 24), (-94, 0, 12), 36), "boat": ((-109, 13, 18), (-98, 0, 13), 34), "slide": ((-98, 24, 12.5), (-98, 0, 13), 36), "door": ((-86, 5, 23), (-95, 0, 15), 34), "side": ((0, 210, 20), (0, 0, 12), 36), "bridge": ((-86, 3, 26), (-60, 0, 14), 26),
 }
 PARTS = (hull, names, decks, holds, lashing_bridges, house, balconies, bridge_shell, funnel, foredeck, anchors, afterdeck, lifeboat, deck_fittings, running_gear, lamps)
 

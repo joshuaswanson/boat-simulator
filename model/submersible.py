@@ -11,7 +11,7 @@ from submersible_lines import CREW, LAMPS, SHELL, SKIDS, STEM, STERN, VIEWPORTS,
 WHITE, ORANGE = (0.76, 0.77, 0.76), (0.74, 0.115, 0.018)
 COLOURS = {
     "white": (WHITE, 0.32), "orange": (ORANGE, 0.34), "titanium": ((0.40, 0.39, 0.37), 0.38, 0.9), "steel": ((0.55, 0.55, 0.54), 0.3, 1.0), "frame": ((0.46, 0.46, 0.45), 0.45, 0.8), "black": ((0.020, 0.020, 0.022), 0.5), "rubber": ((0.016, 0.016, 0.016), 0.8), "hose": ((0.022, 0.022, 0.024), 0.55),
-    "glass": ((0.010, 0.018, 0.022), 0.04), "lamp": ((0.92, 0.92, 0.88), 0.2), "housing": ((0.30, 0.31, 0.31), 0.35, 0.9), "crate": ((0.045, 0.046, 0.048), 0.6), "yellow": ((0.78, 0.48, 0.02), 0.4), "green": ((0.03, 0.26, 0.10), 0.45), "clear": ((0.45, 0.52, 0.53), 0.1), "arm": ((0.42, 0.42, 0.41), 0.36, 0.85), "armblack": ((0.03, 0.03, 0.032), 0.45),
+    "glass": ((0.010, 0.018, 0.022), 0.04), "lamp": ((0.92, 0.92, 0.88), 0.2), "housing": ((0.30, 0.31, 0.31), 0.35, 0.9), "strap": ((0.035, 0.036, 0.038), 0.7), "crate": ((0.045, 0.046, 0.048), 0.6), "yellow": ((0.78, 0.48, 0.02), 0.4), "green": ((0.03, 0.26, 0.10), 0.45), "clear": ((0.45, 0.52, 0.53), 0.1), "arm": ((0.42, 0.42, 0.41), 0.36, 0.85), "armblack": ((0.03, 0.03, 0.032), 0.45),
     "ink": ((0.012, 0.022, 0.060), 0.4), "letters": (WHITE, 0.4), "strobe": ((0.8, 0.8, 0.75), 0.2), "gap": ((0.004, 0.004, 0.004), 0.9), "weight": ((0.12, 0.10, 0.09), 0.7), "zinc": ((0.32, 0.33, 0.34), 0.7),
     **{f"prop{k}": ((0.035, 0.036, 0.038), 0.4) for k in range(5)},
 }
@@ -194,27 +194,48 @@ def frame():
 TRAY = (2.55, 3.72, 0.78, -1.93, -1.66)
 
 
+def bolted(at, size):
+    """a foot clamped down on the wire floor with one bolt"""
+    at = V(at)
+    f.box("frame", at, (*size, 0.012), 0.003, 1)
+    f.rod("steel", at + UP * 0.004, at + UP * 0.020, 0.012, 6)
+
+
 def basket():
     """the sample tray slung ahead of the sphere: a wire mesh floor in a tube rim, loaded for a dive"""
     aft, fore, half, low, high = TRAY
+    side = lambda x: half - max(x - fore + 0.10, 0)
     for z in (low, high):
         f.tube("steel", [V(p) for p in ((aft, -half, z), (aft, half, z), (fore - 0.10, half, z), (fore, half - 0.10, z), (fore, -half + 0.10, z), (fore - 0.10, -half, z))], 0.018, 12, closed=True)
     for x in np.linspace(aft + 0.02, fore - 0.05, 9):
         for s in SIDES:
-            f.rod("steel", (x, s * half, low), (x, s * half, high), 0.009, 8)
+            f.rod("steel", (x, s * side(x), low), (x, s * side(x), high), 0.009, 8)
     for y in np.linspace(-half + 0.12, half - 0.12, 9):
         f.rod("steel", (fore, y, low), (fore, y, high), 0.009, 8)
     for x in np.arange(aft + 0.05, fore, 0.055):
-        f.rod("steel", (x, -half, low), (x, half, low), 0.0045, 6)
+        f.rod("steel", (x, -side(x), low), (x, side(x), low), 0.0045, 6)
     for y in np.arange(-half + 0.055, half, 0.055):
-        f.rod("steel", (aft, y, low + 0.004), (fore, y, low + 0.004), 0.0045, 6)
+        f.rod("steel", (aft, y, low + 0.004), (fore - max(abs(y) - half + 0.10, 0), y, low + 0.004), 0.0045, 6)
     for s in SIDES:
         f.rod("frame", (1.9, s * 0.62, -2.03), (aft + 0.05, s * 0.62, low - 0.01), 0.034, 14)
         f.rod("frame", (aft, s * 0.62, low), (aft, s * 0.62, low - 0.10), 0.030, 14)
     f.box("crate", (2.98, -0.42, low + 0.15), (0.52, 0.40, 0.27), 0.018, 4)
     f.box("crate", (2.98, -0.42, low + 0.300), (0.55, 0.43, 0.030), 0.010, 2)
     f.tube("yellow", [V((2.86, -0.42, low + 0.32)), V((2.86, -0.42, low + 0.37)), V((3.10, -0.42, low + 0.37)), V((3.10, -0.42, low + 0.32))], 0.011, 10)
+    for x in (2.80, 3.16):
+        f.tube("strap", [V((x, -0.42 + y, z)) for y, z in ((-0.235, low + 0.01), (-0.219, low + 0.29), (-0.214, low + 0.321), (0.214, low + 0.321), (0.219, low + 0.29), (0.235, low + 0.01))], 0.011, 8)
+    for x in (2.70, 3.26):
+        for y in (-0.56, -0.28):
+            bolted((x, y, low + 0.016), (0.075, 0.075))
     f.box("frame", (3.36, 0.36, low + 0.055), (0.46, 0.62, 0.06), 0.010, 2)
+    for x in (3.11, 3.61):
+        for y in (0.13, 0.59):
+            bolted((x, y, low + 0.034), (0.07, 0.09))
+    for i in range(3):
+        f.box("frame", (3.21 + 0.15 * i, 0.3625, low + 0.18), (0.022, 0.56, 0.018), 0.003, 1)
+    for i in (0, 2):
+        for y in (0.07, 0.655):
+            f.rod("steel", (3.21 + 0.15 * i, y, low + 0.07), (3.21 + 0.15 * i, y, low + 0.18), 0.008, 8)
     for i in range(3):
         for j in range(4):
             p = V((3.21 + 0.15 * i, 0.13 + 0.155 * j, low + 0.085))
@@ -224,6 +245,11 @@ def basket():
     for j in range(3):
         a = V((2.72, 0.12 + 0.21 * j, low + 0.09))
         f.lathe("clear", a, a + FORE * 0.34, [(0.062, 0), (0.062, 1)], 24)
+        for x in (0.08, 0.26):
+            f.torus("steel", a + FORE * x, FORE, 0.065, 0.007, 32, 8)
+            f.box("frame", a + V((x, 0, -0.068)), (0.035, 0.15, 0.022), 0.004, 1)
+            for y in (-0.062, 0.062):
+                f.rod("steel", a + V((x, y, -0.060)), a + V((x, y, -0.046)), 0.009, 6)
         for p, d in ((a, -1), (a + FORE * 0.34, 1)):
             f.lathe("green", p, p + FORE * 0.045 * d, [(0.072, 0), (0.072, 0.5), (0.05, 1), (0.001, 1)], 24)
 
@@ -244,13 +270,21 @@ def limb(a, b, r0, r1):
     f.rod("steel", a.lerp(b, 0.60) + side, a.lerp(b, 0.86) + side * 0.9, 0.013, 12)
 
 
+SHOULDER = lambda s: V((2.40, s * 1.00, -1.68))
+
+
 def manipulators():
     for s in SIDES:
-        shoulder = V((2.36, s * 1.08, -1.40))
-        f.rod("frame", (1.60, s * 0.92, -1.50), shoulder - FORE * 0.02, 0.060, 18)
-        f.rod("frame", (1.72, s * 1.02, -1.02), shoulder + V((-0.06, 0, 0.02)), 0.040, 16)
-        elbow = V((2.98, s * 1.24, -0.98)) if s > 0 else V((3.02, s * 1.26, -1.10))
-        wrist = V((3.42, s * 0.86, -1.24)) if s > 0 else V((3.52, s * 0.90, -1.34))
+        shoulder = SHOULDER(s)
+        foot_ = shoulder - UP * 0.17
+        f.box("frame", foot_, (0.24, 0.24, 0.05), 0.010, 2)
+        for a in ((1.95, s * 0.70, -2.03), (1.40, s * 0.74, -2.03)):
+            f.rod("frame", a, foot_ + V((-0.04, 0, -0.01)), 0.042, 16)
+        f.rod("frame", (2.42, s * 0.62, -1.985), foot_ + V((0.02, -s * 0.04, -0.01)), 0.034, 16)
+        for x, y in ((-0.09, -0.09), (-0.09, 0.09), (0.09, -0.09), (0.09, 0.09)):
+            f.rod("steel", foot_ + V((x, y, 0.02)), foot_ + V((x, y, 0.042)), 0.013, 6)
+        elbow = V((2.98, s * 1.20, -1.40)) if s > 0 else V((3.02, s * 1.22, -1.46))
+        wrist = V((3.42, s * 0.88, -1.36)) if s > 0 else V((3.52, s * 0.92, -1.40))
         joint(shoulder, UP, 0.095, 0.24)
         lift = shoulder + V((0.10, s * 0.03, 0.06))
         joint(lift, OUT, 0.080, 0.19)
@@ -303,7 +337,8 @@ def light_bar():
             f.torus("housing", at - way * 0.17 * (1 - q), way, 0.068, 0.006, 32, 8)
         f.lathe("lamp", at - way * 0.022, at - way * 0.006, [(0.074, 0), (0.070, 0.6), (0.001, 1)], 32)
         if z < 0:
-            f.rod("frame", at - way * 0.10, (2.36, 1.08 * math.copysign(1, y), -1.30), 0.020, 12)
+            s = math.copysign(1, y)
+            f.tube("frame", [at - way * 0.10, V((2.24, s * 1.24, -1.30)), V((2.26, s * 1.10, -1.80)), SHOULDER(s) + V((-0.10, s * 0.06, -0.17))], 0.020, 12)
         else:
             f.rod("frame", at - way * 0.09, (2.78, y, 0.47), 0.018, 10)
     for y, z in ((0.0, 0.50), (-0.14, 0.50)):
@@ -344,7 +379,7 @@ def deck():
 
 VIEWS = {
     "whole": ((7.0, 5.6, 2.2), (0.1, 0, -0.35), 48), "side": ((0, 12, 0.2), (0, 0, -0.25), 55), "front": ((8.2, 0.9, 0.1), (1, 0, -0.55), 55), "quarter": ((-6.4, 5.0, 1.8), (-0.4, 0, -0.4), 45), "nose": ((5.6, -2.3, 0.6), (2.6, 0, -0.85), 45),
-    "tray": ((5.0, 1.6, 0.0), (3.1, 0, -1.6), 45), "sail": ((3.0, 2.8, 2.9), (0.2, 0, 0.9), 45), "under": ((3.8, 3.4, -4.2), (0, 0, -1.3), 45), "stern": ((-6.0, -1.8, 0.4), (-3.0, 0, -0.45), 48),
+    "tray": ((4.6, 1.5, -0.4), (3.1, 0, -1.72), 45), "arms": ((3.6, 4.6, -0.7), (2.4, 0.4, -1.2), 45), "sail": ((3.0, 2.8, 2.9), (0.2, 0, 0.9), 45), "under": ((3.8, 3.4, -4.2), (0, 0, -1.3), 45), "stern": ((-6.0, -1.8, 0.4), (-3.0, 0, -0.45), 48),
 }
 PARTS = (hull, crew_sphere, sail, thrusters, frame, basket, manipulators, light_bar, deck)
 

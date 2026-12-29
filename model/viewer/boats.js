@@ -3,6 +3,7 @@ export const BOATS = {
   raft: { title: 'Raft', fetch: () => import('./raft.js') },
   airboat: { title: 'Airboat', fetch: () => import('./airboat.js') },
   seaplane: { title: 'Seaplane', fetch: () => import('./seaplane.js') },
+  landingcraft: { title: 'D-Day landing craft', fetch: () => import('./landingcraft.js') },
   yacht: { title: 'Sailboat', fetch: () => import('./yacht.js') },
   yellowsub: { title: 'Submarine (Beatles)', fetch: () => import('./yellowsub.js') },
   longship: { title: 'Viking longship', fetch: () => import('./longship.js') },

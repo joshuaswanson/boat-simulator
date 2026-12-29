@@ -1,6 +1,7 @@
 const SECONDS = 4, FIRING = 100, BEATS = 80
 const FLAT_EIGHT = { banks: [0, 1, 1, 0, 1, 0, 0, 1], hums: [117, 128], cracks: [388, 430], lasts: 0.055, dies: 62, uneven: 0.05, loose: 0.02 }
 const RADIAL_NINE = { banks: [0, 0, 1, 1, 0, 0, 1, 1, 1], hums: [68, 81], cracks: [235, 292], lasts: 0.095, dies: 34, uneven: 0.085, loose: 0.035 }
+const SIX_TWO_STROKE = { banks: [0, 1, 0, 1, 0, 1], hums: [88, 97], cracks: [470, 530], lasts: 0.045, dies: 70, uneven: 0.03, loose: 0.02 }
 export const REFERENCE = { firing: FIRING, beats: BEATS }
 
 function noise(seed) {
@@ -36,6 +37,7 @@ function firings(rate, { banks, hums, cracks, lasts, dies, uneven, loose }) {
 }
 
 export const exhaust = rate => firings(rate, FLAT_EIGHT)
+export const diesel = rate => firings(rate, SIX_TWO_STROKE)
 export const radial = rate => firings(rate, RADIAL_NINE)
 
 export function airscrew(rate) {

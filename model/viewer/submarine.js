@@ -13,7 +13,7 @@ import { createPeriscope } from './submarine-periscope.js'
 import { COCKPIT, CONN, DEEPEST, HINGES, LINES, MASTS, PERISCOPE, ROOM, SAIL_TOP, SCREW, STERN, VENTS } from './submarine-plan.js'
 import { mountScreens } from './submarine-screens.js'
 import { indoors, skin, worn } from './submarine-skin.js'
-import { hum, klaxon, rush, thrum } from './submarine-sounds.js'
+import { hum, klaxon, ping, rush, thrum } from './submarine-sounds.js'
 import { rainfall } from './weather.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
@@ -58,12 +58,14 @@ function dress(scene, inside, moving) {
   })
 }
 
+const LISTENS = 2.5, BETWEEN_PINGS = 7.5
+
 export function createVessel({ renderer, scene, drift, spray, sound }) {
   const ship = new Submarine(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), outer = new THREE.Group(), inner = new THREE.Group(), washed = createWash()
   const point = new THREE.Vector3(), velocity = new THREE.Vector3(), along = new THREE.Vector3(), running = { uHigh: { value: 1 }, uLit: { value: 0 } }, blinking = { uHigh: running.uHigh, uLit: worn.uFlashing }
   const low = new THREE.Vector3(...ROOM.low), high = new THREE.Vector3(...ROOM.high), middle = low.clone().add(high).multiplyScalar(0.5), reach = high.clone().sub(low).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.clone().negate())
   const pivots = Object.fromEntries([...Object.keys(HINGES), ...Object.keys(MASTS), 'screw'].map(name => [name, new THREE.Group()])), raised = Object.fromEntries(Object.keys(MASTS).map(name => [name, 1]))
-  let sounder, screens, compass, slam = 0, sinceSplash = 9, below = false, shut = 0, alarm = 9, streaming = 0, sinceCreak = 0, lastOrder = 0
+  let sounder, screens, compass, slam = 0, sinceSplash = 9, below = false, shut = 0, alarm = 9, streaming = 0, sinceCreak = 0, lastOrder = 0, drowned = false, soundedIn = LISTENS
   const deepWater = createDeepWater(ship, model, drift, { clear: CLARITY, screw: SCREW, blades: 2.9, vents: VENTS.map(vent => ({ ...vent, y: Math.abs(vent.x) > 70 ? 1.2 : 1.4 })), blows: [{ from: 52, to: 76, y: -9.6, z: 3.2 }, { from: -60, to: -46, y: -9.6, z: 3.2 }] }), periscope = createPeriscope(renderer, ship, model)
   for (const [name, at] of Object.entries(HINGES)) pivots[name].position.copy(at)
   for (const [name, { x, z }] of Object.entries(MASTS)) pivots[name].position.set(x, 0, z)
@@ -222,6 +224,17 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   }
   let heardFrom = 100
 
+  function soundTheDeep(dt, inside) {
+    if (!drowned) {
+      soundedIn = LISTENS
+      return
+    }
+    soundedIn -= dt
+    if (soundedIn > 0) return
+    soundedIn = BETWEEN_PINGS
+    sound.chime('ping', ping, inside ? 0.30 : lerp(0.22, 0.60, clamp(90 / Math.max(heardFrom, 90), 0, 1)), inside ? 1500 : 3200)
+  }
+
   return {
     ship, washed, root, model: fromStern, aboardWater,
     get slam() { return slam },
@@ -285,6 +298,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       running.uHigh.value = height
       worn.uToShip.value.copy(model.matrixWorld).invert()
       heardFrom = camera.position.distanceTo(boat.position)
+      drowned = camera.position.y < seenHeight(camera.position.x, camera.position.z) - 0.3 && (!ship.aboard || ship.under > 0.9)
       framing.water.clarity = clamp(0.85 / heardFrom, 0.0016, CLARITY)
       deepWater.see(camera, height)
       if (ship.aboard && below) {
@@ -301,7 +315,9 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       screens.draw(t, ship)
       compass.needsUpdate = true
       deepWater.advance(dt)
-      makeNoise(dt, goBelow(dt))
+      const inside = goBelow(dt)
+      makeNoise(dt, inside)
+      soundTheDeep(dt, inside)
       let hardest = 0
       for (const spot of ship.spots) hardest = Math.max(hardest, breakOn(spot, dt))
       strikeTheSail(dt)

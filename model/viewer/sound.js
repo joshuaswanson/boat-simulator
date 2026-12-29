@@ -174,6 +174,21 @@ export function createSound(button) {
       source.playbackRate.setTargetAtTime(rate, now, 0.06)
       filter.frequency.setTargetAtTime(cutoff, now, 0.1)
     },
+    chime(name, render, level, cutoff) {
+      if (audio?.context.state !== 'running') return
+      const { context, master, shots } = audio, source = context.createBufferSource(), gain = context.createGain(), filter = context.createBiquadFilter()
+      if (!shots[name]) {
+        const samples = render(context.sampleRate)
+        shots[name] = context.createBuffer(1, samples.length, context.sampleRate)
+        shots[name].copyToChannel(samples, 0)
+      }
+      source.buffer = shots[name]
+      gain.gain.value = level
+      filter.type = 'lowpass'
+      filter.frequency.value = cutoff
+      source.connect(filter).connect(gain).connect(master)
+      source.start()
+    },
     splash(level, pan = 0) {
       play(Math.random() < 0.5 ? 'splash-1' : 'splash-2', { level, rate: 0.55 + 0.2 * Math.random(), pan })
     },

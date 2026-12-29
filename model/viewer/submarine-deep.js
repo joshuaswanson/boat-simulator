@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { shelter } from './weather.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
-const FLECKS = 2600, REACH = 46, BUBBLES = 2200, RISES = 1.5
+const FLECKS = 2600, REACH = 46, BUBBLES = 2200, RISES = 1.5, STRANDED = 5200, STRAND_GAP = 0.045
 
 const INSIDE_GLSL = 'uniform mat4 uToShelter;\nuniform vec4 uShelter;\nfloat outdoors(vec3 at) { return uShelter.w > 0.5 && all(lessThan(abs((uToShelter * vec4(at, 1.0)).xyz), uShelter.xyz)) ? 0.0 : 1.0; }'
 
@@ -42,8 +42,8 @@ function createFlecks(uniforms) {
   return points
 }
 
-function createBubbles(uniforms) {
-  const points = drawn({ position: 3, nature: 2 }, BUBBLES, uniforms, /* glsl */`
+function createBubbles(uniforms, count) {
+  const points = drawn({ position: 3, nature: 2 }, count, uniforms, /* glsl */`
     attribute vec2 nature;
     uniform float uHigh, uClear;
     varying float vSeen, vOwn;
@@ -65,15 +65,15 @@ function createBubbles(uniforms) {
       float r = length(at) * 2.0, billow = noise(at * 5.0 + vOwn * 60.0) * 0.6 + noise(at * 13.0 + vOwn * 90.0) * 0.4;
       gl_FragColor = vec4(mix(vec3(0.20, 0.44, 0.45), vec3(0.50, 0.72, 0.71), billow) * (0.35 + 0.65 * uDim), 0.62 * vSeen * smoothstep(1.0, 0.25, r + 0.9 * (billow - 0.5)));
     }`), { position, nature } = points.geometry.attributes
-  const bubbles = Array.from({ length: BUBBLES }, () => ({ at: new THREE.Vector3(0, -900, 0), speed: new THREE.Vector3(), age: 1, lasts: 1, size: 0, thick: 0 }))
+  const bubbles = Array.from({ length: count }, () => ({ at: new THREE.Vector3(0, -900, 0), speed: new THREE.Vector3(), age: 1, lasts: 1, size: 0, thick: 0, rises: RISES }))
   let next = 0
   return {
     points,
-    emit(at, speed, size, lasts, thick) {
-      const b = bubbles[next = (next + 1) % BUBBLES]
+    emit(at, speed, size, lasts, thick, rises = RISES) {
+      const b = bubbles[next = (next + 1) % count]
       b.at.copy(at)
       b.speed.copy(speed)
-      Object.assign(b, { age: 0, lasts, size, thick })
+      Object.assign(b, { age: 0, lasts, size, thick, rises })
     },
     clear() { for (const b of bubbles) b.age = b.lasts },
     advance(dt, drift) {
@@ -82,7 +82,7 @@ function createBubbles(uniforms) {
         const share = clamp(b.age / b.lasts, 0, 1), slowing = Math.exp(-1.4 * dt)
         b.speed.x *= slowing
         b.speed.z *= slowing
-        b.speed.y = lerp(RISES, b.speed.y, slowing)
+        b.speed.y = lerp(b.rises, b.speed.y, slowing)
         b.at.x += (b.speed.x - drift.x) * dt
         b.at.y += b.speed.y * dt
         b.at.z += (b.speed.z - drift.y) * dt
@@ -94,11 +94,29 @@ function createBubbles(uniforms) {
   }
 }
 
-export function createDeepWater(ship, model, drift, { clear, screw, blades, vents, blows, size = 1, pace = 12, cavitates = 0 }) {
+export function createDeepWater(ship, model, drift, { clear, screw, blades, vents, blows, size = 1, pace = 12, cavitates = 0, stirs = 1, tips }) {
   const uniforms = { uCarried: { value: new THREE.Vector3() }, uHigh: { value: 1 }, uDim: { value: 1 }, uClear: { value: clear }, ...shelter }
-  const flecks = createFlecks(uniforms), bubbles = createBubbles(uniforms), group = new THREE.Group(), at = new THREE.Vector3(), speed = new THREE.Vector3()
+  const flecks = createFlecks(uniforms), bubbles = createBubbles(uniforms, tips ? STRANDED : BUBBLES), group = new THREE.Group(), at = new THREE.Vector3(), speed = new THREE.Vector3()
   group.add(flecks, bubbles.points)
-  const screws = [screw].flat(), loose = () => Math.random() - 0.5
+  const screws = [screw].flat(), loose = () => Math.random() - 0.5, turned = screws.map(() => 0)
+  function trailFromTips(dt, stern, c, s) {
+    screws.forEach(({ x, y, z }, i) => {
+      const to = tips.turn(i), from = turned[i], swept = to - from, hand = Math.sign(swept), gone = ship.speed * dt
+      turned[i] = to
+      if (stern < 0.05 || Math.abs(swept) > 1.5 || Math.abs(swept) < 1e-5) return
+      const steps = Math.min(Math.ceil(Math.hypot(swept * tips.radius, gone) / STRAND_GAP), 12)
+      for (const blade of tips.blades) for (let k = 0; k < steps; k++) {
+        const share = (k + Math.random()) / steps, a = blade + from + swept * share, up = Math.cos(a), out = Math.sin(a)
+        model.localToWorld(at.set(x - 0.15 - gone * (1 - share), y + tips.radius * up, z + tips.radius * out))
+        const swirl = 0.75 * hand * stern, across = up * swirl + 0.12 * loose()
+        speed.set(-0.5 * c + across * s, -out * swirl + 0.12 * loose(), 0.5 * s + across * c)
+        bubbles.emit(at, speed, 0.030 + 0.050 * Math.random() ** 2, 2.6 + 2.2 * Math.random(), 0.95 * Math.min(stern * 1.6, 1), 0.22)
+      }
+      model.localToWorld(at.set(x - 0.35, y, z))
+      speed.set(-1.6 * c + 0.3 * loose(), 0.3 * loose(), 1.6 * s + 0.3 * loose())
+      if (Math.random() < 90 * dt) bubbles.emit(at, speed, 0.10 + 0.08 * Math.random(), 2.5 + 2 * Math.random(), 0.5, 0.3)
+    })
+  }
   return {
     group,
     clear: bubbles.clear,
@@ -112,12 +130,13 @@ export function createDeepWater(ship, model, drift, { clear, screw, blades, vent
       uniforms.uCarried.value.z -= drift.y * dt
       uniforms.uCarried.value.y -= 0.03 * dt
       const { heading } = ship, c = Math.cos(heading), s = Math.sin(heading), stern = Math.min(ship.speed / pace, 1.1) * Math.max(1 - smoothstep(ship.deep, 25, 60), cavitates)
-      for (let n = 70 * stern * dt + Math.random(); n > 1; n--) {
+      if (tips) trailFromTips(dt, stern, c, s)
+      for (let n = 70 * stirs * stern * dt + Math.random(); n > 1; n--) {
         const a = 2 * Math.PI * Math.random(), r = blades * Math.sqrt(0.55 + 0.45 * Math.random())
         const { x, y, z = 0 } = screws[Math.floor(Math.random() * screws.length)]
         model.localToWorld(at.set(x - 0.25 * blades, y + r * Math.cos(a), z + r * Math.sin(a)))
         speed.set(-2.6 * c + loose(), loose() * 1.5, 2.6 * s + loose())
-        bubbles.emit(at, speed, size * (0.25 + 0.4 * Math.random()), 4 + 5 * Math.random(), 0.22)
+        bubbles.emit(at, speed, size * (0.25 + 0.4 * Math.random()), 4 + 5 * Math.random(), tips ? 0.34 : 0.22)
       }
       if (ship.venting > 0.1 || ship.ballast > 0.4 && ship.deep > 1 && ship.under < 1 && ship.sinking > 0) for (let n = 190 * dt + Math.random(); n > 1; n--) {
         const vent = vents[Math.floor(Math.random() * vents.length)]

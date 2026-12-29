@@ -242,7 +242,7 @@ export const GREAT_SHIPS = {
   carrier: { ...SCALED, seen: CARRIER_SEEN, glow: NO_GLOW },
   liner: { ...SCALED, size: 0.8458, taller: 1.1, wake: 15, taper: 'mix(0.42, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.9, begins: 'smoothstep(14.0, 4.0, b.x + 5.0 * (roil - 0.5))', seen: LINER_SEEN, glow: NO_GLOW },
   submarine: { ...SCALED, size: 0.5382, longer: 1.15, taller: 1.25, alongside: 1.5, wake: 13, jets: 3.5, step: 0.7, taper: 'mix(0.50, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.85, begins: 'smoothstep(74.0, 34.0, b.x + 26.0 * (roil - 0.5)) * PATCHY', seen: SUBMARINE_SEEN, glow: NO_GLOW },
-  yellowsub: { ...SCALED, dives: true, size: 0.0555, longer: 2.0, taller: 1.5, alongside: 1.1, wake: 21, jets: 12, step: 0.2, taper: 'mix(0.5, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.48, begins: 'smoothstep(80.0, 20.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: YELLOWSUB_SEEN, glow: NO_GLOW },
+  yellowsub: { ...SCALED, dives: true, size: 0.0555, longer: 2.0, taller: 1.5, alongside: 1.1, wake: 21, jets: 12, step: 0.2, taper: 'mix(0.5, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.48, begins: 'smoothstep(80.0, 20.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', screws: { x: 2.58, z: 1.22, r: 0.93 }, seen: YELLOWSUB_SEEN, glow: NO_GLOW },
   freighter: { ...SCALED, size: 0.6562, longer: 1.1, taller: 1.2, alongside: 1.05, wake: 21, jets: 11, step: 0.8, taper: 'mix(0.62, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.85, begins: 'smoothstep(16.0, 2.0, b.x + 12.0 * (roil - 0.5)) * PATCHY', seen: FREIGHTER_SEEN, glow: NO_GLOW },
   longship: { ...SCALED, size: 0.0751, longer: 1.8, taller: 1.5, alongside: 1.2, wake: 19, jets: 13, step: 0.2, taper: 'mix(0.82, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.62, begins: 'smoothstep(105.0, 20.0, b.x + 60.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d) * (1.0 - smoothstep(0.15, 0.6, texture2D(uDrowned, (from_.xz - uSolidSpan.xy) * uSolidSpan.zw).a)); collar *= ashore; foam *= ashore;', seen: LONGSHIP_SEEN, glow: NO_GLOW },
   airboat: { skims: true, seen: AIRBOAT_SEEN },
@@ -275,6 +275,13 @@ export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGl
     float divergent = cos((s * 0.80 + z * 0.60) / (deep * 0.64)) * exp(-square((z - cusp) / wide)), transverse = 0.42 * cos(s / deep) * (1.0 - smoothstep(0.7 * cusp, cusp + wide, z));
     return (divergent * 1.25 + transverse * smoothstep(300.0, 360.0, s)) * smoothstep(10.0, 60.0, s) * exp(-s / 480.0);
   }
+  ${ship.screws ? `float boils(vec2 at, out float aft, out float aside) {
+    float side = at.y < 0.0 ? -1.0 : 1.0;
+    aft = ${n(ship.screws.x)} - at.x;
+    aside = at.y - side * ${n(ship.screws.z)};
+    float wide = ${n(0.62 * ship.screws.r)} + 0.13 * max(aft, 0.0);
+    return exp(-square(aside / wide)) * smoothstep(-0.7, 0.4, aft) * exp(-max(aft, 0.0) / 7.5) * smoothstep(0.3, 3.2, uWay);
+  }` : ''}
   float heaped(vec2 at) {
     vec2 b = at / SIZE;
     float s = STEM - b.x, d = max(roundTheBow(b, besideHull(b, 1.0)), 0.0);
@@ -283,7 +290,8 @@ export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGl
     float along = cos(6.2832 * aft / long_) * exp(-aft / 95.0) * rise * exp(-d / (5.0 + 0.08 * aft));
     float drawn = -0.28 * exp(-d / 12.0) * smoothstep(20.0, 90.0, s) * smoothstep(330.0, 250.0, s);
     float hump = 0.55 * exp(-square((s - 352.0) / 15.0)) * exp(-square(b.y / 11.0));
-    return ${n(ship.size * ship.taller)} * (0.021 * min(FROUDE * FROUDE, 90.0) * ((along + drawn) * alongside + hump) + 0.0052 * min(FROUDE * FROUDE, 110.0) * kelvin(s, abs(b.y)));
+    ${ship.screws ? 'float aft_, aside_, mound = boils(at, aft_, aside_) * (0.10 + 0.17 * exp(-square((aft_ - 1.5) / 0.9)) + 0.05 * sin(aft_ * 3.7 - uTime * 6.0 + aside_ * 4.0));' : 'const float mound = 0.0;'}
+    return mound + ${n(ship.size * ship.taller)} * (0.021 * min(FROUDE * FROUDE, 90.0) * ((along + drawn) * alongside + hump) + 0.0052 * min(FROUDE * FROUDE, 110.0) * kelvin(s, abs(b.y)));
   }
   ${ship.seen}
   ${ship.glow}
@@ -306,6 +314,8 @@ export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGl
       ${ship.clearBeneath && 'scattered *= smoothstep(-5.0, -0.8, d); sheet *= smoothstep(-5.0, -0.8, d);'}
       foam = max(foam, 0.75 * scattered * smoothstep(0.60, 0.86, web + 0.55 * (rough_ - 0.42)));
     }
+    foam *= mix(1.0, 0.12 + 0.88 * smoothstep(4.0, 11.0, uWay), uStill);
+    milky *= mix(1.0, 0.45, uStill);
     if (all(greaterThan(at, uWakeBounds.xy)) && all(lessThan(at, uWakeBounds.zw))) {
       float nearest = 1e4, aft = 0.0, power = 0.0, aside = 0.0, lon = 0.0;
       vec2 still = at + uDrift;
@@ -337,5 +347,16 @@ export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGl
       foam = max(foam, torn * smoothstep(0.02, 0.30, cover) * (0.55 + 0.45 * cover));
       milky = max(milky, astern * inside * (0.95 * fresh + 0.62 * old * (0.55 + 0.7 * roil)));
     }
+    ${ship.screws ? `{
+      float aft_, aside_, boil = boils(from_.xz, aft_, aside_), hand = from_.z < 0.0 ? -1.0 : 1.0;
+      if (boil > 0.02) {
+        vec2 swept = vec2(aft_ - uTime * 1.9, aside_ * hand);
+        swept += 0.30 * vec2(sin(aside_ * 5.0 + uTime * 5.0 * hand), sin(aft_ * 2.3 - uTime * 5.5)) + 0.45 * (vnoise(swept * 1.3) - 0.5);
+        float heads = vnoise(swept * 1.9) * 0.45 + vnoise(swept * 4.3 + 7.0) * 0.33 + vnoise(swept * 10.0 + 3.0) * 0.22, arms = 0.5 + 0.5 * sin(atan(aside_, aft_ - 0.4) * 3.0 * hand + uTime * 9.0 + 3.0 * length(vec2(aft_ - 0.4, aside_)));
+        float lively = boil * (0.62 + 0.50 * heads + 0.30 * arms * exp(-aft_ * aft_ * 0.5));
+        foam = max(foam, smoothstep(0.86 - 0.62 * lively, 1.12 - 0.50 * lively, heads + 0.42 * web + 0.22 * lively) * smoothstep(0.05, 0.28, boil) * 0.94);
+        milky = max(milky, 1.25 * smoothstep(0.02, 0.45, boil) * (0.55 + 0.6 * heads));
+      }
+    }` : ''}
     return foam;
   }`

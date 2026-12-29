@@ -15,12 +15,14 @@ import { createDials } from './yellowsub-dials.js'
 import { YellowSubmarine } from './yellowsub-motion.js'
 import { CABIN, DEEPEST, ENGINE, EYE, HEADLAMPS, LEVERS, LINES, PERISCOPE, RUDDER, SCREWS, STERN, VENTS, WHEEL, WHEEL_WAY } from './yellowsub-plan.js'
 import { createGlazing, indoors, skin, worn } from './yellowsub-skin.js'
+import { loadSurfaces, rememberRest } from './yellowsub-surfaces.js'
 import { burble, putter, toot } from './yellowsub-sounds.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const KEEP_OUT = new THREE.Vector3(12.8, 10.2, 5.0), CLARITY = 0.017, WHITE = 0xffe2b0
 const UNDER_THE_SPRAY = -0.5, OVER_THE_WEATHER = 9
 const SCOPES = [{ x: 0.30, z: 0.14, girth: 0.32 }, { x: 1.55, z: -0.18, girth: 0.30 }, { x: 1.95, z: 0.18, girth: 0.32 }]
+const BLADE = 0.93, BLADES = [20, 140, 260].map(THREE.MathUtils.degToRad)
 const FLYWHEEL = ['flyred', 'flyyellow', 'flysky', 'flypink'], HUNG = { rudder: RUDDER, starscrew: SCREWS[1], portscrew: SCREWS[0], flywheel: ENGINE.hub, conrod: headAt(0), slide: headAt(0), wheel: WHEEL, ...LEVERS }
 
 function headAt(turn) {
@@ -69,8 +71,8 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   const ship = new YellowSubmarine(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash()
   const point = new THREE.Vector3(), velocity = new THREE.Vector3(), along = new THREE.Vector3(), running = { uHigh: { value: 1 }, uLit: { value: 0 } }, beam = { uBeam: { value: 0 } }
   const pivots = Object.fromEntries(Object.keys(HUNG).map(name => [name, new THREE.Group()])), wheelWay = new THREE.Vector3().copy(WHEEL_WAY).normalize()
-  const panes = [], plating = [], bow = [], dials = createDials(), glazing = createGlazing(model, seenHeight), beams = createBeams(beam)
-  const deepWater = createDeepWater(ship, model, drift, { clear: CLARITY, screw: SCREWS, blades: 0.9, vents: VENTS, blows: [{ from: 2.5, to: 6, y: -1.9, z: 1.7 }, { from: -2.5, to: 0.5, y: -1.6, z: 1.7 }], size: 0.42, pace: 4.5, cavitates: 0.7 })
+  const panes = [], plating = [], bow = [], fittings = [], dials = createDials(), glazing = createGlazing(model, seenHeight), beams = createBeams(beam)
+  const deepWater = createDeepWater(ship, model, drift, { clear: CLARITY, screw: SCREWS, blades: 0.9, vents: VENTS, blows: [{ from: 2.5, to: 6, y: -1.9, z: 1.7 }, { from: -2.5, to: 0.5, y: -1.6, z: 1.7 }], size: 0.42, pace: 4.5, cavitates: 0.7, stirs: 2, tips: { radius: BLADE, blades: BLADES, turn: i => pivots[i ? 'starscrew' : 'portscrew'].rotation.x } })
   let sounder, mirror, slam = 0, sinceSplash = 9, streaming = 0, lastOrder = 0, tooting = 9, heardFrom = 30, thrown = 0, valve = 0, washing = 0, turned = 0
   for (const [name, at] of Object.entries(HUNG)) pivots[name].position.copy(at)
   fromStern.position.x = STERN
@@ -155,6 +157,23 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     }
   }
 
+  function thrash(dt) {
+    const pace = clamp(Math.abs(ship.speed) / 4.5, 0, 1.2) * ship.showing
+    if (pace < 0.08 || ship.deep > 1.4) return
+    SCREWS.forEach(({ x, y, z }, i) => {
+      const hand = i ? -1 : 1, hub = outOf(x, y, z).y, shallow = seenHeight(point.x, point.z) - hub
+      if (shallow > BLADE * 1.15 || shallow < -BLADE) return
+      const reach = Math.sqrt(Math.max(BLADE ** 2 - shallow ** 2, 0.02))
+      for (let k = 210 * pace * dt + Math.random(); k > 1; k--) {
+        const rising = Math.random() < 0.72, side = rising ? -hand : hand, r = Math.random(), flung = 0.35 + 0.9 * Math.random() ** 2
+        outOf(x - 0.15 - 0.9 * Math.random() ** 2, 0, z + side * reach * (0.55 + 0.5 * Math.random()))
+        point.y = seenHeight(point.x, point.z) + 0.04
+        const kind = r < 0.50 ? 'drop' : r < 0.78 ? 'plume' : r < 0.92 ? 'sheet' : 'mist'
+        throwUp(kind, kind === 'drop' ? 0.9 + 0.7 * Math.random() : 0.14 + 0.34 * Math.random(), 0.35, -(0.8 + 2.2 * Math.random()) * pace, (rising ? 3.4 : 1.6) * flung * pace, (side * 0.5 + hand * 0.9) * flung * pace)
+      }
+    })
+  }
+
   function moveParts(dt) {
     pivots.rudder.rotation.y = 0.5 * ship.rudder
     const spin = clamp(ship.speed * 1.5 + 2.0 * ship.push, -6, 11) * dt
@@ -206,11 +225,12 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       if (!part.isMesh) return
       const { name } = part.material, glassy = name === 'glass', pivot = FLYWHEEL.includes(name) ? 'flywheel' : name
       part.material = glassy ? glazing.material : skins[name] ??= skin(name, { inside, print: dials.map })
+      if (inside) rememberRest(part)
       part.castShadow = !inside && !glassy
       part.receiveShadow = !glassy
       part.frustumCulled = false
       if (glassy) panes.push(part)
-      if (!inside && !glassy) plating.push(part)
+      if (!glassy) (inside ? fittings : plating).push(part)
       if (!inside && name === 'nose') bow.push(part)
       if (moving[pivot]) moving[pivot].push(part)
     })
@@ -223,7 +243,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     get keepDry() { return ship.aboard ? shelterCabin : undefined },
     async load() {
       const models = new GLTFLoader().setPath('yellowsub/').setMeshoptDecoder(MeshoptDecoder), moving = Object.fromEntries(Object.keys(pivots).map(name => [name, []]))
-      const [{ scene: shell }, { scene: cabin }, ...light] = await Promise.all([models.loadAsync('yellowsub.glb'), models.loadAsync('cabin.glb'), ...['day', 'lamps', 'cabin-day', 'cabin-lamps'].map(name => loadPicture(renderer, name))])
+      const [{ scene: shell }, { scene: cabin }, ...light] = await Promise.all([models.loadAsync('yellowsub.glb'), models.loadAsync('cabin.glb'), ...['day', 'lamps', 'cabin-day', 'cabin-lamps'].map(name => loadPicture(renderer, name)), loadSurfaces(renderer, 'yellowsub/surfaces.webp')])
       ;[worn.uDay.value, worn.uLamps.value, indoors.uDay.value, indoors.uLamps.value] = light
       dress(shell, false, moving)
       dress(cabin, true, moving)
@@ -254,7 +274,11 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       worn.uToShip.value.copy(model.matrixWorld).invert()
       worn.uAboard.value = ship.aboard ? 1 : 0
       washed.uOpenBow.value = ship.aboard ? CABIN.high[0] + 0.1 - STERN : 1e6
-      for (const { material } of plating) material.colorWrite = material.depthWrite = !ship.aboard
+      for (const { material } of plating) {
+        material.colorWrite = material.depthWrite = !ship.aboard
+        material.shadowSide = ship.aboard ? THREE.DoubleSide : null
+      }
+      for (const part of fittings) part.castShadow = ship.aboard
       for (const part of bow) part.castShadow = !ship.aboard
       for (const pane of panes) pane.renderOrder = ship.aboard ? OVER_THE_WEATHER : UNDER_THE_SPRAY
       heardFrom = camera.position.distanceTo(boat.position)
@@ -276,6 +300,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       for (const spot of ship.spots) hardest = Math.max(hardest, breakOn(spot, dt))
       vent(dt)
       streamOff(dt)
+      thrash(dt)
       featherTheScopes(dt)
       slam = Math.max(slam * Math.exp(-1.6 * dt), hardest * 0.7)
       sinceSplash += dt

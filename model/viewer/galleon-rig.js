@@ -4,17 +4,18 @@ import { MASTS, breadth, deckAt } from './galleon-plan.js'
 import { skin, worn } from './galleon-skin.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
-const AHEAD = 0.78, UP = new THREE.Vector3(0, 1, 0), SEGMENTS = 14
+const AHEAD = { course: 1.0, topsail: 1.1, topgallant: 1.3, mizzenTopsail: 0.95, crossjack: 0.8 }, UP = new THREE.Vector3(0, 1, 0), SEGMENTS = 14
 const SQUARES = [
   { mast: 'fore', kind: 'course', y: 12.4, half: 7.7, foot: 7.6, clew: 7.0, belly: 1.7, roach: 0.8, swing: 0.95 }, { mast: 'fore', kind: 'topsail', y: 20.9, half: 5.6, foot: 12.9, clew: 6.9, belly: 1.8, roach: 1.9, swing: 1 }, { mast: 'fore', kind: 'topgallant', y: 27.0, half: 3.9, foot: 21.4, clew: 5.2, belly: 1.1, roach: 0.7, swing: 1.05 },
   { mast: 'main', kind: 'course', y: 13.3, half: 8.6, foot: 7.7, clew: 7.8, belly: 1.8, roach: 1.0, swing: 0.95 }, { mast: 'main', kind: 'topsail', y: 22.8, half: 6.3, foot: 13.8, clew: 7.7, belly: 2.0, roach: 2.1, swing: 1, emblem: true }, { mast: 'main', kind: 'topgallant', y: 29.6, half: 4.3, foot: 23.4, clew: 5.9, belly: 1.2, roach: 0.8, swing: 1.05 },
   { mast: 'mizzen', kind: 'mizzenTopsail', y: 19.8, half: 4.3, foot: 14.7, clew: 5.2, belly: 1.2, roach: 1.5, swing: 1 },
 ]
-const BARE = [{ mast: 'mizzen', y: 13.2, half: 5.4, swing: 1 }]
+const BARE = [{ mast: 'mizzen', kind: 'crossjack', y: 13.2, half: 5.4, swing: 1 }]
 const JIBS = [
   { kind: 'staysail', tack: [21.6, 9.75, 0], head: [12.3, 20.8, 0], clew: [14.7, 9.5, 0], belly: 0.9, sheet: [9.6, 6.2, 3.9] }, { kind: 'jib', tack: [25.0, 10.9, 0], head: [13.9, 25.4, 0], clew: [17.3, 10.9, 0], belly: 1.1, sheet: [11.3, 6.3, 3.6] },
 ]
 const GAFF = { throat: [-0.35, 12.55], peak: [-6.7, 17.3], tack: [-0.35, 10.1], end: [-7.9, 12.7], clew: [-7.45, 12.55] }
+const SPARS = SQUARES.length + BARE.length + 2
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 
 const CLOTH = /* glsl */`
@@ -31,7 +32,7 @@ const CLOTH = /* glsl */`
     p += aPress * full * (1.0 - 0.72 * loose);
     p.y += aState.w * (1.0 - across * across) * v * v;
     float breeze = uTime * (2.2 + 5.0 * loose) + seed * 7.0, slack = loose * (0.25 + 0.75 * v) * (0.35 + 0.65 * held);
-    p += side * (slack * (0.62 * sin(breeze - v * 5.0 + across * 1.3) + 0.30 * sin(breeze * 1.7 - v * 9.0 - across * 3.0)) + held * v * 0.045 * sin(breeze * 1.3 + u * 7.0 - v * 6.0));
+    p += side * (0.5 * slack * (0.92 + 0.62 * sin(breeze - v * 5.0 + across * 1.3) + 0.30 * sin(breeze * 1.7 - v * 9.0 - across * 3.0)) + held * v * 0.045 * sin(breeze * 1.3 + u * 7.0 - v * 6.0));
     return p;
   }`
 const MOVED = 'float set_ = aState.x; vec2 at_ = vec2(uv.x, 1.0 - uv.y); vec3 here_ = spread_(at_);'
@@ -184,7 +185,7 @@ function spars(count) {
 export function createRig(light) {
   const group = new THREE.Group(), emblem = paint(768, 768, g => { g.translate(384, 372); g.scale(0.98, 0.98); skullAndSabres(g, '#17120f') })
   const count = SQUARES.length + JIBS.length + 1, { geometry, at } = instanced(new THREE.PlaneGeometry(1, 1, 30, 26), count, { aHeadA: 3, aHeadB: 3, aFootA: 3, aFootB: 3, aPress: 3, aState: 4 })
-  const sails = new THREE.Mesh(geometry, dressSail(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), emblem, light)), yards = spars(SQUARES.length + BARE.length + 2), lines = createStrings(140, new THREE.MeshStandardMaterial({ name: 'line', color: 0x3a2c1c, roughness: 0.95 }), 5), rolls = createStrings(12, rolledCanvas(), 18, 96)
+  const sails = new THREE.Mesh(geometry, dressSail(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), emblem, light)), yards = spars(SPARS + SQUARES.length + BARE.length), lines = createStrings(140, new THREE.MeshStandardMaterial({ name: 'line', color: 0x3a2c1c, roughness: 0.95 }), 5), rolls = createStrings(12, rolledCanvas(), 18, 96)
   Object.assign(sails, { castShadow: true, receiveShadow: true, frustumCulled: false, customDepthMaterial: sailShadow() })
   sails.userData.slight = true
   rolls.mesh.castShadow = false
@@ -202,11 +203,15 @@ export function createRig(light) {
     yards.setMatrixAt(i, matrix)
   }
 
+  const mastAt = (mast, y) => MASTS[mast].x + (y > MASTS[mast].cap ? 0.75 : y > MASTS[mast].top ? 0.45 : 0.1)
+  const truss = (i, mast, angle, ahead, y) => spar(SPARS + i, v3(mastAt(mast, y), y - 0.05, 0), on(mast, angle, ahead, y - 0.02, 0, q).clone(), 0.085)
+
   function square(i, spec, angle, shown, ship, filled) {
-    const { mast, y, half, foot, clew, belly, roach } = spec, drop = shown * (y - 0.12 - foot), wide = lerp(half * 0.95, clew, shown)
-    on(mast, angle, AHEAD, y, -half, a)
-    on(mast, angle, AHEAD, y, half, b)
+    const { mast, y, half, foot, clew, belly, roach } = spec, ahead = AHEAD[spec.kind], drop = shown * (y - 0.12 - foot), wide = lerp(half * 0.95, clew, shown)
+    on(mast, angle, ahead, y, -half, a)
+    on(mast, angle, ahead, y, half, b)
     spar(i, a, b, 0.105 + 0.013 * half)
+    truss(i, mast, angle, ahead, y)
     lines.lay(a, b, 0.014, 0.85)
     const { top, cap, truck } = MASTS[mast], peg = p.set(MASTS[mast].x + (y > cap ? 0.75 : y > top ? 0.52 : 0.1), y > cap ? Math.min(truck, y + 1.6) : y > top ? cap + 0.6 : top + 1.5, 0)
     for (const arm of [a, b]) lines.lay(peg, arm, 0.013, 0.05 + 0.25 * (1 - shown))
@@ -214,13 +219,13 @@ export function createRig(light) {
     for (const [arm, side] of [[a, -1], [b, 1]]) lines.lay(arm, mast === 'main' && y < 14 ? way.set(-10.8, 6.5, side * 4.0) : way.copy(back).setZ(side * 0.35), 0.014, 0.5)
     const shut = clamp(1 - shown, 0, 1)
     if (shut > 0.02) {
-      on(mast, angle, AHEAD + 0.10, y + 0.17, -half * 0.93, p)
-      on(mast, angle, AHEAD + 0.10, y + 0.17, half * 0.93, q)
+      on(mast, angle, ahead + 0.10, y + 0.17, -half * 0.93, p)
+      on(mast, angle, ahead + 0.10, y + 0.17, half * 0.93, q)
       rolls.lay(p, q, 0.10 + 0.17 * Math.sqrt(shut), 0, Math.round(half * 2.1))
     }
-    put('aHeadA', i, on(mast, angle, AHEAD, y - 0.10, -half * 0.95, p))
-    put('aHeadB', i, on(mast, angle, AHEAD, y - 0.10, half * 0.95, q))
-    const left = on(mast, angle, AHEAD, y - 0.12 - drop, -wide, p), right = on(mast, angle, AHEAD, y - 0.12 - drop, wide, q)
+    put('aHeadA', i, on(mast, angle, ahead, y - 0.10, -half * 0.95, p))
+    put('aHeadB', i, on(mast, angle, ahead, y - 0.10, half * 0.95, q))
+    const left = on(mast, angle, ahead, y - 0.12 - drop, -wide, p), right = on(mast, angle, ahead, y - 0.12 - drop, wide, q)
     put('aFootA', i, left)
     put('aFootB', i, right)
     press.set(Math.cos(angle), 0, -Math.sin(angle)).multiplyScalar(belly * filled * Math.min(1, 0.3 + shown))
@@ -229,8 +234,8 @@ export function createRig(light) {
     if (shown < 0.05) return
     const above = SQUARES[i - 1]
     for (const [corner, side] of [[left, -1], [right, 1]]) {
-      if (above?.mast === mast) on(mast, swung[mast] * above.swing, AHEAD, above.y + 0.1, side * above.half * 0.96, way)
-      else if (mast === 'mizzen') on(mast, angle, AHEAD, 13.25, side * 5.2, way)
+      if (above?.mast === mast) on(mast, swung[mast] * above.swing, AHEAD[above.kind], above.y + 0.1, side * above.half * 0.96, way)
+      else if (mast === 'mizzen') on(mast, angle, ahead.crossjack, 13.25, side * 5.2, way)
       else {
         const x = MASTS[mast].x - 3.4
         way.set(x, deckAt(x) + 1.0, side * (breadth(x, deckAt(x) + 1) - 0.1))
@@ -289,10 +294,11 @@ export function createRig(light) {
       rolls.begin()
       const shown = (i, kind) => { set[i] += (wanted[kind] * smoothstep(ship.power, 0, 0.35) - set[i]) * ease(0.6); return set[i] }
       SQUARES.forEach((spec, i) => square(i, spec, swung[spec.mast] * spec.swing, shown(i, spec.kind), ship, filled))
-      BARE.forEach(({ mast, y, half }, i) => {
-        on(mast, swung[mast], AHEAD, y, -half, a)
-        on(mast, swung[mast], AHEAD, y, half, b)
+      BARE.forEach(({ mast, kind, y, half }, i) => {
+        on(mast, swung[mast], AHEAD[kind], y, -half, a)
+        on(mast, swung[mast], AHEAD[kind], y, half, b)
         spar(SQUARES.length + i, a, b, 0.12)
+        truss(SQUARES.length + i, mast, swung[mast], AHEAD[kind], y)
         for (const arm of [a, b]) lines.lay(p.set(MASTS[mast].x + 0.1, MASTS[mast].top + 1.4, 0), arm, 0.013, 0.05)
       })
       JIBS.forEach((spec, k) => jib(SQUARES.length + k, spec, shown(SQUARES.length + k, spec.kind), ship, filled))

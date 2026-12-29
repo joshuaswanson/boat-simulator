@@ -22,7 +22,7 @@ const KEEP_OUT = new THREE.Vector3(58, 21, 46)
 
 export const framing = {
   scale: 6.3, makesItsOwnSpray: true, softest: 1.15,
-  outside: new THREE.Vector3(118, 26, 128), target: new THREE.Vector3(0, 27, 0), nearest: 30, closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25, farthest: 520, clearance: 1.2,
+  outside: new THREE.Vector3(118, 26, 128), target: new THREE.Vector3(0, 27, 0), nearest: 30, closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25, farthest: 520, lowest: 1.4,
   astern: new THREE.Vector3(-168, 52, 62), asternTarget: new THREE.Vector3(0, 27, 0), arrived: 1.5, riding: [40, 120], indoors: true,
   shadow: { left: -88, right: 88, top: 84, bottom: -84, near: -130, far: 190 }, softness: 0.11, sunTarget: 22, room: 58,
   seat: { eye: CONTROL_ROOM.eye, roundTheSheet: 0, lookAhead: -0.16, steadying: 0 },

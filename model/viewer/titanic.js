@@ -23,7 +23,7 @@ const INSIDE = new THREE.Box3(new THREE.Vector3(66.6, BRIDGE_FLOOR, -7.2), new T
 
 export const framing = {
   scale: 12, makesItsOwnSpray: true, softest: 1.15,
-  outside: new THREE.Vector3(202, 46, 188), target: new THREE.Vector3(0, 16, 0), nearest: 14, indoors: true, farthest: 820, clearance: 1.4,
+  outside: new THREE.Vector3(202, 46, 188), target: new THREE.Vector3(0, 16, 0), nearest: 14, indoors: true, farthest: 820, lowest: 1.4,
   closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25,
   astern: new THREE.Vector3(-258, 62, 84), asternTarget: new THREE.Vector3(0, 16, 0), arrived: 3, riding: [70, 240],
   shadow: { left: -150, right: 150, top: 112, bottom: -80, near: -200, far: 290 }, softness: 0.14, sunTarget: 14, room: 52,

@@ -25,7 +25,7 @@ const closest = way => Math.max(((way.x / KEEP_OUT.x) ** 4 + (way.y / KEEP_OUT.y
 
 export const framing = {
   scale: 12, makesItsOwnSpray: true, softest: 1.15,
-  outside: new THREE.Vector3(236, 62, 232), target: new THREE.Vector3(0, 19, 0), nearest: 20, indoors: true, closest, farthest: 900, clearance: 1.6,
+  outside: new THREE.Vector3(236, 62, 232), target: new THREE.Vector3(0, 19, 0), nearest: 20, indoors: true, closest, farthest: 900, lowest: 1.5,
   astern: new THREE.Vector3(-300, 74, 92), asternTarget: new THREE.Vector3(0, 19, 0), arrived: 3, riding: [80, 260],
   shadow: { left: -186, right: 186, top: 128, bottom: -92, near: -230, far: 330 }, softness: 0.16, sunTarget: 14, room: 52,
   seat: { eye: EYE.clone().setZ(-EYE.z), roundTheSheet: 0, lookAhead: -0.10, steadying: 0 },

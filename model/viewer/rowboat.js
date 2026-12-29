@@ -21,7 +21,7 @@ const STRIKES = Array.from({ length: 12 }, (_, i) => LENGTH * (i + 0.5) / 12).fl
 }))).filter(Boolean)
 
 export const framing = {
-  outside: new THREE.Vector3(4.7, 2.1, 5.2), target: new THREE.Vector3(0, 0.45, 0), farTarget: new THREE.Vector3(0, 5.2, 0), nearest: 1.6, farthest: 90, clearance: 0.3,
+  outside: new THREE.Vector3(4.7, 2.1, 5.2), target: new THREE.Vector3(0, 0.45, 0), farTarget: new THREE.Vector3(0, 5.2, 0), nearest: 1.6, farthest: 90, lowest: 0.35,
   overTheCrests: true,
   astern: new THREE.Vector3(-6.4, 2.3, 2.4), asternTarget: new THREE.Vector3(0, 0.45, 0), arrived: 0.08, riding: [1e3, 2e3],
   shadow: { left: -4, right: 4, top: 4, bottom: -4, near: 18, far: 46 }, sunTarget: 0, sunFollows: true,

@@ -20,7 +20,7 @@ const UP = new THREE.Vector3(0, 1, 0), WARM = 0xffb45c, KEEP_OUT = new THREE.Vec
 
 export const framing = {
   scale: 3.1, makesItsOwnSpray: true, softest: 1.15,
-  outside: new THREE.Vector3(43, 13, 47), target: new THREE.Vector3(0, 11, 0), nearest: 9, farthest: 280, clearance: 0.6,
+  outside: new THREE.Vector3(43, 13, 47), target: new THREE.Vector3(0, 11, 0), nearest: 9, farthest: 280, lowest: 1.1,
   closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25,
   astern: new THREE.Vector3(-55, 18, 26), asternTarget: new THREE.Vector3(0, 10, 0), arrived: 0.8, riding: [14, 70],
   shadow: { left: -32, right: 32, top: 34, bottom: -26, near: -40, far: 110 }, softness: 0.045, sunTarget: 9,

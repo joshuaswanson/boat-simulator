@@ -32,7 +32,7 @@ const WARM = 0xffd6a0, WHITE = 0xfff1da
 
 export const framing = {
   scale: 3.7, makesItsOwnSpray: true, softest: 1.15,
-  outside: new THREE.Vector3(-60, 17, 62), target: new THREE.Vector3(0, 4.6, 0), nearest: 9, farthest: 330, clearance: 0.7, indoors: true,
+  outside: new THREE.Vector3(-60, 17, 62), target: new THREE.Vector3(0, 4.6, 0), nearest: 9, farthest: 330, lowest: 1.1, indoors: true,
   closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25,
   astern: new THREE.Vector3(-66, 17, 24), asternTarget: new THREE.Vector3(0, 4.6, 0), arrived: 0.9, riding: [16, 80],
   shadow: { left: -30, right: 30, top: 27, bottom: -26, near: -30, far: 95 }, softness: 0.045, sunTarget: 5, room: 14,

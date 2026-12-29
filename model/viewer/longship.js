@@ -25,7 +25,7 @@ const TEXTURES = ['oak', 'pine', 'wool'].flatMap(name => [`${name}-colour`, `${n
 
 export const framing = {
   scale: 1.75, makesItsOwnSpray: true, softest: 1.15,
-  outside: new THREE.Vector3(29, 7.5, 33), target: new THREE.Vector3(0, 4.4, 0), nearest: 6, farthest: 170, clearance: 0.4,
+  outside: new THREE.Vector3(29, 7.5, 33), target: new THREE.Vector3(0, 4.4, 0), nearest: 6, farthest: 170, lowest: 0.9,
   astern: new THREE.Vector3(-37, 10, 14), asternTarget: new THREE.Vector3(0, 3.6, 0), arrived: 0.5, riding: [6, 38],
   shadow: { left: -17, right: 17, top: 17, bottom: -14, near: -10, far: 80 }, sunTarget: 4.5,
   seat: { eye: new THREE.Vector3(-8.75, 2.62, 0.82), roundTheSheet: 0, lookAhead: -0.10, steadying: 0.3 },

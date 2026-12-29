@@ -92,11 +92,12 @@ function changeWeather(t, dt) {
   }
 }
 
+const LOWEST_TILT = 1.7
 const controls = new OrbitControls(camera, renderer.domElement)
 controls.enableDamping = true
 controls.dampingFactor = 0.06
 controls.enablePan = false
-controls.maxPolarAngle = 1.7
+controls.maxPolarAngle = LOWEST_TILT
 controls.autoRotate = true
 controls.autoRotateSpeed = 0.35
 
@@ -352,7 +353,7 @@ function seeOver(eye) {
   }
   const need = Math.min(wanted - eye.y, 9)
   raised = Math.max(need * 0.55, raised + (need - raised) * 0.12)
-  return Math.max(eye.y + raised, seenHeight(eye.x, eye.z) + 0.25)
+  return eye.y + raised * smoothstep(eye.y / Math.hypot(eye.x, eye.z), 0.12, 0.3)
 }
 
 function ride() {
@@ -363,7 +364,7 @@ function ride() {
   lift.multiplyScalar(lerp(1, 0.3, smoothstep(distance, ...framing.riding)))
   const rest = camera.position.clone()
   camera.position.add(lift)
-  camera.position.y = Math.max(camera.position.y, framing.lowest ?? seenHeight(camera.position.x, camera.position.z) + framing.clearance)
+  camera.position.y = Math.max(camera.position.y, framing.lowest)
   if (framing.overTheCrests) {
     camera.position.y = seeOver(camera.position)
     camera.lookAt(point.copy(controls.target).add(lift))
@@ -490,6 +491,7 @@ async function start() {
     if (paused || castOff < 1) controls.autoRotate = false
     if (castOff === 1) levelTarget()
     if (framing.closest) controls.minDistance = framing.closest(point.subVectors(camera.position, controls.target).normalize())
+    controls.maxPolarAngle = Math.max(LOWEST_TILT, Math.acos(clamp((framing.lowest - controls.target.y) / camera.position.distanceTo(controls.target), -0.7, 0)))
     controls.update()
     controls.autoRotate = turning
     if (aboard) helm.update(dt, !paused)

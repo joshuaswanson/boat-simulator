@@ -141,62 +141,103 @@ function lumpiness(seed) {
   }
 }
 
+function knobbiness(seed) {
+  const roll = random(seed), table = Float32Array.from({ length: 16 ** 3 * 4 }, roll)
+  return (x, y, z) => {
+    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z)
+    let least = 9
+    for (let c = -1; c < 2; c++) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) {
+      const at = ((((i + a) & 15) * 16 + ((j + b) & 15)) * 16 + ((k + c) & 15)) * 4, dx = i + a + table[at] - x, dy = j + b + table[at + 1] - y, dz = k + c + table[at + 2] - z
+      least = Math.min(least, (dx * dx + dy * dy + dz * dz) / (0.55 + 0.9 * table[at + 3]))
+    }
+    return Math.sqrt(Math.max(1 - 2.1 * least, 0))
+  }
+}
+
 function raiseSpires({ spires }, seed) {
-  const lumps = lumpiness(seed), roll = random(seed + 1), positions = [], index = [], mouths = [], rows = 110, sides = 56
-  function pipe(x, z, foot, high, girth, leanX, leanZ, mouth) {
-    const first = positions.length / 3, shelves = Array.from({ length: 4 }, () => ({ at: 0.25 + 0.6 * roll(), side: roll() * 2 * Math.PI, out: 0.35 + 0.5 * roll() }))
+  const lumps = lumpiness(seed), knobs = knobbiness(seed + 2), roll = random(seed + 1), positions = [], crusts = [], index = [], mouths = []
+  function pipe(x, z, foot, high, girth, leanX, leanZ, mouth, rows, sides) {
+    const first = positions.length / 3, ledges = Array.from({ length: Math.round(high * 1.3) }, () => ({ at: foot + high * (0.16 + 0.74 * roll()), side: roll() * 2 * Math.PI, out: 0.25 + 0.55 * roll() ** 2 }))
+    const bent = t => [x + leanX * t * t + 0.20 * girth * Math.sin(t * 7 + x * 3) + 0.09 * girth * Math.sin(t * 17 + z), z + leanZ * t * t + 0.20 * girth * Math.sin(t * 6 + z * 5 + 2) + 0.09 * girth * Math.sin(t * 15 + x)]
     for (let j = 0; j <= rows; j++) {
-      const t = j / rows, y = foot + high * t, middleX = x + leanX * t * t + 0.16 * girth * Math.sin(t * 7 + x * 3), middleZ = z + leanZ * t * t + 0.16 * girth * Math.sin(t * 6 + z * 5 + 2)
-      const taper = lerp(girth * (1 + 0.9 * (1 - smoothstep(t, 0, 0.18))), mouth * 1.5, t ** 0.75)
+      const t = j / rows, y = foot + high * t, [middleX, middleZ] = bent(t)
+      const column = girth * (0.80 - 0.26 * t + 1.05 * (1 - smoothstep(t, 0, 0.22)) ** 1.6), taper = lerp(column, mouth * 1.55, smoothstep(t, 0.55, 1) ** 1.2), rugged = Math.min(taper, 0.55)
       for (let i = 0; i < sides; i++) {
-        const a = i / sides * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), X = middleX + c * taper, Z = middleZ + s * taper
-        let r = taper * (0.66 + 0.80 * lumps(X * 1.6 + 9, y * 1.0, Z * 1.6) + 0.42 * (lumps(X * 4.2, y * 3.1, Z * 4.2 + 5) - 0.5) + 0.26 * (lumps(X * 11, y * 9, Z * 11) - 0.5))
-        for (const shelf of shelves) r += girth * shelf.out * Math.exp(-(((t - shelf.at) * high / (t < shelf.at ? 0.34 : 0.07)) ** 2)) * Math.max(Math.cos(a - shelf.side), 0) ** 0.7 * (0.6 + 0.8 * lumps(X * 3, 3, Z * 3))
-        positions.push(middleX + c * r, y - smoothstep(t, 0.72, 1) * 0.36 * lumps(X * 7, 1, Z * 7 + 3), middleZ + s * r)
+        const a = i / sides * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), X = middleX + c * taper, Z = middleZ + s * taper, askew = 0.35 * lumps(X * 2.3, y * 2.3, Z * 2.3 + 40)
+        const heaped = knobs(X * 2.4 + askew, y * 3.4 + askew, Z * 2.4), knobbed = knobs(X * 6.1 + 5, y * 8.0 + askew * 2, Z * 6.1), grainy = knobs(X * 15 + 3, y * 17, Z * 15 + 8), runnel = Math.abs(2 * lumps(X * 5.2 + 20, y * 0.55, Z * 5.2) - 1)
+        const relief = 0.60 * (heaped - 0.55) + 0.36 * (knobbed - 0.5) * (0.4 + 0.9 * lumps(X * 1.7, y * 1.7 + 9, Z * 1.7)) + 0.15 * (grainy - 0.5) + 0.34 * (runnel - 0.42) * (1 - smoothstep(t, 0.75, 1))
+        let r = taper * (0.62 + 0.62 * lumps(X * 1.5 + 9, y * 0.8, Z * 1.5)) + rugged * relief, drop = 0
+        for (const ledge of ledges) {
+          const below = ledge.at - y, reach = Math.max(Math.cos(a - ledge.side), 0) ** 0.6 * (0.35 + 1.1 * lumps(X * 4 + ledge.out * 30, 3, Z * 4))
+          const lip = ledge.out * rugged * reach * (below < 0 ? Math.exp(-((below / 0.055) ** 2)) : Math.exp(-((below / 0.24) ** 2)))
+          r += lip
+          drop += 0.35 * lip
+        }
+        positions.push(middleX + c * r, y - drop - smoothstep(t, 0.80, 1) * 0.16 * lumps(X * 8, 1, Z * 8 + 3), middleZ + s * r)
+        crusts.push(clamp(0.52 + 0.80 * relief, 0, 1), high * (1 - t) / Math.max(girth, 0.2))
       }
     }
     for (let j = 0; j < rows; j++) for (let i = 0; i < sides; i++) {
       const a = first + j * sides + i, b = first + j * sides + (i + 1) % sides
       index.push(a, a + sides, b, b, a + sides, b + sides)
     }
-    const brim = first + rows * sides, throat = positions.length / 3, topX = x + leanX + 0.16 * girth * Math.sin(7 + x * 3), topZ = z + leanZ + 0.16 * girth * Math.sin(6 + z * 5 + 2)
-    for (let i = 0; i < sides; i++) positions.push(lerp(topX, positions[(brim + i) * 3], 0.45), foot + high - 0.75, lerp(topZ, positions[(brim + i) * 3 + 2], 0.45))
+    const brim = first + rows * sides, throat = positions.length / 3, [topX, topZ] = bent(1)
+    for (let i = 0; i < sides; i++) {
+      positions.push(lerp(topX, positions[(brim + i) * 3], 0.45), foot + high - 0.75, lerp(topZ, positions[(brim + i) * 3 + 2], 0.45))
+      crusts.push(0, 0)
+    }
     for (let i = 0; i < sides; i++) index.push(brim + i, throat + i, brim + (i + 1) % sides, brim + (i + 1) % sides, throat + i, throat + (i + 1) % sides)
     mouths.push([topX, foot + high - 0.05, topZ, mouth])
   }
   for (const [x, z, high, girth] of spires) {
-    pipe(x, z, -0.9, high + 0.9, girth * 0.62, (roll() - 0.5) * 0.8, (roll() - 0.5) * 0.8, 0.10 + 0.05 * roll())
+    pipe(x, z, -0.9, high + 0.9, girth * 0.62, (roll() - 0.5) * 0.8, (roll() - 0.5) * 0.8, 0.10 + 0.05 * roll(), Math.round(high * 34), 112)
     for (let k = 0; k < 3; k++) {
       const a = roll() * 6.28, out = girth * (0.5 + 0.25 * roll()), tall = high * (0.32 + 0.42 * roll())
-      pipe(x + out * Math.cos(a), z + out * Math.sin(a), -0.9, tall + 0.9, girth * 0.34, 0.3 * Math.cos(a), 0.3 * Math.sin(a), 0.06 + 0.05 * roll())
+      pipe(x + out * Math.cos(a), z + out * Math.sin(a), -0.9, tall + 0.9, girth * 0.34, 0.3 * Math.cos(a), 0.3 * Math.sin(a), 0.06 + 0.05 * roll(), Math.round(tall * 34 + 20), 72)
     }
   }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('crust', new THREE.Float32BufferAttribute(crusts, 2))
   geometry.setIndex(index)
   geometry.computeVertexNormals()
   return { geometry, mouths }
 }
 
-const createRock = () => solid(/* glsl */`
+const createRock = crust => solid(/* glsl */`
+  attribute vec2 crust;
+  varying vec2 vCrust;
   void main() {
     vOwn = position;
+    vCrust = crust;
     place(modelMatrix * vec4(position, 1.0), normal);
   }`, /* glsl */`
-  float crust(vec3 p) { return lump(p * 3.1) * 0.26 + lump(p * 8.7 + 3.0) * 0.27 + lump(p * 23.0 + 7.0) * 0.25 + mix(0.5, lump(p * 61.0) * 0.6 + lump(p * 140.0) * 0.4, 1.0 - smoothstep(4.0, 11.0, vFar)) * 0.22; }
+  uniform sampler2D uCrust;
+  varying vec2 vCrust;
+  vec4 wrapped(vec3 p, vec3 share) {
+    vec3 a = texture2D(uCrust, p.zy).rgb, b = texture2D(uCrust, p.xz + 0.37).rgb, c = texture2D(uCrust, p.xy + 0.71).rgb;
+    a.xy = a.xy * 2.0 - 1.0; b.xy = b.xy * 2.0 - 1.0; c.xy = c.xy * 2.0 - 1.0;
+    return vec4(vec3(0.0, a.y, a.x) * share.x + vec3(b.x, 0.0, b.y) * share.y + vec3(c.xy, 0.0) * share.z, dot(vec3(a.z, b.z, c.z), share));
+  }
   void main() {
-    vec3 p = vOwn, facing = normalize(vN);
-    float fine = crust(p), e = 0.005 + 0.002 * vFar;
-    vec3 slope = vec3(crust(p + vec3(e, 0.0, 0.0)), crust(p + vec3(0.0, e, 0.0)), crust(p + vec3(0.0, 0.0, e))) - fine;
-    facing = normalize(facing - mat3(uToShip) * slope / e * 0.050);
-    float rust = lump(p * vec3(1.3, 0.8, 1.3) + 11.0) * 0.6 + lump(p * 4.1) * 0.4, pale = lump(p * vec3(2.2, 1.1, 2.2) + 31.0) * 0.6 + fine * 0.4;
-    vec3 rock = mix(vec3(0.034, 0.032, 0.031), vec3(0.165, 0.150, 0.134), smoothstep(0.28, 0.75, fine));
-    rock = mix(rock, mix(vec3(0.060, 0.036, 0.022), vec3(0.235, 0.115, 0.045), fine), 0.62 * smoothstep(0.46, 0.80, rust + 0.35 * (fine - 0.5)) * (1.0 - smoothstep(3.0, 6.5, p.y)));
-    rock = mix(rock, vec3(0.40, 0.385, 0.34), 0.60 * smoothstep(0.58, 0.80, pale + 0.5 * (fine - 0.5)) * smoothstep(-0.2, 0.7, facing.y));
-    vec3 seen = rock * lamplight(vAt, facing, 0.0) * mix(0.55, 1.15, smoothstep(0.25, 0.65, fine));
+    vec3 p = vOwn, plain = normalize(vN * mat3(uToShip)), share = pow(abs(plain), vec3(4.0));
+    share /= share.x + share.y + share.z;
+    vec4 broad = wrapped(p * vec3(0.85, 0.62, 0.85), share), close = wrapped(p.zyx * 3.1 + 0.2, share.zyx);
+    close.xyz = close.zyx;
+    float fine = broad.w * 0.58 + close.w * 0.42, hollow = smoothstep(0.08, 0.66, vCrust.x) * smoothstep(0.05, 0.50, fine), raised = vCrust.x * 0.5 + fine * 0.5;
+    vec3 facing = normalize(mat3(uToShip) * normalize(plain + broad.xyz * 0.95 + close.xyz * 0.60));
+    float streak = lump(p * vec3(3.4, 0.55, 3.4) + 11.0), region = lump(p * vec3(0.9, 0.55, 0.9) + 31.0), tip = 1.0 - smoothstep(0.3, 3.4, vCrust.y + 1.6 * (region - 0.5));
+    vec3 sulfide = mix(vec3(0.024, 0.023, 0.024), vec3(0.074, 0.069, 0.065), smoothstep(0.15, 0.9, fine));
+    float rust = smoothstep(0.50, 0.72, region * 0.62 + streak * 0.42 + (fine - 0.5) * 0.20) * (1.0 - tip);
+    vec3 ochre = mix(vec3(0.050, 0.028, 0.016), mix(vec3(0.128, 0.046, 0.016), vec3(0.108, 0.068, 0.030), streak), smoothstep(0.15, 0.9, fine));
+    vec3 rock = mix(sulfide, ochre, 0.80 * rust);
+    float white = smoothstep(0.60, 0.86, raised * 0.9 + 0.22 * tip + 0.42 * (lump(p * vec3(1.9, 1.2, 1.9) + 50.0) - 0.55) + 0.10 * plain.y - 0.05);
+    rock = mix(rock, mix(vec3(0.17, 0.165, 0.150), vec3(0.36, 0.352, 0.325), smoothstep(0.35, 0.85, fine)), 0.75 * white);
+    rock *= mix(0.22, 1.0, smoothstep(0.02, 0.32, vCrust.y + 0.16 * fine));
+    vec3 seen = rock * lamplight(vAt, facing, 0.0) * mix(0.16, 1.30, hollow);
     gl_FragColor = vec4(seenThrough_(seen, vFar), 1.0);
     ${ENDING}
-  }`)
+  }`, { uCrust: { value: crust } })
 
 function createSmoke(mouths, clock) {
   const count = mouths.length * PUFFS, from = new Float32Array(count * 3), nature = new Float32Array(count * 4)
@@ -409,15 +450,15 @@ export function createSeaFloor() {
   }
   const under = (x, z) => heights ? SEABED - heightAt(x + origin.x - anchor.x, z + origin.y - anchor.y) : SEABED
   const each = visit => {
-    for (const { x, z, spires, root } of fields) for (const [u, v, high, girth] of spires) visit(nearest(x + u + anchor.x - origin.x), nearest(z + v + anchor.y - origin.y), high + root, girth * 1.05)
+    for (const { x, z, spires, root } of fields) for (const [u, v, high, girth] of spires) visit(nearest(x + u + anchor.x - origin.x), nearest(z + v + anchor.y - origin.y), high + root, girth * 1.2)
   }
 
   return {
     group, silt,
-    load() {
+    load(crust) {
       heights = layFloor()
       ground = createGround(heights)
-      const rock = createRock(), skins = { worm: wormShape(), wormSkin: createWormSkin(clock), shell: new THREE.SphereGeometry(1, 14, 8), shellSkin: createShellSkin() }
+      const rock = createRock(crust), skins = { worm: wormShape(), wormSkin: createWormSkin(clock), shell: new THREE.SphereGeometry(1, 14, 8), shellSkin: createShellSkin() }
       fields = FIELDS.map((field, i) => {
         const root = heightAt(field.x, field.z), whole = new THREE.Group(), { geometry, mouths } = raiseSpires(field, 31 + 17 * i), spires = new THREE.Mesh(geometry, rock), standing = new THREE.Group()
         spires.frustumCulled = false

@@ -264,10 +264,11 @@ def joint(at, way, r, long, mat="arm"):
 
 def limb(a, b, r0, r1):
     a, b = V(a), V(b)
-    f.lathe("arm", a, b, [(r0 * 1.12, 0), (r0 * 1.12, 0.10), (r0, 0.14), (r1, 0.86), (r1 * 1.15, 0.90), (r1 * 1.15, 1)], 24)
-    side = (b - a).normalized().cross(UP).normalized() * (r0 + 0.028)
-    f.rod("armblack", a.lerp(b, 0.12) + side, a.lerp(b, 0.60) + side, 0.026, 16)
-    f.rod("steel", a.lerp(b, 0.60) + side, a.lerp(b, 0.86) + side * 0.9, 0.013, 12)
+    f.lathe("arm", a, b, [(r0 * 1.12, 0), (r0 * 1.12, 0.20), (r0, 0.23), (r1, 0.79), (r1 * 1.15, 0.82), (r1 * 1.15, 1)], 32)
+    f.lathe("orange", a.lerp(b, 0.24), a.lerp(b, 0.78), [(r0 * 1.0, 0), (r0 * 1.08, 0.03), (r1 * 1.10, 0.97), (r1 * 1.0, 1)], 32)
+    side = (b - a).normalized().cross(UP).normalized() * (r0 + 0.036)
+    f.rod("armblack", a.lerp(b, 0.12) + side, a.lerp(b, 0.60) + side, 0.034, 18)
+    f.rod("steel", a.lerp(b, 0.60) + side, a.lerp(b, 0.90) + side * 0.9, 0.018, 14)
 
 
 SHOULDER = lambda s: V((2.40, s * 1.00, -1.68))
@@ -277,31 +278,39 @@ def manipulators():
     for s in SIDES:
         shoulder = SHOULDER(s)
         foot_ = shoulder - UP * 0.17
-        f.box("frame", foot_, (0.24, 0.24, 0.05), 0.010, 2)
+        f.box("frame", foot_, (0.32, 0.30, 0.05), 0.010, 2)
         for a in ((1.95, s * 0.70, -2.03), (1.40, s * 0.74, -2.03)):
             f.rod("frame", a, foot_ + V((-0.04, 0, -0.01)), 0.042, 16)
         f.rod("frame", (2.42, s * 0.62, -1.985), foot_ + V((0.02, -s * 0.04, -0.01)), 0.034, 16)
-        for x, y in ((-0.09, -0.09), (-0.09, 0.09), (0.09, -0.09), (0.09, 0.09)):
+        for x, y in ((-0.13, -0.12), (-0.13, 0.12), (0.13, -0.12), (0.13, 0.12)):
             f.rod("steel", foot_ + V((x, y, 0.02)), foot_ + V((x, y, 0.042)), 0.013, 6)
-        elbow = V((2.98, s * 1.20, -1.40)) if s > 0 else V((3.02, s * 1.22, -1.46))
-        wrist = V((3.42, s * 0.88, -1.36)) if s > 0 else V((3.52, s * 0.92, -1.40))
-        joint(shoulder, UP, 0.095, 0.24)
-        lift = shoulder + V((0.10, s * 0.03, 0.06))
-        joint(lift, OUT, 0.080, 0.19)
-        limb(lift, elbow, 0.060, 0.050)
-        joint(elbow, OUT, 0.074, 0.18)
-        limb(elbow, wrist, 0.050, 0.042)
-        joint(wrist, OUT, 0.056, 0.14)
-        way = V((0.74, -s * 0.42, -0.42)).normalized()
-        palm = wrist + way * 0.24
-        f.lathe("arm", wrist + way * 0.03, palm, [(0.040, 0), (0.052, 0.25), (0.052, 0.8), (0.064, 0.85), (0.064, 1), (0.001, 1)], 26)
+        elbow = V((3.02, s * 1.50, -1.06)) if s > 0 else V((3.10, s * 1.54, -1.18))
+        wrist = V((3.84, s * 1.10, -1.00)) if s > 0 else V((3.98, s * 1.02, -1.26))
+        joint(shoulder, UP, 0.128, 0.30)
+        lift = shoulder + V((0.12, s * 0.05, 0.14))
+        joint(lift, OUT, 0.112, 0.27)
+        limb(lift, elbow, 0.088, 0.074)
+        joint(elbow, OUT, 0.106, 0.26)
+        limb(elbow, wrist, 0.074, 0.060)
+        joint(wrist, OUT, 0.080, 0.20)
+        way = V((0.82, -s * 0.44, -0.36)).normalized()
+        palm = wrist + way * 0.31
+        f.lathe("arm", wrist + way * 0.03, palm, [(0.058, 0), (0.076, 0.25), (0.076, 0.55), (0.066, 0.58), (0.066, 0.66), (0.076, 0.69), (0.076, 0.82), (0.094, 0.87), (0.094, 1), (0.001, 1)], 32)
         across = way.cross(UP).normalized()
         for d in SIDES:
-            path = f.curve([palm + across * 0.030 * d, palm + across * 0.095 * d + way * 0.060, palm + across * 0.080 * d + way * 0.135, palm + across * 0.018 * d + way * 0.200], 6)
-            lay_plate(path, way.cross(across), 0.055, 0.020)
-        slack = f.curve([shoulder + V((-0.05, -s * 0.05, 0.12)), shoulder.lerp(elbow, 0.45) + V((0, s * 0.10, 0.18)), elbow + V((0, s * 0.10, 0.12)), elbow.lerp(wrist, 0.5) + V((0, s * 0.09, 0.12)), wrist + V((0.0, s * 0.07, 0.06)), wrist + way * 0.10 + UP * 0.05], 8)
+            path = f.curve([palm + across * 0.045 * d, palm + across * 0.140 * d + way * 0.085, palm + across * 0.125 * d + way * 0.200, palm + across * 0.040 * d + way * 0.300], 8)
+            lay_plate(path, way.cross(across), 0.085, 0.030)
+            f.rod("steel", palm + across * 0.060 * d - way.cross(across) * 0.060, palm + across * 0.060 * d + way.cross(across) * 0.060, 0.022, 14)
+            f.rod("steel", palm - way * 0.02 + across * 0.020 * d, palm + across * 0.118 * d + way * 0.090, 0.015, 10)
+        slack = f.curve([shoulder + V((-0.07, -s * 0.05, 0.15)), lift.lerp(elbow, 0.45) + V((-0.10, s * 0.02, 0.20)), elbow + V((-0.05, s * 0.02, 0.19)), elbow.lerp(wrist, 0.5) + V((0, s * 0.03, 0.17)), wrist + V((0.0, s * 0.02, 0.125)), wrist + way * 0.16 + UP * 0.075], 10)
         for k in range(3):
-            f.tube("hose", [p + V((0, s * 0.020 * k, 0.012 * (k % 2))) for p in slack], 0.0095, 8)
+            f.tube("hose", [p + V((0, s * 0.027 * (k - 1), 0.014 * (k % 2))) for p in slack], 0.0125, 10)
+        for a, b in ((lift, elbow), (elbow, wrist)):
+            at = a.lerp(b, 0.5)
+            hose = min(slack, key=lambda p: (p - at).length)
+            f.torus("armblack", at, (b - a).normalized(), 0.084, 0.012, 32, 8)
+            f.rod("armblack", at, hose, 0.012, 10)
+            f.box("armblack", hose - UP * 0.006, (0.045, 0.095, 0.022), 0.004, 1)
 
 
 def lay_plate(path, across, wide_, thick):
@@ -324,11 +333,27 @@ def lay_plate(path, across, wide_, thick):
     f.add("steel", points, [face[::-1] for face in faces])
 
 
+def clamped(x, y):
+    """a bolted foot lying on the deck"""
+    at = V((x, y, breadth_top(x, y)))
+    e = 0.01
+    fore = V((2 * e, 0, breadth_top(x + e, y) - breadth_top(x - e, y))).normalized()
+    side = V((0, 2 * e, breadth_top(x, y + e) - breadth_top(x, y - e))).normalized()
+    n = fore.cross(side).normalized()
+    f.lathe("frame", at - n * 0.012, at + n * 0.012, [(0.062, 0), (0.062, 0.8), (0.056, 1), (0.001, 1)], 28)
+    for k in range(4):
+        p = at + (fore * math.cos(0.785 + k * math.pi / 2) + side * math.sin(0.785 + k * math.pi / 2)) * 0.045
+        f.rod("steel", p, p + n * 0.019, 0.008, 6)
+
+
 def light_bar():
     """six floods on the brow and one low on either side, with the cameras between them"""
-    f.tube("frame", [V(p) for p in ((2.56, 1.02, 0.18), (2.72, 1.06, 0.34), (2.78, 1.04, 0.47), (2.78, -1.04, 0.47), (2.72, -1.06, 0.34), (2.56, -1.02, 0.18))], 0.024, 14)
+    f.tube("frame", [V(p) for p in ((2.12, 0.88, breadth_top(2.12, 0.88)), (2.42, 1.00, 0.33), (2.70, 1.06, 0.44), (2.78, 1.02, 0.47), (2.78, -1.02, 0.47), (2.70, -1.06, 0.44), (2.42, -1.00, 0.33), (2.12, -0.88, breadth_top(2.12, -0.88)))], 0.024, 14)
     for y in (-0.47, 0.47):
-        f.rod("frame", (2.52, y, top(2.52) - 0.03), (2.78, y, 0.47), 0.020, 12)
+        f.rod("frame", (2.50, y, breadth_top(2.50, y)), (2.78, y, 0.47), 0.022, 14)
+        f.rod("frame", (2.20, y, breadth_top(2.20, y)), (2.78, y, 0.47), 0.016, 12)
+    for x, y in ((2.12, 0.88), (2.12, -0.88), (2.50, 0.47), (2.50, -0.47), (2.20, 0.47), (2.20, -0.47)):
+        clamped(x, y)
     for x, y, z in LAMPS:
         at = V((x, y, z))
         way = V((0.96, 0.10 * math.copysign(1, y), -0.27)).normalized() if z > 0 else V((0.95, -0.22 * math.copysign(1, y), -0.12)).normalized()
@@ -379,7 +404,7 @@ def deck():
 
 VIEWS = {
     "whole": ((7.0, 5.6, 2.2), (0.1, 0, -0.35), 48), "side": ((0, 12, 0.2), (0, 0, -0.25), 55), "front": ((8.2, 0.9, 0.1), (1, 0, -0.55), 55), "quarter": ((-6.4, 5.0, 1.8), (-0.4, 0, -0.4), 45), "nose": ((5.6, -2.3, 0.6), (2.6, 0, -0.85), 45),
-    "tray": ((4.6, 1.5, -0.4), (3.1, 0, -1.72), 45), "arms": ((3.6, 4.6, -0.7), (2.4, 0.4, -1.2), 45), "sail": ((3.0, 2.8, 2.9), (0.2, 0, 0.9), 45), "under": ((3.8, 3.4, -4.2), (0, 0, -1.3), 45), "stern": ((-6.0, -1.8, 0.4), (-3.0, 0, -0.45), 48),
+    "tray": ((4.6, 1.5, -0.4), (3.1, 0, -1.72), 45), "arms": ((3.6, 4.6, -0.7), (2.4, 0.4, -1.2), 45), "bar": ((4.0, 2.6, 1.5), (2.45, 0.45, 0.25), 60), "sail": ((3.0, 2.8, 2.9), (0.2, 0, 0.9), 45), "under": ((3.8, 3.4, -4.2), (0, 0, -1.3), 45), "stern": ((-6.0, -1.8, 0.4), (-3.0, 0, -0.45), 48),
 }
 PARTS = (hull, crew_sphere, sail, thrusters, frame, basket, manipulators, light_bar, deck)
 

@@ -4,7 +4,7 @@ import { Submarine } from './submarine-motion.js'
 
 const { clamp, damp, smoothstep } = THREE.MathUtils
 const STILL = 1e-4, GATHERS = 0.16, FASTEST_FALL = 75, SLOWS_WITHIN = 0.30, TOUCHES_AT = 0.22, FLIES_AT = 0.85
-const BODY = [{ x: 2.3, r: 1.55 }, { x: -0.4, r: 1.6 }, { x: -2.6, r: 1.3 }], STANDS_OFF = 4.6
+const BODY = [{ x: 3.35, r: 1.35 }, { x: 2.3, r: 1.55 }, { x: -0.4, r: 1.6 }, { x: -2.6, r: 1.3 }], STANDS_OFF = 3.8
 
 const afloat = {
   speed: { full: 1.15, lost: 0.5 }, blown: { back: 0.012, aside: 0.02 }, lean: { outward: 0.05, wind: 0.02 }, turn: { sharpest: 0.22 },

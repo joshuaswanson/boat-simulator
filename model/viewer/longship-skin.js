@@ -1,7 +1,8 @@
 import * as THREE from 'three'
+import { SOAKING_GLSL } from './soaking.js'
 
 const OPEN_SKY = 0.91, SHEET = 32
-export const worn = { uDay: { value: null }, uToShip: { value: new THREE.Matrix4() }, uWet: { value: 0 }, uFires: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) } }
+export const worn = { uDay: { value: null }, uToShip: { value: new THREE.Matrix4() }, uWet: { value: 0 }, uSoaking: { value: null }, uSoakedAlong: { value: new THREE.Vector2() }, uFires: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) } }
 
 const OAK = { wood: 'oak', tint: [0.80, 0.72, 0.66], across: 0.62, along: 1.9, relief: 1.0 }, PINE = { wood: 'pine', across: 0.40, along: 1.5, relief: 0.8 }
 const LOOKS = {
@@ -69,9 +70,10 @@ const FACES = {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.050, 0.038, 0.030) * (0.7 + 0.8 * chance_(vec2(floor(metres_.x / 0.18), strake))), head * near);
     leans_ += d / max(size, 1e-3) * head * near * 0.8;
     diffuseColor.rgb *= 0.86 + 0.28 * chance_(vec2(strake + 3.0 * inner, 5.0));
-    float low = smoothstep(0.55, 0.05, vShip.y + 0.25 * (drift_(vShip.xy * 3.0) - 0.5)) * (1.0 - inner);
+    vec2 sea_ = vShip.y - soaking_(vShip);
+    float low = smoothstep(0.30, -0.05, sea_.y + 0.25 * (drift_(vShip.xy * 3.0) - 0.5)) * (1.0 - inner);
     wetted_ = max(wetted_, low);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.052, 0.030), 0.55 * smoothstep(0.10, -0.15, vShip.y + 0.12 * (drift_(vShip.xy * vec2(2.0, 9.0)) - 0.5)) * (1.0 - inner));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.052, 0.030), 0.55 * smoothstep(0.06, -0.12, sea_.x + 0.12 * (drift_(vShip.xy * vec2(2.0, 9.0)) - 0.5)) * (1.0 - inner));
   }`,
   trodden: /* glsl */`{ float plank = chance_(floor(metres_ * vec2(0.0, 4.0)) + floor(vShip.x)); diffuseColor.rgb *= 0.90 + 0.18 * plank; diffuseColor.rgb *= 0.82 + 0.26 * drift_(vShip.xz * 1.3); }`,
   forged: 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 0.92, 0.66), smoothstep(0.35, 0.75, drift_(vHere.xz * 38.0 + vHere.y * 30.0) * 0.6 + drift_(vHere.zx * 130.0) * 0.4)) * (0.88 + 0.24 * drift_(vHere.xz * 260.0));',
@@ -98,7 +100,7 @@ function skin(name, maps, loose, aloft) {
       .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMetres = vec2(uv.x - 0.5, 1.0 - uv.y) * ${SHEET.toFixed(1)};\nvTwist = uv;${wood ? `\nvMapUv = vNormalMapUv = vec2(vMetres.x / ${along.toFixed(3)}, vMetres.y / ${across.toFixed(3)});` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLight = ${loose ? 'vec2(lit.x * shade.r, lit.w)' : 'uv1'};\nvHere = position;\nvec4 placed_ = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nplaced_ = instanceMatrix * placed_;\n#endif\nvShip = (uToShip * modelMatrix * placed_).xyz;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay;\nuniform float uWet;\nuniform vec4 uFires[4];\nvarying vec2 vLight, vMetres, vTwist;\nvarying vec3 vShip, vHere, vUpright;\n${NOISE}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay;\nuniform float uWet;\nuniform vec4 uFires[4];\nvarying vec2 vLight, vMetres, vTwist;\nvarying vec3 vShip, vHere, vUpright;\n${NOISE}${SOAKING_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec2 metres_ = vMetres, leans_ = vec2(0.0);\nfloat open_ = ${loose ? 'vLight.x' : aloft ? OPEN_SKY : 'pow(texture2D(uDay, vLight).r, 3.0)'}, wetted_ = max(uWet * smoothstep(0.2, 0.7, open_), ${loose ? 'vLight.y' : '0.0'});\n${FACES[face] ?? ''}\ndiffuseColor.rgb *= 1.0 - 0.42 * wetted_;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * ${gloss.toFixed(2)}${wood ? ' * texture2D(normalMap, vNormalMapUv).b' : ''};\nroughnessFactor = mix(roughnessFactor, 0.24, 0.8 * wetted_);`)
       .replace('#include <normal_fragment_maps>', wood ? /* glsl */`

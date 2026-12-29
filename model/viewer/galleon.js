@@ -7,13 +7,14 @@ import { createDeckWater } from './deck.js'
 import { createPennants } from './dreadnought-colours.js'
 import { createFlag } from './galleon-colours.js'
 import { Galleon } from './galleon-motion.js'
-import { LINES, STERN, WHEEL, deckAt, deckHeights } from './galleon-plan.js'
+import { LINES, STERN, WHEEL, breadth, deckAt, deckHeights } from './galleon-plan.js'
 import { createRig } from './galleon-rig.js'
 import { createRopes } from './galleon-ropes.js'
 import { skin, worn } from './galleon-skin.js'
 import { createLamps } from './lamps.js'
 import { createMirror } from './mirror.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
+import { createSoaking } from './soaking.js'
 import { rainfall } from './weather.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
@@ -44,6 +45,7 @@ async function loadLight(renderer, name) {
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const ship = new Galleon(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const wheel = new THREE.Group(), rig = createRig(light), pennants = createPennants(STREAMERS, worn.uTime), { flag, blow } = createFlag([0.86, 32.2, 0], worn.uTime), running = { uHigh: { value: 1 }, uLit: worn.uLit }
+  const soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -4.5, high: 7 })
   let sounder, mirror, ropes, slam = 0, sinceSplash = 9
   fromStern.position.x = STERN
   model.position.x = -STERN
@@ -150,6 +152,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       ship.renew()
       rig.refresh()
       ropes.stow()
+      soaking.forget()
       flow.depth.fill(0)
     },
     sound(camera) {
@@ -164,6 +167,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       model.updateWorldMatrix(true, false)
       deckWater.update(t, dt, ship, fromStern)
       work(t, dt)
+      soaking.update(model, dt)
       splashAboard(dt)
       blowOffTheCrests(dt)
       let hardest = 0

@@ -16,6 +16,7 @@ import { Loose } from './loose.js'
 import { createMirror } from './mirror.js'
 import { WIND, createWash, seenHeight, weather } from './sea.js'
 import { rainfall } from './weather.js'
+import { createSoaking } from './soaking.js'
 
 const { clamp, damp, smoothstep } = THREE.MathUtils
 const OUTBOARD = new Set(['rudder', 'tiller'])
@@ -55,6 +56,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   root.add(boat)
   washed.uWay = { value: 0 }
   washed.uRun = { value: ship.run }
+  const soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -1.6, high: 2.6 })
   const hull = { ...LINES, kind: 'longship' }, deck = deckHeights(), deckWater = createDeckWater(deck, hull, light, -STERN, washed), { flow } = deckWater
   deckWater.meshes.forEach((mesh, i) => { mesh.renderOrder = -0.45 + 0.1 * i })
   fromStern.add(...deckWater.meshes)
@@ -191,6 +193,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     },
     renew() {
       ship.renew()
+      soaking.forget()
       loose.restock()
       sail.reset()
       flow.depth.fill(0)
@@ -208,6 +211,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       deckWater.update(t, dt, ship, fromStern)
       ship.carry(flow, dt)
       loose.update(t, dt, flow, worn.uWet.value)
+      soaking.update(model, dt)
       work(t, dt)
       gear.show(dt)
       splashAboard(dt)

@@ -2,13 +2,14 @@ import * as THREE from 'three'
 import { LIGHTING, NOISE } from './dreadnought-skin.js'
 import { WHEEL } from './galleon-plan.js'
 import { FACES_GLSL } from './motoryacht-faces.js'
+import { SOAKING_GLSL } from './soaking.js'
 
 export const worn = {
-  uDay: { value: null }, uLamps: { value: null }, uToShip: { value: new THREE.Matrix4() }, uLit: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uTurned: { value: 0 },
+  uDay: { value: null }, uLamps: { value: null }, uToShip: { value: new THREE.Matrix4() }, uLit: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uTurned: { value: 0 }, uSoaking: { value: null }, uSoakedAlong: { value: new THREE.Vector2() },
 }
 
 const LOOKS = {
-  strake: { color: 0x4d3220, roughness: 0.72, face: 'strakes' }, under: { color: 0x54402c, roughness: 0.82, face: 'strakes' }, wale: { color: 0x15110e, roughness: 0.62, face: 'strakes' }, blood: { color: 0x7c1a10, roughness: 0.62, face: 'painted' },
+  strake: { color: 0x4d3220, roughness: 0.72, face: 'strakes' }, under: { color: 0x4d3220, roughness: 0.72, face: 'strakes' }, wale: { color: 0x15110e, roughness: 0.62, face: 'strakes' }, blood: { color: 0x7c1a10, roughness: 0.62, face: 'painted' },
   oak: { color: 0x6b4527, roughness: 0.62, face: 'timber' }, dark: { color: 0x34231a, roughness: 0.66, face: 'timber' }, mast: { color: 0x7a5432, roughness: 0.5, face: 'timber' }, plank: { color: 0xffffff, roughness: 0.82, face: 'deck' },
   gilt: { color: 0xc98f2c, roughness: 0.34, metalness: 0.9, face: 'gilded' }, bronze: { color: 0xa9702f, roughness: 0.32, metalness: 0.95, face: 'gilded' }, iron: { color: 0x25231f, roughness: 0.52, metalness: 0.55, face: 'forged' }, bore: { color: 0x040404, roughness: 0.95 },
   bone: { color: 0xc4b48e, roughness: 0.66, face: 'bony' }, rope: { color: 0x9c8258, roughness: 0.95, face: 'laid', thread: true }, tarred: { color: 0x1c1611, roughness: 0.85, thread: true }, canvas: { color: 0xa89a7c, roughness: 0.95 },
@@ -42,15 +43,14 @@ const FACES = {
       vec2 nail = vec2(abs(fract(vShip.x / 0.62 + 0.5) - 0.5) * 0.62, abs(abs(fract(across) - 0.5) - 0.27) * 0.27);
       diffuseColor.rgb *= 1.0 - 0.55 * (1.0 - smoothstep(0.010, 0.017, length(nail - vec2(0.03, 0.0)))) * seen_(0.03);
       bump_ += (vec3(lump(vShip * 4.0 + 40.0), lump(vShip * 4.0 + 60.0), lump(vShip * 4.0 + 80.0)) - 0.5) * 0.12 * seen_(0.4);
-      float ragged = level_ + 0.5 * lump(vShip * vec3(1.6, 0.8, 1.6)) + 0.25 * lump(vShip * vec3(7.0, 2.0, 7.0));
-      float sunk_ = smoothstep(1.15, 0.45, ragged), growth = lump(vShip * vec3(0.9, 1.6, 0.9) + 60.0) * 0.6 + lump(vShip * vec3(3.4, 1.1, 3.4) + 25.0) * 0.4;
-      diffuseColor.rgb *= 1.0 - 0.26 * sunk_;
-      float weed = smoothstep(0.56, 0.74, growth) * sunk_ * mix(0.30, 1.0, smoothstep(-1.5, 0.2, ragged));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.040, 0.037, 0.018) * (0.7 + 0.7 * mottled), 0.55 * weed);
-      float shells = smoothstep(0.62, 0.74, lump(vShip * 13.0) * 0.6 + lump(vShip * 31.0) * 0.4) * smoothstep(0.55, 0.05, ragged) * smoothstep(0.50, 0.66, lump(vShip * 0.75 + 90.0)) * seen_(0.08);
+      float jagged = 0.5 * lump(vShip * vec3(1.6, 0.8, 1.6)) + 0.25 * lump(vShip * vec3(7.0, 2.0, 7.0));
+      vec2 sea_ = soaking_(vShip);
+      float ragged = vShip.y - sea_.x + 0.35 * jagged, sunk_ = smoothstep(0.30, 0.0, ragged), drenched_ = smoothstep(0.55, -0.10, vShip.y - sea_.y + 0.9 * jagged);
+      diffuseColor.rgb *= 1.0 - 0.38 * drenched_ * (1.0 - sunk_);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.030, 0.040, 0.020) * (0.6 + 0.9 * mottled), 0.75 * sunk_);
+      float shells = smoothstep(0.62, 0.74, lump(vShip * 13.0) * 0.6 + lump(vShip * 31.0) * 0.4) * sunk_ * seen_(0.08);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.25), 0.8 * shells);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.33, 0.30), 0.22 * smoothstep(0.25, 0.0, abs(ragged - 1.55)) * mottled);
-      gloss_ = 0.82 + 0.4 * grain - 0.25 * smoothstep(1.3, 0.4, ragged);
+      gloss_ = mix(0.82 + 0.4 * grain, 0.36 + 0.2 * grain, drenched_);
     }`,
   painted: /* glsl */`
     {
@@ -134,7 +134,7 @@ export function skin(name, { aloft = false, moves = false } = {}) {
         vFace = mat3(toShip) * normal;
         vUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime, uTurned;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${moves ? 'varying vec3 vRest;\n' : ''}${FACES_GLSL.shared}${NOISE}${GRAIN}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime, uTurned;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${moves ? 'varying vec3 vRest;\n' : ''}${FACES_GLSL.shared}${NOISE}${GRAIN}${face === 'strakes' ? SOAKING_GLSL : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * ${aloft ? '1.0' : 'smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0))'} * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${moves ? FACES[face].replaceAll('vShip', 'vRest') : FACES[face] ?? ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(roughness * gloss_, min(roughness, 0.30), 0.85 * soaked_), 0.04, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);')

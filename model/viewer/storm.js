@@ -497,7 +497,7 @@ async function start() {
     spray.update(dt)
     sky.update(t)
     rain.update(dt)
-    sea.update(t, vessel.model, vessel.slam, ship.trail)
+    sea.update(t, vessel.model, vessel.slam, ship.trail, ship.speed)
     turnWithBoat(dt)
     levelWithBoat(dt)
     if (framing.sunFollows) {
@@ -537,6 +537,8 @@ async function start() {
     if (framing.closest) controls.minDistance = framing.closest(point.subVectors(camera.position, controls.target).normalize())
     controls.maxPolarAngle = Math.max(LOWEST_TILT, Math.acos(clamp((framing.lowest - controls.target.y) / camera.position.distanceTo(controls.target), -0.7, 0)))
     controls.update()
+    camera.near = clamp(0.006 * camera.position.distanceTo(controls.target), 0.1, 2)
+    camera.updateProjectionMatrix()
     controls.autoRotate = turning
     if (aboard) helm.update(dt, !paused)
     const listener = aboard ? helm.camera : camera, depth = aboard ? aboardWater.depthOver(helm.camera.position, model) : sunk

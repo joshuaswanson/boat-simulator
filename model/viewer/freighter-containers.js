@@ -190,7 +190,7 @@ function dressed(boxes, long, coats, geometry) {
   geometry.setAttribute('ink', new THREE.InstancedBufferAttribute(ink, 3))
   geometry.setAttribute('mark', new THREE.InstancedBufferAttribute(mark, 4))
   Object.assign(mesh, { frustumCulled: false, receiveShadow: true })
-  const shade = new THREE.InstancedMesh(new THREE.BoxGeometry(long - 0.14, TALL - 0.14, WIDE - 0.12), new THREE.MeshBasicMaterial({ colorWrite: false }), boxes.length)
+  const shade = new THREE.InstancedMesh(new THREE.BoxGeometry(long - 0.14, TALL - 0.14, WIDE - 0.12), new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 16 }), boxes.length)
   Object.assign(shade, { instanceMatrix: mesh.instanceMatrix, frustumCulled: false, castShadow: true, renderOrder: -2 })
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   return { boxes, mesh, shade }

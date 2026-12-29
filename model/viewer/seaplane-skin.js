@@ -13,7 +13,7 @@ const LOOKS = {
   float: { tone: [0.54, 0.55, 0.56], roughness: 0.36, metalness: 0.5, face: 'float' }, steerport: { tone: BARE, roughness: 0.4, metalness: 0.9, face: 'milled' }, steerstar: { tone: BARE, roughness: 0.4, metalness: 0.9, face: 'milled' }, tread: { tone: [0.030, 0.030, 0.031], roughness: 0.85, face: 'gritty' },
   steel: { tone: [0.58, 0.58, 0.57], roughness: 0.28, metalness: 1 }, tube: { tone: BARE, roughness: 0.32, metalness: 1, face: 'milled' }, chrome: { tone: [0.78, 0.78, 0.78], roughness: 0.10, metalness: 1 }, rubber: { tone: [0.018, 0.018, 0.018], roughness: 0.72 }, block: { tone: [0.040, 0.040, 0.044], roughness: 0.46, face: 'oily' }, cast: { tone: [0.42, 0.42, 0.41], roughness: 0.52, metalness: 1, face: 'oily' }, exhaust: { tone: [0.26, 0.17, 0.12], roughness: 0.55, metalness: 0.8, face: 'heated' },
   seam: { tone: [0.060, 0.045, 0.035], roughness: 0.7 }, letters: { tone: [0.016, 0.020, 0.040], roughness: 0.32 }, liner: { tone: [0.46, 0.43, 0.36], roughness: 0.75, face: 'grained' }, quilt: { tone: [0.10, 0.105, 0.10], roughness: 0.85, face: 'quilted' }, panel: { tone: [0.044, 0.045, 0.047], roughness: 0.52, face: 'crackle' }, floor: { tone: [0.23, 0.235, 0.225], roughness: 0.55, face: 'enamel' },
-  vinyl: { tone: [0.185, 0.070, 0.029], roughness: 0.43, face: 'hide' }, welt: { tone: [0.095, 0.036, 0.016], roughness: 0.45, face: 'hide' }, thread: { tone: [0.52, 0.43, 0.29], roughness: 0.8 }, webbing: { tone: [0.060, 0.061, 0.058], roughness: 0.78, face: 'webbing' }, matting: { tone: [0.030, 0.030, 0.030], roughness: 0.78, face: 'matting' },
+  vinyl: { tone: [0.128, 0.058, 0.031], roughness: 0.43, face: 'hide' }, welt: { tone: [0.075, 0.032, 0.017], roughness: 0.45, face: 'hide' }, thread: { tone: [0.36, 0.29, 0.19], roughness: 0.8 }, webbing: { tone: [0.060, 0.061, 0.058], roughness: 0.78, face: 'webbing' }, matting: { tone: [0.072, 0.071, 0.069], roughness: 0.78, face: 'matting' },
   trim: { tone: [0.40, 0.41, 0.355], roughness: 0.42, face: 'enamel' }, headlining: { tone: [0.56, 0.53, 0.45], roughness: 0.92, face: 'cloth' }, piped: { tone: [0.48, 0.38, 0.25], roughness: 0.5, face: 'grained' }, dials: { tone: [1, 1, 1], roughness: 0.16, face: 'dials' }, white: { tone: [0.70, 0.70, 0.67], roughness: 0.45 }, yellow: { tone: [0.70, 0.42, 0.020], roughness: 0.45 }, red: { tone: [0.50, 0.030, 0.020], roughness: 0.35 },
   rope: { tone: [0.40, 0.34, 0.23], roughness: 0.95, face: 'laid' }, wood: { tone: [0.36, 0.20, 0.090], roughness: 0.42, face: 'timber' }, canvas: { tone: [0.15, 0.16, 0.095], roughness: 0.9, face: 'grained' },
   lamp: { tone: [0.92, 0.88, 0.80], roughness: 0.2, glows: [1, 0.90, 0.70], glow: 3 }, navRed: { tone: [0.55, 0.020, 0.010], roughness: 0.2, glows: [1, 0.03, 0.01], glow: 2.2 }, navGreen: { tone: [0.020, 0.42, 0.10], roughness: 0.2, glows: [0.01, 1, 0.2], glow: 1.6 },
@@ -40,7 +40,9 @@ const PLATED = /* glsl */`
   }`
 const ENCLOSED = /* glsl */`
   if (within_) {
-    reflectedLight.indirectDiffuse *= 1.9;
+    vec3 bounced_ = reflectedLight.indirectDiffuse - warm_ * diffuseColor.rgb;
+    bounced_ = mix(vec3(dot(bounced_ / (diffuseColor.rgb + 0.004), vec3(0.2126, 0.7152, 0.0722))) * (diffuseColor.rgb + 0.004) * vec3(1.05, 1.0, 0.92), bounced_, 0.25);
+    reflectedLight.indirectDiffuse += bounced_ * (2.3 * pow(max(shade_, 0.02), -0.38) - 1.0);
     float shine_ = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722));
     reflectedLight.indirectSpecular = mix(vec3(shine_), reflectedLight.indirectSpecular, 0.15) * mix(vec3(1.0), normalize(diffuseColor.rgb + 0.02) * 1.732, metalness) * vec3(1.04, 1.0, 0.93);
   }`
@@ -121,10 +123,8 @@ const OWN = {
       bump_ -= lean * 0.34 * near_;
       diffuseColor.rgb *= mix(1.0, 0.82 + 0.20 * here, near_);
     }
-    float crack = abs(drift_(at * vec2(38.0, 13.0) + 5.0 * drift_(at * 9.0)) - 0.5), old = smoothstep(0.45, 0.8, worn_);
     diffuseColor.rgb *= 0.80 + 0.40 * worn_;
-    diffuseColor.rgb *= 1.0 - 0.28 * old * (1.0 - smoothstep(0.0, 0.035, crack));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.150, 0.070), 0.22 * smoothstep(0.55, 0.85, drift_(at * 4.3 + 11.0)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.135, 0.075), 0.20 * smoothstep(0.55, 0.85, drift_(at * 4.3 + 11.0)));
     gloss_ = 0.80 + 0.45 * worn_;
   }`,
   enamel: /* glsl */`{

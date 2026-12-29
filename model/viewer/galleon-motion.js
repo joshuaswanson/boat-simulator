@@ -67,7 +67,7 @@ export class Galleon extends Displacement {
     this.flog = damp(this.flog, Math.max(kept(angle, 48, 64), 0.35 * kept(this.power, 0.05, 0.4)), 1.6, dt)
     this.brace = damp(this.brace, this.side * lerp(0.42, 0, smoothstep(angle, 75, 172)), 0.7, dt)
     this.ease = damp(this.ease, smoothstep(angle, 60, 170), 1, dt)
-    const drawing = Math.sqrt(area) * this.power, under = polarSpeed(angle) * smoothstep(weather.force, -1.5, 5.2) * drawing, bare = 3.4 * Math.max(fair, 0) * smoothstep(weather.force, 7, 12) * (1 - drawing)
+    const drawing = Math.sqrt(area) * this.power, under = polarSpeed(angle) * smoothstep(weather.force, -1.5, 5.2) * smoothstep(weather.force, 0, 1) * drawing, bare = 3.4 * Math.max(fair, 0) * smoothstep(weather.force, 7, 12) * (1 - drawing)
     const surfing = -2.2 * Math.sin(this.pitch.value) * smoothstep(weather.force, 5, 9)
     this.speed = damp(this.speed, under + bare + surfing, 1 / speed.seconds, dt)
     this.rudder = damp(this.rudder, helm, turn.rudder, dt)

@@ -21,7 +21,7 @@ const SWELL = [[268, 1, 0.16], [193, 0.62, -0.30]].map(([length, share, turn], i
   const c = Math.cos(turn), s = Math.sin(turn)
   return { x: WIND.x * c - WIND.y * s, z: WIND.x * s + WIND.y * c, k: 2 * Math.PI / length, share, amplitude: 0, phase: 1.3 + 2.1 * i }
 })
-const SWELL_HEIGHT = [[1, 0.03], [4, 0.14], [7, 0.55], [9, 1.3], [11, 2.7], [12, 3.7]]
+const SWELL_HEIGHT = [[0, 0.018], [1, 0.03], [4, 0.14], [7, 0.55], [9, 1.3], [11, 2.7], [12, 3.7]]
 export const swell = { runs: false }
 
 export function swellAt(x, z) {
@@ -29,14 +29,14 @@ export function swellAt(x, z) {
 }
 
 export const origin = new THREE.Vector2()
-export const weather = { force: 7, gale: 1, fair: 0, hurricane: 0, wind: 15.5, steepness: 0.82, uniforms: { uGale: { value: 1 }, uFair: { value: 0 }, uHurricane: { value: 0 } } }
+export const weather = { force: 7, gale: 1, fair: 0, hurricane: 0, wind: 15.5, steepness: 0.82, uniforms: { uGale: { value: 1 }, uFair: { value: 0 }, uHurricane: { value: 0 }, uStill: { value: 0 } } }
 
 const table = (rows, x) => {
   const i = Math.max(1, rows.findIndex(row => row[0] >= x)), [a, u] = rows[i - 1], [b, v] = rows[i]
   return u + (v - u) * THREE.MathUtils.clamp((x - a) / (b - a), 0, 1)
 }
-const HEIGHT = [[1, 0.03], [3, 0.16], [5, 0.50], [7, 1], [9, 1.55], [11, 2.1], [12, 2.6]]
-const LENGTH = [[1, 0.26], [3, 0.40], [5, 0.72], [7, 1], [9, 1.28], [11, 1.6], [12, 1.78]]
+const HEIGHT = [[0, 0.003], [1, 0.03], [3, 0.16], [5, 0.50], [7, 1], [9, 1.55], [11, 2.1], [12, 2.6]]
+const LENGTH = [[0, 0.24], [1, 0.26], [3, 0.40], [5, 0.72], [7, 1], [9, 1.28], [11, 1.6], [12, 1.78]]
 
 export function setForce(force) {
   const height = table(HEIGHT, force), stretch = table(LENGTH, force)
@@ -55,6 +55,7 @@ export function setForce(force) {
   weather.uniforms.uGale.value = weather.gale
   weather.uniforms.uFair.value = weather.fair
   weather.uniforms.uHurricane.value = weather.hurricane
+  weather.uniforms.uStill.value = THREE.MathUtils.clamp(1 - force, 0, 1)
 }
 
 export function advanceSea(dx, dz, dt) {
@@ -527,7 +528,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
   const uniforms = {
     ...haze, ...clearness,
     ...washed, ...beneath, ...(small || ship ? nearby : {}), uImmersed: immersed, uSolid: { value: decks(deck) }, uSolidSpan: { value: new THREE.Vector4(deck.start - deck.cell / 2, -deck.cell * deck.rows / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows)) },
-    uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uLight: { value: light }, uRipples: { value: ripples }, uLace: lace, uHalf: { value: half },
+    uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uStill: weather.uniforms.uStill, uLight: { value: light }, uRipples: { value: ripples }, uLace: lace, uHalf: { value: half },
     uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
     uWave: { value: WAVES.map(w => new THREE.Vector4(w.x, w.z, w.k, w.amplitude)) },
     uBreaker: { value: new THREE.Vector4() }, uBreakerSize: { value: new THREE.Vector3(0, 6, 0) },
@@ -706,7 +707,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       uniform mat4 projectionMatrix;
       ${BENEATH_GLSL}
       uniform bool uImmersed;
-      uniform float uHurricane, uOpenBow;
+      uniform float uHurricane, uStill, uOpenBow;
       ${MURK_GLSL}
       uniform sampler2D uRipples, uLace, uSolid, uDrowned;
       ${HULL_GLSL}
@@ -806,6 +807,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
           float detail = 1.0 - smoothstep(4.0, 16.0, far);
           vec2 fineRipple = (texture2D(uRipples, world / 1.07 - wind * uTime * 0.21).xy - 0.502) * 0.55 + (texture2D(uRipples, world.yx / 0.43 + wind.yx * uTime * 0.33).yx - 0.502) * 0.38;
           ripple += fineRipple * detail * (0.22 + 0.9 * gust) * mix(0.85, 1.3, min(uGale, 1.0));
+          ripple *= mix(1.0, mix(0.05, 0.40, smoothstep(0.62, 0.95, gust)), uStill);
         #endif
         #if defined(SMALL) && !defined(ABOARD)
           vec2 place = vPos.xz + uDrift;

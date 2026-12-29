@@ -27,6 +27,8 @@ export function createSounder(renderer, boat, model) {
     if (target.width !== frame.x || target.height !== frame.y) target.setSize(frame.x, frame.y)
     beneath.uSounding.value = target.depthTexture
     boat.updateMatrixWorld()
+    const unseen = solids.filter((o, i) => o.visible && !looks[i].colorWrite)
+    unseen.forEach(o => { o.visible = false })
     const shown = others.map(o => o.visible)
     others.forEach(o => { o.visible = false })
     solids.forEach((o, i) => { o.material = depths[i] })
@@ -35,6 +37,7 @@ export function createSounder(renderer, boat, model) {
     renderer.render(model, camera)
     renderer.setRenderTarget(null)
     solids.forEach((o, i) => { o.material = looks[i] })
+    unseen.forEach(o => { o.visible = true })
     others.forEach((o, i) => { o.visible = shown[i] })
   }
 }

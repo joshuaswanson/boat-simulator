@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { MURK_GLSL, submerged, weather } from './sea.js'
+import { MURK_GLSL, clearness, submerged, weather } from './sea.js'
 import { tailor } from './submarine-skin.js'
-import { CABIN } from './yellowsub-plan.js'
+import { CABIN, PORTS, WINDOW } from './yellowsub-plan.js'
 
 const n = v => v.toFixed(3)
 const DAY_BRIGHTEST = 1.1, LAMPS_BRIGHTEST = 0.12
@@ -10,23 +10,35 @@ export const worn = { uDay: { value: null }, uLamps: { value: null }, uToShip: {
 export const indoors = { ...worn, uDay: { value: null }, uLamps: { value: null }, uUnder: { value: 0 } }
 
 const LOOKS = {
-  yellow: { tone: [0.78, 0.42, 0.012], roughness: 0.27, face: 'enamel' }, red: { tone: [0.52, 0.026, 0.012], roughness: 0.27, face: 'enamel' }, blue: { tone: [0.018, 0.095, 0.34], roughness: 0.30, face: 'enamel' }, white: { tone: [0.70, 0.67, 0.58], roughness: 0.30, face: 'enamel' }, orange: { tone: [0.72, 0.17, 0.010], roughness: 0.27, face: 'enamel' }, green: { tone: [0.03, 0.24, 0.075], roughness: 0.28, face: 'enamel' },
-  rudder: { tone: [0.52, 0.026, 0.012], roughness: 0.27, face: 'enamel' }, planes: { tone: [0.52, 0.026, 0.012], roughness: 0.27, face: 'enamel' }, bowplanes: { tone: [0.52, 0.026, 0.012], roughness: 0.27, face: 'enamel' },
-  brass: { tone: [0.72, 0.46, 0.17], roughness: 0.26, metalness: 0.95, face: 'bronze' }, screw: { tone: [0.70, 0.43, 0.15], roughness: 0.28, metalness: 0.9, face: 'bronze' }, steel: { tone: [0.46, 0.46, 0.45], roughness: 0.30, metalness: 0.9 }, zinc: { tone: [0.30, 0.31, 0.32], roughness: 0.7 }, iron: { tone: [0.032, 0.033, 0.035], roughness: 0.5 },
-  rubber: { tone: [0.018, 0.018, 0.018], roughness: 0.7 }, dark: { tone: [0.020, 0.020, 0.021], roughness: 0.6 }, rope: { tone: [0.36, 0.27, 0.15], roughness: 0.95, face: 'twisted' }, teak: { tone: [0.30, 0.17, 0.080], roughness: 0.62, face: 'planked' }, scopeglass: { tone: [0.008, 0.010, 0.020], roughness: 0.03 },
-  lamp: { tone: [0.92, 0.84, 0.66], roughness: 0.3, glows: [1, 0.80, 0.50], glow: 2.4 }, navRed: { tone: [0.5, 0.02, 0.01], roughness: 0.3, glows: [1, 0.03, 0.01], glow: 2.4 }, navGreen: { tone: [0.02, 0.40, 0.10], roughness: 0.3, glows: [0.01, 1, 0.2], glow: 1.8 }, beacon: { tone: [0.6, 0.04, 0.02], roughness: 0.3, glows: [1, 0.06, 0.02], glow: 5, flashes: true },
-
-  liner: { tone: [0.70, 0.64, 0.50], roughness: 0.40, face: 'enamel' }, rib: { tone: [0.74, 0.40, 0.015], roughness: 0.30, face: 'enamel' }, bulkhead: { tone: [0.60, 0.53, 0.38], roughness: 0.42, face: 'enamel' }, tiles: { tone: [1, 1, 1], roughness: 0.30, face: 'chequered' },
-  walnut: { tone: [0.20, 0.085, 0.032], roughness: 0.26, face: 'timber' }, wheel: { tone: [0.36, 0.15, 0.055], roughness: 0.24, face: 'timber' }, leather: { tone: [0.36, 0.024, 0.015], roughness: 0.42, face: 'hide' }, cushion: { tone: [0.50, 0.44, 0.33], roughness: 0.95, face: 'striped' },
-  throttle: { tone: [0.56, 0.024, 0.012], roughness: 0.18 }, ballast: { tone: [0.78, 0.44, 0.015], roughness: 0.18 }, record: { tone: [0.012, 0.012, 0.013], roughness: 0.24, face: 'grooved' }, leaf: { tone: [0.05, 0.18, 0.03], roughness: 0.6 }, petal: { tone: [0.82, 0.80, 0.73], roughness: 0.7 }, soil: { tone: [0.035, 0.022, 0.013], roughness: 1 },
-  facing: { tone: [0.8, 0.8, 0.8], roughness: 0.22, glows: [1, 0.86, 0.62], glow: 0.16, always: true, pictured: true, printed: true },
+  yellow: { tone: [0.8, 0.46, 0.012], roughness: 0.27, face: 'enamel' },
+  gold: { tone: [0.76, 0.315, 0.01], roughness: 0.27, face: 'enamel' },
+  nose: { tone: [0.76, 0.315, 0.01], roughness: 0.27, face: 'enamel' },
+  white: { tone: [0.72, 0.69, 0.61], roughness: 0.27, face: 'enamel' },
+  rudder: { tone: [0.72, 0.69, 0.61], roughness: 0.27, face: 'enamel' },
+  red: { tone: [0.52, 0.026, 0.012], roughness: 0.27, face: 'enamel' },
+  orange: { tone: [0.68, 0.115, 0.012], roughness: 0.27, face: 'enamel' },
+  amber: { tone: [0.72, 0.24, 0.012], roughness: 0.27, face: 'enamel' },
+  portscrew: { tone: [0.52, 0.026, 0.012], roughness: 0.27, face: 'enamel' },
+  starscrew: { tone: [0.52, 0.026, 0.012], roughness: 0.27, face: 'enamel' },
+  pink: { tone: [0.66, 0.05, 0.27], roughness: 0.27, face: 'enamel' },
+  navy: { tone: [0.026, 0.014, 0.115], roughness: 0.27, face: 'enamel' },
+  green: { tone: [0.21, 0.4, 0.022], roughness: 0.27, face: 'enamel' },
+  moss: { tone: [0.03, 0.2, 0.06], roughness: 0.27, face: 'enamel' },
+  sky: { tone: [0.085, 0.31, 0.6], roughness: 0.27, face: 'enamel' },
+  royal: { tone: [0.022, 0.055, 0.36], roughness: 0.27, face: 'enamel' },
+  lilac: { tone: [0.36, 0.26, 0.62], roughness: 0.27, face: 'enamel' },
+  copper: { tone: [0.5, 0.17, 0.08], roughness: 0.27, face: 'enamel' },
+  gilt: { tone: [0.68, 0.37, 0.045], roughness: 0.27, face: 'enamel' },
+  mint: { tone: [0.47, 0.60, 0.50], roughness: 0.36, face: 'enamel' }, ceiling: { tone: [0.40, 0.56, 0.43], roughness: 0.42, face: 'enamel' }, planks: { tone: [0.68, 0.67, 0.62], roughness: 0.36, face: 'scuffed' }, paper: { tone: [1, 1, 1], roughness: 0.82, face: 'papered' },
+  brass: { tone: [0.72, 0.46, 0.17], roughness: 0.26, metalness: 0.95, face: 'bronze' }, steel: { tone: [0.46, 0.46, 0.45], roughness: 0.30, metalness: 0.9 }, rubber: { tone: [0.018, 0.018, 0.018], roughness: 0.7 }, dark: { tone: [0.020, 0.020, 0.021], roughness: 0.6 },
+  eye: { tone: [0.48, 0.010, 0.008], roughness: 0.05, glows: [1, 0.05, 0.02], glow: 0.5 }, lens: { tone: [0.74, 0.30, 0.03], roughness: 0.08, glows: [1, 0.66, 0.24], glow: 2.6 }, lamp: { tone: [0.92, 0.86, 0.72], roughness: 0.3, glows: [1, 0.86, 0.62], glow: 1.7, always: true },
+  wheel: { tone: [0.78, 0.50, 0.020], roughness: 0.20 }, throttle: { tone: [0.024, 0.024, 0.026], roughness: 0.10 }, ballast: { tone: [0.024, 0.024, 0.026], roughness: 0.10 }, ball: { tone: [0.024, 0.024, 0.026], roughness: 0.10 },
+  flyred: { tone: [0.52, 0.026, 0.012], roughness: 0.27, face: 'enamel' }, flyyellow: { tone: [0.78, 0.44, 0.015], roughness: 0.27, face: 'enamel' }, flysky: { tone: [0.085, 0.31, 0.60], roughness: 0.27, face: 'enamel' }, flypink: { tone: [0.66, 0.08, 0.30], roughness: 0.27, face: 'enamel' }, conrod: { tone: [0.78, 0.44, 0.015], roughness: 0.27, face: 'enamel' }, slide: { tone: [0.46, 0.46, 0.45], roughness: 0.24, metalness: 0.9 },
+  crystal: { tone: [0.30, 0.46, 0.56], roughness: 0.03, face: 'milky' }, tube: { tone: [0.05, 0.16, 0.06], roughness: 0.07, glows: [0.30, 0.85, 0.36], glow: 0.34, always: true }, ropered: { tone: [0.50, 0.025, 0.014], roughness: 0.7, face: 'laid' }, ropegreen: { tone: [0.03, 0.22, 0.06], roughness: 0.7, face: 'laid' }, ropegold: { tone: [0.56, 0.23, 0.03], roughness: 0.7, face: 'laid' },
+  facing: { tone: [0.8, 0.8, 0.8], roughness: 0.22, glows: [1, 0.95, 0.84], glow: 0.14, always: true, pictured: true, printed: true },
   litGreen: { tone: [0.02, 0.10, 0.035], roughness: 0.3, glows: [0.10, 1, 0.28], glow: 0.9, always: true }, litRed: { tone: [0.14, 0.012, 0.010], roughness: 0.3, glows: [1, 0.10, 0.04], glow: 1, always: true }, litAmber: { tone: [0.15, 0.075, 0.010], roughness: 0.3, glows: [1, 0.52, 0.06], glow: 0.9, always: true }, litBlue: { tone: [0.02, 0.05, 0.2], roughness: 0.3, glows: [0.12, 0.42, 1], glow: 0.9, always: true },
 }
 
-const TIMBER = /* glsl */`
-  float grain_ = drift_(vec2(vShip.z * 3.0 + vShip.x * 1.2, (vShip.y + vShip.x * 0.6) * 95.0)) * 0.6 + drift_(vec2(vShip.z * 9.0, (vShip.y + vShip.x * 0.6) * 260.0)) * 0.4;
-  diffuseColor.rgb *= 0.62 + 0.76 * grain_;
-  gloss_ = 0.9 + 0.3 * grain_;`
 const FACES = {
   enamel: /* glsl */`
     {
@@ -39,7 +51,7 @@ const FACES = {
       paint = mix(paint, paint * vec3(0.52, 0.42, 0.34), 0.42 * outside_ * side_ * smoothstep(0.60, 0.86, run_));
       paint = mix(paint, paint * 0.45 + vec3(0.10, 0.10, 0.09), 0.15 * outside_ * smoothstep(0.55, 0.85, drift_(at.xz * 1.1 + at.y)));
       float chip = drift_((at.xy + at.zx * 0.7) * 13.0) * 0.5 + drift_((at.xz + at.y) * 47.0) * 0.3 + drift_(at.xy * 0.9 + at.z * 1.3) * 0.2;
-      float bare = smoothstep(0.865, 0.875, chip) * outside_, primer = smoothstep(0.845, 0.855, chip) * outside_;
+      float bare = 0.7 * smoothstep(0.915, 0.925, chip) * outside_, primer = 0.6 * smoothstep(0.900, 0.912, chip) * outside_;
       paint = mix(paint, vec3(0.25, 0.23, 0.20), primer);
       paint = mix(paint, vec3(0.070, 0.036, 0.020), bare);
       float weed = smoothstep(-1.0, -0.15, at.y) * (1.0 - smoothstep(0.02, 0.38, at.y + 0.25 * drift_(vec2(at.x * 2.3, at.z)))) * outside_;
@@ -58,30 +70,46 @@ const FACES = {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.17, 0.13), 0.5 * OUT_OF_DOORS * smoothstep(0.62, 0.80, cloud));
       gloss_ = 0.75 + 0.8 * cloud;
     }`,
-  planked: /* glsl */`
+  laid: /* glsl */`
     {
-      float across = vShip.z / 0.17 + 0.5, plank = floor(across), tone_ = chance(vec2(plank, 3.0));
-      float grain_ = drift_(vec2(vShip.x * 4.0 + tone_ * 40.0, vShip.z * 120.0)) * 0.6 + drift_(vec2(vShip.x * 13.0, vShip.z * 330.0)) * 0.4;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.21, 0.17), 0.45) * (0.72 + 0.32 * tone_ + 0.36 * grain_);
+      float twist_ = fract((vShip.x + vShip.z * 0.8 + vShip.y * 1.4) * 17.0), cord_ = smoothstep(0.0, 0.16, twist_) * (1.0 - smoothstep(0.84, 1.0, twist_));
+      diffuseColor.rgb *= 0.22 + 0.86 * cord_;
     }`,
-  twisted: /* glsl */`diffuseColor.rgb *= 0.68 + 0.5 * abs(sin((vShip.x + vShip.z * 0.8 + vShip.y * 1.4) * 95.0));`,
-  timber: `{${TIMBER}\n}`,
-  hide: /* glsl */`diffuseColor.rgb *= 0.82 + 0.34 * drift_((vShip.xz + vShip.y) * 14.0) + 0.14 * (drift_((vShip.xy + vShip.z) * 300.0) - 0.5);`,
-  striped: /* glsl */`
+  milky: /* glsl */`diffuseColor.rgb *= 0.6 + 0.9 * drift_(vShip.xy * 7.0 + vShip.z * 5.0) * drift_(vShip.zy * 3.0 + 4.0) + 0.3 * smoothstep(0.2, 0.9, facing_.y);`,
+  scuffed: /* glsl */`
     {
-      float band = fract(vShip.x / 0.26);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.13, 0.30), smoothstep(0.0, 0.02, band - 0.62) * (1.0 - smoothstep(0.0, 0.02, band - 0.94))) * (0.84 + 0.3 * drift_((vShip.xz + vShip.y) * 210.0));
+      float scuff_ = drift_(vShip.xz * 1.3) * 0.5 + drift_(vShip.xz * 7.0) * 0.5, trodden = 1.0 - smoothstep(0.2, 1.3, abs(vShip.z));
+      float close_ = 1.0 - smoothstep(0.004, 0.03, length(fwidth(vShip)));
+      float scratch_ = smoothstep(0.80, 0.90, drift_(vec2(vShip.x * 3.0 + vShip.z * 5.0, vShip.x * 60.0 - vShip.z * 44.0))) * close_;
+      diffuseColor.rgb *= 0.86 + 0.20 * scuff_ - 0.16 * trodden * scuff_ - 0.18 * scratch_;
+      gloss_ = 0.8 + 0.7 * scuff_ + 0.3 * trodden;
     }`,
-  grooved: /* glsl */`gloss_ = 0.8 + 0.7 * drift_(vec2(length(vShip.xz - vec2(-3.62, 2.2)) * 900.0, 1.0));`,
-  chequered: /* glsl */`
+  papered: /* glsl */`
     {
-      vec2 tile = vShip.xz / 0.42, own = floor(tile);
-      float near_ = 1.0 - smoothstep(0.15, 0.7, length(fwidth(tile))), dark_ = mod(own.x + own.y, 2.0), marble = drift_(vShip.xz * 7.0 + chance(own) * 30.0) * 0.6 + drift_(vShip.xz * 23.0 + chance(own + 9.0) * 30.0) * 0.4;
-      vec3 paint = mix(vec3(0.50, 0.46, 0.36), vec3(0.040, 0.105, 0.155), dark_) * (0.78 + 0.34 * marble) * (0.94 + 0.12 * chance(own + 4.0));
-      paint *= 1.0 - 0.55 * max(seam(tile.x + 0.5, 0.008), seam(tile.y + 0.5, 0.008)) * near_;
-      float scuffed = drift_(vShip.xz * 1.3) * 0.5 + drift_(vShip.xz * 6.0) * 0.5;
-      diffuseColor.rgb = paint * (0.84 + 0.22 * scuffed);
-      gloss_ = 0.7 + 0.9 * scuffed;
+      vec2 wall_ = vec2(abs(facing_.x) > 0.8 ? vShip.z + 3.7 : vShip.x * sign(vShip.z), vShip.y * 1.12);
+      float row_ = floor(wall_.y / 0.27);
+      vec2 cell_ = vec2(wall_.x / 0.50 + 0.5 * mod(row_, 2.0), wall_.y / 0.27);
+      vec2 p = (fract(cell_) - 0.5) * vec2(0.50, 0.27);
+      float blur_ = clamp(length(fwidth(wall_)) * 0.8, 0.0008, 0.05);
+      float leaf_ = min(min(blade(p - vec2(-0.050, -0.016), 0.95, vec2(0.056, 0.022)), blade(p - vec2(0.030, -0.052), -0.45, vec2(0.052, 0.019))), min(blade(p - vec2(-0.028, -0.078), 0.35, vec2(0.040, 0.014)), blade(p - vec2(-0.088, 0.030), -0.9, vec2(0.028, 0.012))));
+      float stem_ = abs(length(p - vec2(0.115, -0.046)) - 0.118) - 0.0032;
+      stem_ = max(max(stem_, p.x - 0.040), max(p.y - 0.040, -0.088 - p.y));
+      vec2 q = p - vec2(0.034, 0.060);
+      float bloom_ = min(blade(q, 1.571, vec2(0.040, 0.021)), min(blade(q - vec2(-0.021, 0.002), 1.95, vec2(0.037, 0.017)), blade(q - vec2(0.021, 0.002), 1.19, vec2(0.037, 0.017))));
+      float veins_ = min(abs(blade(q, 1.571, vec2(0.040, 0.021))), min(abs(blade(p - vec2(-0.050, -0.016), 0.95, vec2(0.036, 0.004))), abs(blade(p - vec2(0.030, -0.052), -0.45, vec2(0.034, 0.004)))));
+      float fade_ = drift_(wall_ * 1.1) * 0.6 + drift_(wall_ * 5.0) * 0.4;
+      vec3 ground = vec3(0.60, 0.315, 0.135), brown_ = vec3(0.32, 0.125, 0.022), cream_ = vec3(0.80, 0.74, 0.60);
+      vec3 paint = mix(ground, brown_, 1.0 - smoothstep(-blur_, blur_, min(leaf_, stem_)));
+      paint = mix(paint, brown_ * 0.6, 1.0 - smoothstep(-blur_, blur_, bloom_ - 0.0030));
+      paint = mix(paint, cream_, 1.0 - smoothstep(-blur_, blur_, bloom_));
+      paint = mix(paint, paint * 0.62, (1.0 - smoothstep(0.0008, 0.0016 + blur_, veins_)) * step(min(bloom_, leaf_), 0.0) * (1.0 - smoothstep(0.002, 0.012, blur_)));
+      float butt_ = abs(fract(wall_.x / 0.50 + 0.25) - 0.5) * 0.50;
+      paint *= 1.0 - 0.22 * (1.0 - smoothstep(0.0006, 0.0018 + blur_, abs(butt_ - 0.25))) * (1.0 - smoothstep(0.002, 0.012, blur_));
+      float weave_ = drift_(wall_ * vec2(420.0, 90.0)) - 0.5;
+      paint *= 0.88 + 0.20 * fade_ + 0.10 * weave_ * (1.0 - smoothstep(0.001, 0.006, blur_));
+      paint = mix(paint, paint * vec3(0.66, 0.56, 0.44), 0.45 * smoothstep(0.35, -0.25, vShip.y + 0.35 * fade_));
+      diffuseColor.rgb = paint;
+      bump_ = vec3(weave_, 0.0, weave_) * 0.03;
     }`,
 }
 
@@ -103,15 +131,15 @@ const CABIN_LIGHT = /* glsl */`
     vec3 far = max((low - from) / way, (high - from) / way);
     float reach = min(far.x, min(far.y, far.z)), soft = 0.03 + 0.9 * material.roughness * material.roughness * (0.3 + reach);
     vec3 hit = from + way * reach, room_ = (open_sky * (1.0 - uUnder) + vec3(0.24) * uDeepLight * uUnder) * 0.17 + vec3(1.0, 0.80, 0.54) * mix(0.10, 0.20, uLit);
-    vec3 seen = room_ * vec3(0.95, 0.80, 0.55) * (0.7 + 0.6 * drift_(hit.xy * 1.7 + hit.z));
-    if (reach == far.y && way.y < 0.0) seen = room_ * vec3(0.28, 0.32, 0.34);
+    vec3 seen = room_ * vec3(0.92, 0.80, 0.60) * (0.7 + 0.6 * drift_(hit.xy * 1.7 + hit.z));
+    if (reach == far.y) seen = room_ * (way.y < 0.0 ? vec3(0.86, 0.85, 0.80) : vec3(0.60, 0.82, 0.64));
     float pane = 0.0;
-    if (reach == far.z) for (int i = 0; i < 4; i++) pane = max(pane, 1.0 - smoothstep(0.56 - soft, 0.56 + soft, length(hit.xy - vec2(5.0 - 2.8 * float(i), 0.8))));
-    else if (way.x > 0.0) pane = 1.0 - smoothstep(1.50 - soft, 1.50 + soft, length(hit.yz - vec2(0.2, 0.0)));
+    if (reach == far.z) for (int i = 0; i < 8; i++) pane = max(pane, 1.0 - smoothstep(${n(PORTS.r)} - soft, ${n(PORTS.r)} + soft, length(hit.xy - (i < 4 ? vec2(${n(PORTS.x)}, ${n(PORTS.y)}) : vec2(${n(PORTS.below.x)}, ${n(PORTS.below.y)})) - vec2(${n(PORTS.apart)} * float(i % 4), 0.0))));
+    else if (way.x > 0.0) pane = 1.0 - smoothstep(${n(WINDOW.r)} - soft, ${n(WINDOW.r)} + soft, length(hit.yz - vec2(${n(WINDOW.y)}, 0.0)));
     seen = mix(seen, mix(outside_light, vec3(dot(outside_light, vec3(0.333))), 0.5 * uUnder) * mix(0.55, 1.5, smoothstep(-0.15, 0.2, way.y)), pane);
     float glare = 0.0;
     for (int i = 0; i < 3; i++) {
-      vec3 to = vec3(i == 0 ? 4.35 : i == 1 ? 1.75 : -3.2, 2.02, 0.0) - from;
+      vec3 to = vec3(i == 0 ? 5.6 : i == 1 ? 3.2 : -1.7, i == 0 ? 2.52 : i == 1 ? 3.1 : 1.92, 0.0) - from;
       float off = length(cross(normalize(to), way)) * length(to), wide = 0.12 + 0.7 * material.roughness * length(to) * 0.6;
       glare += step(0.0, dot(to, way)) * exp(-off * off / (wide * wide)) * 0.02 / (wide * wide);
     }
@@ -122,7 +150,7 @@ const CABIN_LIGHT = /* glsl */`
   }`
 
 const facesFor = where => Object.fromEntries(Object.entries(FACES).map(([name, glsl]) => [name, glsl.replaceAll('OUT_OF_DOORS', where)]))
-const SPEC = { looks: LOOKS, below: CABIN_LIGHT, worn, indoors, soaks: [0.55, 0.05], tint: [1.85, 1.10, 0.80], absorbs: [0.016, 0.010, 0.012], sealed: false, extra: 'uniform float uAboard, uUnder, uDeepLight;', ending: 'vec4 dry_ = gl_FragColor;\n#include <fog_fragment>\ngl_FragColor = mix(gl_FragColor, dry_, uAboard);' }
+const SPEC = { looks: LOOKS, below: CABIN_LIGHT, worn, indoors, soaks: [0.55, 0.05], tint: [1.85, 1.10, 0.80], absorbs: [0.016, 0.010, 0.012], sealed: false, extra: 'uniform float uAboard, uUnder, uDeepLight;\nfloat blade(vec2 p, float a, vec2 r) { p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p; return (length(p / r) - 1.0) * min(r.x, r.y); }', ending: 'vec4 dry_ = gl_FragColor;\n#include <fog_fragment>\ngl_FragColor = mix(gl_FragColor, dry_, uAboard);' }
 indoors.uDeepLight = { value: 1 }
 const outer = tailor({ ...SPEC, key: 'yellowsub', faces: facesFor('1.0') }), inner = tailor({ ...SPEC, key: 'yellowsub cabin', faces: facesFor('0.0') })
 export const skin = (name, how = {}) => (how.inside ? inner : outer)(name, how)
@@ -131,7 +159,7 @@ const ACROSS = 16, ABEAM = 8, REACH = { x: 10.5, z: 4.5 }
 export function createGlazing(model, seenHeight) {
   const heights = new Uint16Array(ACROSS * ABEAM), map = new THREE.DataTexture(heights, ACROSS, ABEAM, THREE.RedFormat, THREE.HalfFloatType), at = new THREE.Vector3()
   map.minFilter = map.magFilter = THREE.LinearFilter
-  const uniforms = { uSea: { value: map }, uTime: worn.uTime, uAboard: aboard.uAboard, uWet: { value: 0 }, uUnder: indoors.uUnder, uDived: submerged, uFair: weather.uniforms.uFair, uToShip: worn.uToShip }
+  const uniforms = { ...clearness, uSea: { value: map }, uTime: worn.uTime, uAboard: aboard.uAboard, uWet: { value: 0 }, uUnder: indoors.uUnder, uDived: submerged, uFair: weather.uniforms.uFair, uToShip: worn.uToShip }
   const material = new THREE.MeshStandardMaterial({ color: 0x0a0e10, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide })
   material.name = 'glass'
   material.customProgramCacheKey = () => 'yellowsub glass'
@@ -145,9 +173,11 @@ export function createGlazing(model, seenHeight) {
         uniform sampler2D uSea;
         uniform float uTime, uAboard, uWet, uUnder, uDived, uFair;
         varying vec3 vShip, vWorld;
+        #ifndef USE_FOG
+        ${MURK_GLSL}
+        #endif
         float speck(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float cloudy(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(speck(i), speck(i + vec2(1.0, 0.0)), f.x), mix(speck(i + vec2(0.0, 1.0)), speck(i + 1.0), f.x), f.y); }`)
-      .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${MURK_GLSL}`)
       .replace('#include <opaque_fragment>', /* glsl */`
         vec3 way = normalize(vWorld - cameraPosition);
         vec2 round_ = vec2(vShip.x * 0.8 + vShip.z * 1.3, vShip.y);

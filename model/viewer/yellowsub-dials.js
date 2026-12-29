@@ -7,9 +7,9 @@ const swing = share => FROM + SPAN * clamp(share, 0, 1.02)
 
 function blank(g) {
   const shade = g.createRadialGradient(0, 0, FACE * 0.2, 0, 0, FACE * 1.1)
-  shade.addColorStop(0, '#f4e8c6')
-  shade.addColorStop(0.8, '#ead9ad')
-  shade.addColorStop(1, '#b99f6c')
+  shade.addColorStop(0, '#f3f1e8')
+  shade.addColorStop(0.8, '#ebe8dc')
+  shade.addColorStop(1, '#b9b5a4')
   g.fillStyle = shade
   g.fillRect(-CELL / 2, -CELL / 2, CELL, CELL)
 }
@@ -55,8 +55,10 @@ const FACES = {
   speed: g => scale(g, 'knots', 14, 2, 0.5, 12),
   clock(g) {
     blank(g)
-    for (let k = 0; k < 60; k++) tick(g, k * TAU / 60, k % 5 ? 14 : 34, k % 5 ? 3 : 9)
-    for (const hour of [12, 3, 6, 9]) write(g, String(hour), hour * TAU / 12, FACE * 0.62, 62)
+    for (let k = 0; k < 4; k++) at(g, k * TAU / 4, () => {
+      g.fillStyle = RED
+      g.fillRect(-11, -FACE * 0.86, 22, 36)
+    })
   },
   heading(g) {
     blank(g)
@@ -93,8 +95,27 @@ function needle(g, turn, long, wide, colour) {
   })
 }
 
-function boss(g) {
-  g.fillStyle = '#8a6324'
+function hand(g, turn, long) {
+  at(g, turn, () => {
+    g.shadowColor = 'rgba(40, 20, 0, 0.45)'
+    g.shadowBlur = 9
+    g.shadowOffsetY = 5
+    g.fillStyle = '#d8b48c'
+    g.strokeStyle = INK
+    g.lineWidth = 3
+    g.beginPath()
+    for (const [x, y] of [[-19, 0], [-19, -long * FACE + 34], [0, -long * FACE], [19, -long * FACE + 34], [19, 0]]) g.lineTo(x, y)
+    g.closePath()
+    g.fill()
+    g.shadowColor = 'transparent'
+    g.stroke()
+    g.fillStyle = '#4a6f9c'
+    g.fillRect(-6, -long * FACE + 52, 12, long * FACE - 60)
+  })
+}
+
+function boss(g, colour = '#5a5a58') {
+  g.fillStyle = colour
   g.beginPath()
   g.arc(0, 0, 21, 0, TAU)
   g.fill()
@@ -137,9 +158,9 @@ export function createDials() {
       })
       paint('clock', (g, face) => {
         lay(g, face)
-        needle(g, (now.getHours() % 12 + minutes / 60) * TAU / 12, 0.48, 26, INK)
-        needle(g, minutes * TAU / 60, 0.76, 17, INK)
-        boss(g)
+        hand(g, (now.getHours() % 12 + minutes / 60) * TAU / 12, 0.52)
+        hand(g, minutes * TAU / 60, 0.78)
+        boss(g, RED)
       })
       paint('heading', (g, face) => {
         g.save()

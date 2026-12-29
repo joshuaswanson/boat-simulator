@@ -98,7 +98,7 @@ export function createDeepWater(ship, model, drift, { clear, screw, blades, vent
   const uniforms = { uCarried: { value: new THREE.Vector3() }, uHigh: { value: 1 }, uDim: { value: 1 }, uClear: { value: clear }, ...shelter }
   const flecks = createFlecks(uniforms), bubbles = createBubbles(uniforms), group = new THREE.Group(), at = new THREE.Vector3(), speed = new THREE.Vector3()
   group.add(flecks, bubbles.points)
-  const loose = () => Math.random() - 0.5
+  const screws = [screw].flat(), loose = () => Math.random() - 0.5
   return {
     group,
     clear: bubbles.clear,
@@ -114,7 +114,8 @@ export function createDeepWater(ship, model, drift, { clear, screw, blades, vent
       const { heading } = ship, c = Math.cos(heading), s = Math.sin(heading), stern = Math.min(ship.speed / pace, 1.1) * Math.max(1 - smoothstep(ship.deep, 25, 60), cavitates)
       for (let n = 70 * stern * dt + Math.random(); n > 1; n--) {
         const a = 2 * Math.PI * Math.random(), r = blades * Math.sqrt(0.55 + 0.45 * Math.random())
-        model.localToWorld(at.set(screw.x - 0.25 * blades, screw.y + r * Math.cos(a), r * Math.sin(a)))
+        const { x, y, z = 0 } = screws[Math.floor(Math.random() * screws.length)]
+        model.localToWorld(at.set(x - 0.25 * blades, y + r * Math.cos(a), z + r * Math.sin(a)))
         speed.set(-2.6 * c + loose(), loose() * 1.5, 2.6 * s + loose())
         bubbles.emit(at, speed, size * (0.25 + 0.4 * Math.random()), 4 + 5 * Math.random(), 0.22)
       }

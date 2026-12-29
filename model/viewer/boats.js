@@ -4,7 +4,7 @@ export const BOATS = {
   airboat: { title: 'Airboat', fetch: () => import('./airboat.js') },
   seaplane: { title: 'Seaplane', fetch: () => import('./seaplane.js') },
   landingcraft: { title: 'Landing craft', fetch: () => import('./landingcraft.js') },
-  yacht: { title: 'Sailboat', fetch: () => import('./yacht.js') },
+  sailboat: { title: 'Sailboat', fetch: () => import('./sailboat.js') },
   yellowsub: { title: 'Submarine (Beatles)', fetch: () => import('./yellowsub.js') },
   longship: { title: 'Viking longship', fetch: () => import('./longship.js') },
   galleon: { title: 'Pirate ship', fetch: () => import('./galleon.js') },
@@ -17,4 +17,4 @@ export const BOATS = {
   cruise: { title: 'Cruise ship', fetch: () => import('./cruise.js') },
   carrier: { title: 'Aircraft carrier', fetch: () => import('./carrier.js') },
 }
-export const FIRST = 'yacht'
+export const FIRST = 'sailboat'

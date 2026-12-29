@@ -1,8 +1,10 @@
 import * as THREE from 'three'
-import { AXIS, SCREW, VENTS } from './submarine-plan.js'
+import { shelter } from './weather.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 const FLECKS = 2600, REACH = 46, BUBBLES = 2200, RISES = 1.5
+
+const INSIDE_GLSL = 'uniform mat4 uToShelter;\nuniform vec4 uShelter;\nfloat outdoors(vec3 at) { return uShelter.w > 0.5 && all(lessThan(abs((uToShelter * vec4(at, 1.0)).xyz), uShelter.xyz)) ? 0.0 : 1.0; }'
 
 const drawn = (attributes, count, uniforms, vertexShader, fragmentShader) => {
   const geometry = new THREE.BufferGeometry()
@@ -19,11 +21,12 @@ function createFlecks(uniforms) {
     uniform vec3 uCarried;
     uniform float uHigh, uDim;
     varying float vSeen;
+    ${INSIDE_GLSL}
     void main() {
       vec3 at = cameraPosition + mod(position * ${REACH.toFixed(1)} * 2.0 + uCarried + vec3(sin(uCarried.y + nature.y * 40.0), 0.0, 0.0) * 0.3 - cameraPosition, ${REACH.toFixed(1)} * 2.0) - ${REACH.toFixed(1)};
       vec4 p = viewMatrix * vec4(at, 1.0);
       float far = -p.z, pixels = (0.010 + 0.035 * nature.x * nature.x) * projectionMatrix[1][1] * uHigh * 0.5 / max(far, 0.1);
-      vSeen = uDim * smoothstep(0.6, 3.0, far) * exp(-far / 15.0) * min(pixels / 1.5, 1.0) * min(pixels / 1.5, 1.0) * smoothstep(0.0, -1.5, at.y);
+      vSeen = uDim * smoothstep(0.6, 3.0, far) * exp(-far / 15.0) * min(pixels / 1.5, 1.0) * min(pixels / 1.5, 1.0) * smoothstep(0.0, -1.5, at.y) * outdoors(at);
       gl_PointSize = clamp(pixels, 1.5, 9.0);
       gl_Position = projectionMatrix * p;
     }`, /* glsl */`
@@ -44,10 +47,11 @@ function createBubbles(uniforms) {
     attribute vec2 nature;
     uniform float uHigh, uClear;
     varying float vSeen, vOwn;
+    ${INSIDE_GLSL}
     void main() {
       vec4 p = viewMatrix * vec4(position, 1.0);
       float far = max(-p.z, 0.1), pixels = nature.x * projectionMatrix[1][1] * uHigh * 0.5 / far;
-      vSeen = nature.y * exp(-far * far * uClear * uClear) * min(pixels / 2.0, 1.0) * smoothstep(0.3, -0.6, position.y);
+      vSeen = nature.y * exp(-far * far * uClear * uClear) * min(pixels / 2.0, 1.0) * smoothstep(0.3, -0.6, position.y) * outdoors(position);
       vOwn = fract(position.x * 7.13 + nature.x * 91.0);
       gl_PointSize = clamp(pixels, 2.0, 90.0);
       gl_Position = nature.y > 0.0 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0);
@@ -90,8 +94,8 @@ function createBubbles(uniforms) {
   }
 }
 
-export function createDeepWater(ship, model, drift, clear) {
-  const uniforms = { uCarried: { value: new THREE.Vector3() }, uHigh: { value: 1 }, uDim: { value: 1 }, uClear: { value: clear } }
+export function createDeepWater(ship, model, drift, { clear, screw, blades, vents, blows, size = 1, pace = 12, cavitates = 0 }) {
+  const uniforms = { uCarried: { value: new THREE.Vector3() }, uHigh: { value: 1 }, uDim: { value: 1 }, uClear: { value: clear }, ...shelter }
   const flecks = createFlecks(uniforms), bubbles = createBubbles(uniforms), group = new THREE.Group(), at = new THREE.Vector3(), speed = new THREE.Vector3()
   group.add(flecks, bubbles.points)
   const loose = () => Math.random() - 0.5
@@ -107,24 +111,24 @@ export function createDeepWater(ship, model, drift, clear) {
       uniforms.uCarried.value.x -= drift.x * dt
       uniforms.uCarried.value.z -= drift.y * dt
       uniforms.uCarried.value.y -= 0.03 * dt
-      const { heading } = ship, c = Math.cos(heading), s = Math.sin(heading), stern = Math.min(ship.speed / 12, 1.1) * (1 - smoothstep(ship.deep, 25, 60))
+      const { heading } = ship, c = Math.cos(heading), s = Math.sin(heading), stern = Math.min(ship.speed / pace, 1.1) * Math.max(1 - smoothstep(ship.deep, 25, 60), cavitates)
       for (let n = 70 * stern * dt + Math.random(); n > 1; n--) {
-        const a = 2 * Math.PI * Math.random(), r = 2.9 * Math.sqrt(0.55 + 0.45 * Math.random())
-        model.localToWorld(at.set(SCREW.x - 0.8, AXIS + r * Math.cos(a), r * Math.sin(a)))
+        const a = 2 * Math.PI * Math.random(), r = blades * Math.sqrt(0.55 + 0.45 * Math.random())
+        model.localToWorld(at.set(screw.x - 0.25 * blades, screw.y + r * Math.cos(a), r * Math.sin(a)))
         speed.set(-2.6 * c + loose(), loose() * 1.5, 2.6 * s + loose())
-        bubbles.emit(at, speed, 0.25 + 0.4 * Math.random(), 4 + 5 * Math.random(), 0.22)
+        bubbles.emit(at, speed, size * (0.25 + 0.4 * Math.random()), 4 + 5 * Math.random(), 0.22)
       }
-      if (ship.venting > 0.1 || ship.ballast > 0.4 && ship.deep > 1 && ship.deep < 14 && ship.sinking > 0) for (let n = 190 * dt + Math.random(); n > 1; n--) {
-        const vent = VENTS[Math.floor(Math.random() * VENTS.length)]
-        model.localToWorld(at.set(vent.x + 1.4 * loose(), Math.abs(vent.x) > 70 ? 1.2 : 1.4, vent.z + 0.5 * loose()))
+      if (ship.venting > 0.1 || ship.ballast > 0.4 && ship.deep > 1 && ship.under < 1 && ship.sinking > 0) for (let n = 190 * dt + Math.random(); n > 1; n--) {
+        const vent = vents[Math.floor(Math.random() * vents.length)]
+        model.localToWorld(at.set(vent.x + 1.4 * size * loose(), vent.y, vent.z + 0.5 * size * loose()))
         speed.set(loose() * 1.6, 2.5 + 2.5 * Math.random(), loose() * 1.6)
-        bubbles.emit(at, speed, 0.35 + 0.7 * Math.random(), 2.5 + 3 * Math.random(), 0.5)
+        bubbles.emit(at, speed, size * (0.35 + 0.7 * Math.random()), 2.5 + 3 * Math.random(), 0.5)
       }
       if (ship.blowing > 0.1) for (let n = 420 * dt + Math.random(); n > 1; n--) {
-        const x = (Math.random() < 0.5 ? 52 + 24 * Math.random() : -46 - 14 * Math.random()), side = Math.random() < 0.5 ? -1 : 1
-        model.localToWorld(at.set(x, AXIS - 5.2 + 1.5 * loose(), side * (1.2 + 2 * Math.random())))
+        const { from, to, y, z } = blows[Math.floor(Math.random() * blows.length)], side = Math.random() < 0.5 ? -1 : 1
+        model.localToWorld(at.set(lerp(from, to, Math.random()), y + 1.5 * size * loose(), side * z * (0.4 + 0.6 * Math.random())))
         speed.set(loose() * 2, 1 + Math.random(), side * (1.8 + 2 * Math.random()) * c)
-        bubbles.emit(at, speed, 0.5 + 1.1 * Math.random(), 4 + 4 * Math.random(), 0.55)
+        bubbles.emit(at, speed, size * (0.5 + 1.1 * Math.random()), 4 + 4 * Math.random(), 0.55)
       }
       bubbles.advance(dt, drift)
     },

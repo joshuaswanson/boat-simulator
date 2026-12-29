@@ -64,7 +64,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   const low = new THREE.Vector3(...ROOM.low), high = new THREE.Vector3(...ROOM.high), middle = low.clone().add(high).multiplyScalar(0.5), reach = high.clone().sub(low).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.clone().negate())
   const pivots = Object.fromEntries([...Object.keys(HINGES), ...Object.keys(MASTS), 'screw'].map(name => [name, new THREE.Group()])), raised = Object.fromEntries(Object.keys(MASTS).map(name => [name, 1]))
   let sounder, screens, compass, slam = 0, sinceSplash = 9, below = false, shut = 0, alarm = 9, streaming = 0, sinceCreak = 0, lastOrder = 0
-  const deepWater = createDeepWater(ship, model, drift, CLARITY), periscope = createPeriscope(renderer, ship, model)
+  const deepWater = createDeepWater(ship, model, drift, { clear: CLARITY, screw: SCREW, blades: 2.9, vents: VENTS.map(vent => ({ ...vent, y: Math.abs(vent.x) > 70 ? 1.2 : 1.4 })), blows: [{ from: 52, to: 76, y: -9.6, z: 3.2 }, { from: -60, to: -46, y: -9.6, z: 3.2 }] }), periscope = createPeriscope(renderer, ship, model)
   for (const [name, at] of Object.entries(HINGES)) pivots[name].position.copy(at)
   for (const [name, { x, z }] of Object.entries(MASTS)) pivots[name].position.set(x, 0, z)
   pivots.screw.position.copy(SCREW)

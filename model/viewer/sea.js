@@ -140,11 +140,10 @@ export function waterFlow(x, z, flow) {
 
 export const submerged = { value: 0 }
 const MURK = [0.016, 0.056, 0.057], CLARITY = 0.05
-const clearness = { waterSeen: { value: new Float32Array([CLARITY, 1, 1]) } }
+export const clearness = { waterSeen: { value: new Float32Array([CLARITY, 1, 1]) } }
 const murkiness = () => MURK.map(c => c * (1 + 0.5 * weather.fair))
 const GLOOM_GLSL = /* glsl */'uniform vec3 waterSeen;\nfloat gloom(vec3 d) { return waterSeen.z * (d.y > 0.0 ? 1.0 + 1.6 * d.y : 1.0 + 0.9 * max(d.y * 1.8, -1.0)); }'
-const MURK_GLSL = /* glsl */`
-  ${GLOOM_GLSL}
+export const MURK_GLSL = /* glsl */`
   vec3 murk(vec3 d) { return vec3(${MURK.join(', ')}) * (1.0 + 0.5 * uFair) * gloom(d); }`
 
 const haze = { hazeAir: { value: new Float32Array(4) }, hazeSun: { value: new Float32Array(3) }, hazeFlash: { value: new Float32Array(3) } }
@@ -695,6 +694,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       ${BENEATH_GLSL}
       uniform bool uImmersed;
       uniform float uHurricane;
+      ${GLOOM_GLSL}
       ${MURK_GLSL}
       uniform sampler2D uRipples, uLace, uSolid, uDrowned;
       ${HULL_GLSL}
@@ -742,7 +742,11 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         if (upright && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x && abs(b.z) < halfBreadth(vec3(b.x, min(b.y, rail(b.x)), 0.0)) - 0.03) {
           float floor_ = texture2D(uSolid, deckAt).r;
           #ifdef UNDECKED
+          #ifdef DIVES
+          float poured = smoothstep(0.02, 0.12, over);
+          #else
           float poured = 0.0;
+          #endif
           #else
           float poured = vPour > 0.9 ? smoothstep(0.0, 0.10, b.y - floor_) : 0.0;
           #endif
@@ -999,7 +1003,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       }`,
   })
   if (aboard) aboard.material = water({ SMALL: 1, ABOARD: 1 })
-  const surface = new THREE.Mesh(vast ? farRings : ship ? shipRings : rings, water({ ...small && { SMALL: 1 }, ...vast && { VAST: 1 }, ...ship && { SHIP: 1 }, ...ship?.skims && { SKIMMER: 1 }, ...deck.undecked && { UNDECKED: 1 }, ...legs }))
+  const surface = new THREE.Mesh(vast ? farRings : ship ? shipRings : rings, water({ ...small && { SMALL: 1 }, ...vast && { VAST: 1 }, ...ship && { SHIP: 1 }, ...ship?.skims && { SKIMMER: 1 }, ...ship?.dives && { DIVES: 1 }, ...deck.undecked && { UNDECKED: 1 }, ...legs }))
   surface.frustumCulled = false
   surface.renderOrder = -1
   surface.onBeforeRender = lookBeneath
@@ -1035,6 +1039,7 @@ export function createSky(light) {
     vertexShader: `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }`,
     fragmentShader: /* glsl */`
       ${SKY_GLSL}
+      ${GLOOM_GLSL}
       ${MURK_GLSL}
       uniform float uTime, uSubmerged;
       varying vec3 vDir;

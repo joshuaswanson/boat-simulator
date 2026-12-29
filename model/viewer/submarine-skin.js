@@ -101,7 +101,7 @@ const FACES = {
     diffuseColor.rgb *= 0.74 + 0.52 * drift_(vec2(vShip.x * 3.0, vShip.z * 90.0));`,
 }
 
-const OUTSIDE = /* glsl */`
+const outsideWith = (tint, absorbs) => /* glsl */`
   float open_ = pow(texture2D(uDay, vLight).r, 3.0), upward = dot(normalize(vUpright), normal), lamps_ = pow(texture2D(uLamps, vLight).r, 3.0) * ${n(LAMPS_BRIGHTEST)};
   float shade_ = clamp(open_ / (${OPEN_SKY.toFixed(2)} * (0.65 + 0.35 * upward)), 0.0, 1.0);
   float shine_ = clamp(pow(clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0) + shade_, exp2(-16.0 * material.roughness - 1.0)) - 1.0 + shade_, 0.0, 1.0);
@@ -109,7 +109,7 @@ const OUTSIDE = /* glsl */`
   reflectedLight.indirectSpecular *= mix(0.12 + 0.30 * metalnessFactor, 1.0, shine_);
   float sunk_ = max(-vHigh, 0.0), under_ = smoothstep(0.0, 0.7, sunk_) * uDived;
   if (under_ > 0.0) {
-    vec3 passed_ = exp(-sunk_ * vec3(0.042, 0.0060, 0.0050));
+    vec3 passed_ = exp(-sunk_ * vec3(${absorbs.map(v => v.toFixed(4))}));
     vec2 at_ = vWide + 0.6 * vHigh;
     float ripple_ = 0.0, turn_ = 0.0;
     for (int i = 0; i < 3; i++) {
@@ -121,7 +121,7 @@ const OUTSIDE = /* glsl */`
     float caustic_ = pow(max(1.0 - ripple_ / 2.1, 0.0), 2.6) * 3.4 + 0.55, lost_ = exp(-sunk_ * 0.045);
     reflectedLight.directDiffuse *= mix(vec3(1.0), passed_ * mix(0.8, caustic_, lost_ * clamp(upward * 1.6 - 0.1, 0.0, 1.0)), under_);
     reflectedLight.directSpecular *= mix(vec3(1.0), passed_ * 0.25 * lost_, under_);
-    reflectedLight.indirectDiffuse *= mix(vec3(1.0), passed_ * vec3(0.62, 1.05, 1.08) * (0.6 + 2.6 * max(upward, 0.0)), under_);
+    reflectedLight.indirectDiffuse *= mix(vec3(1.0), passed_ * vec3(${tint.map(n)}) * (0.6 + 2.6 * max(upward, 0.0)), under_);
     reflectedLight.indirectSpecular *= mix(vec3(1.0), passed_ * vec3(0.14, 0.24, 0.25), under_);
   }
   vec3 warm_ = vec3(1.0, 0.86, 0.66) * lamps_ * uLit * 40.0;
@@ -161,27 +161,30 @@ const BELOW = /* glsl */`
     reflectedLight.indirectSpecular = mix(painted, polished, smoothstep(0.2, 0.8, metalnessFactor)) * vec3(1.0, 0.95, 0.86) * shine;
   }`
 
-export function skin(name, { inside = false, print } = {}) {
-  const { tone, face, glow = 0, glows = [0, 0, 0], clear, both, always, flashes, pictured, printed, ...look } = LOOKS[name] ?? LOOKS.iron
+export const tailor = ({ key, looks, faces, below, worn, indoors, soaks, tint = [0.62, 1.05, 1.08], absorbs = [0.042, 0.006, 0.005], extra = '', ending = '#include <fog_fragment>', sealed = true }) => function skin(name, { inside = false, print } = {}) {
+  const { tone, face, glow = 0, glows = [0, 0, 0], clear, both, always, flashes, pictured, printed, ...look } = looks[name] ?? looks.iron
   const material = new THREE.MeshStandardMaterial({ ...look, color: new THREE.Color(...tone), emissive: new THREE.Color(...glows), emissiveIntensity: glow, transparent: Boolean(clear), depthWrite: !clear, side: both ? THREE.DoubleSide : THREE.FrontSide })
   if (printed) material.map = print
   if (pictured) material.emissiveMap = print
   if (inside && name === 'lamp') Object.assign(material, { emissiveIntensity: 1.6 })
   material.name = name
-  if (inside) material.defines = { ...material.defines, DRY_INSIDE: 1 }
-  material.customProgramCacheKey = () => `submarine ${face ?? ''}${glow ? 'glow' : ''}${always ? 'always' : ''}${flashes ? 'flashes' : ''}${pictured ? 'pictured' : ''}${inside ? 'inside' : ''}`
+  if (inside && sealed) material.defines = { ...material.defines, DRY_INSIDE: 1 }
+  material.customProgramCacheKey = () => `${key} ${face ?? ''}${glow ? 'glow' : ''}${always ? 'always' : ''}${flashes ? 'flashes' : ''}${pictured ? 'pictured' : ''}${inside ? 'inside' : ''}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, inside ? indoors : worn)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying vec2 vLight, vWide;\nvarying float vHigh;\nvarying vec3 vShip, vFace, vUpright;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);\nvec3 around_ = (modelMatrix * vec4(position, 1.0)).xyz;\nvHigh = around_.y;\nvWide = around_.xz;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime, uFlashing, uDived;\nvarying vec2 vLight, vWide;\nvarying float vHigh;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace), bump_ = vec3(0.0);\nfloat soaked_ = ${inside ? '0.0' : 'max(uWet * smoothstep(0.2, 0.7, pow(texture2D(uDay, vLight).r, 3.0)), smoothstep(2.6, 0.9, vShip.y + 0.7 * drift_(vec2(vShip.x * 0.4, uTime * 0.2)))) * smoothstep(0.6, -0.2, -vHigh)'}, gloss_ = 1.0;\n${FACES[face] ?? ''}\ndiffuseColor.rgb *= 1.0 - 0.35 * soaked_;`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime, uFlashing, uDived;\nvarying vec2 vLight, vWide;\nvarying float vHigh;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}\n${inside ? extra : ''}`)
+      .replace('#include <fog_fragment>', inside ? ending : '#include <fog_fragment>')
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace), bump_ = vec3(0.0);\nfloat soaked_ = ${inside ? '0.0' : `max(uWet * smoothstep(0.2, 0.7, pow(texture2D(uDay, vLight).r, 3.0)), smoothstep(${soaks.map(n)}, vShip.y + 0.7 * drift_(vec2(vShip.x * 0.4, uTime * 0.2)))) * smoothstep(0.6, -0.2, -vHigh)`}, gloss_ = 1.0;\n${faces[face] ?? ''}\ndiffuseColor.rgb *= 1.0 - 0.35 * soaked_;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(roughness * gloss_, min(roughness, 0.20 + 0.10 * gloss_), 0.85 * soaked_), 0.03, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);')
-      .replace('#include <aomap_fragment>', inside ? BELOW : OUTSIDE)
+      .replace('#include <aomap_fragment>', inside ? below : outsideWith(tint, absorbs))
       .replace('#include <emissivemap_fragment>', `${pictured ? '#include <emissivemap_fragment>\n' : ''}totalEmissiveRadiance *= ${always || inside ? '1.0' : flashes ? 'uFlashing' : glow ? 'uLit * uLit' : '0.0'};`)
   }
   return material
 }
+
+export const skin = tailor({ key: 'submarine', looks: LOOKS, faces: FACES, below: BELOW, worn, indoors, soaks: [2.6, 0.9] })

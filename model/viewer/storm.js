@@ -347,6 +347,7 @@ function turnWithBoat(dt) {
 
 const depthDial = document.getElementById('depth'), depthInput = depthDial.querySelector('input'), depthLabel = depthDial.querySelector('output')
 const SHALLOWEST_CAMERA = 7
+const ABOVE_WATER = -1
 let leveling = false
 function orderDepth() {
   const { periscope } = framing.depths, wanted = Number(depthInput.value), order = wanted < periscope * 0.4 ? 0 : wanted < periscope * 1.6 ? periscope : wanted
@@ -372,7 +373,7 @@ fitDepthDial()
 function levelWithBoat(dt) {
   if (!leveling || aboard) return
   const { outside, target } = framing, offset = point.subVectors(camera.position, controls.target), distance = offset.length()
-  const wanted = ship.order ? Math.min(0.16 * distance, ship.order - SHALLOWEST_CAMERA - target.y) : (outside.y - target.y) / outside.distanceTo(target) * distance
+  const wanted = ship.order ? Math.min(0.16 * distance, ship.order - (framing.depths.camera ?? SHALLOWEST_CAMERA) - target.y) : (outside.y - target.y) / outside.distanceTo(target) * distance
   const tilt = Math.asin(clamp(offset.y / distance, -1, 1)), aim = Math.asin(clamp(wanted / distance, -1, 1)), next = tilt + (aim - tilt) * (1 - Math.exp(-0.9 * dt)), level = Math.hypot(offset.x, offset.z)
   offset.set(offset.x / level * Math.cos(next), Math.sin(next), offset.z / level * Math.cos(next)).multiplyScalar(distance)
   camera.position.copy(controls.target).add(offset)
@@ -541,13 +542,15 @@ async function start() {
     vessel.keepDry?.(shelter)
     shelter.uShelter.value.w = vessel.keepDry ? 1 : 0
     if (aboard) {
-      shark.hide()
-      murk.update(-1)
+      if (framing.windowed && depth > 0) shark.update(paused ? 0 : dt, depth, helm.camera)
+      else shark.hide()
+      murk.update(framing.windowed ? depth : ABOVE_WATER, framing.water)
       immersed.value = depth > 0
       for (const mesh of aboardWater.meshes) mesh.material.visible = true
-      spray.points.visible = rain.lines.visible = true
+      spray.points.visible = rain.lines.visible = !framing.windowed || depth < 0
       under.style.opacity = 0
-      waterline.update(t, depth, helm.camera, model, aboardWater)
+      if (framing.windowed) waterline.hide()
+      else waterline.update(t, depth, helm.camera, model, aboardWater)
       if (framing.indoors) lens.dry()
       else lens.update(paused ? 0 : dt, depth, helm.camera, rain)
       spray.resize(renderer.domElement.height, helm.camera.fov)

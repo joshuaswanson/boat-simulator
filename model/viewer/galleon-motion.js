@@ -15,7 +15,7 @@ const GALLEON = {
   sides: [15.6, 14.8, 13.6, 12, 10, 7.6, 5, 2.4, -0.2, -2.8, -5.4, -8, -10.6, -13, -15], sample: { high: 0.3, back: 0.8, off: 0.06, top: 4.2, wide: 2 }, bow: 9,
   speed: { full: 5.7, seconds: 10, lost: 0, cruise: 1, settled: 3, under: 1.5 }, turn: { sharpest: 0.095, at: 3.6, seconds: 2.6, rudder: 1.8, steadying: 14 }, blown: { back: 0.02, aside: 0.022 },
   heave: { stiffness: 2.6, damping: 1.9, felt: 0.96 }, pitch: { stiffness: 2.5, damping: 1.6, felt: 0.93 }, roll: { stiffness: 0.80, damping: 0.42, felt: 0.80 }, lean: { outward: 0.09, wind: HULL_LEAN },
-  wake: { stern: -16, step: 3.9, full: 5 },
+  wake: { stern: -12.5, step: 3.9, full: 5 },
 }
 
 function polarSpeed(degrees) {

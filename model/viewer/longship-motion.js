@@ -19,7 +19,7 @@ const LONGSHIP = {
   sides: [10.9, 10.3, 9.4, 8.2, 6.8, 5.2, 3.4, 1.6, -0.2, -2, -3.8, -5.6, -7.4, -9.2], sample: { high: 0.1, back: 0.6, off: 0.05, top: 1.1, wide: 1.1 }, bow: 5,
   speed: { full: 5.4, seconds: 5, lost: 0, cruise: 1, settled: 2.5, under: 1 }, turn: { sharpest: 0.24, at: 3.2, seconds: 1.3, rudder: 2.6, steadying: 6 }, blown: { back: 0.03, aside: 0.034 },
   heave: { stiffness: 21, damping: 5.6, felt: 0.98 }, pitch: { stiffness: 11, damping: 4.2, felt: 0.95 }, roll: { stiffness: 6.5, damping: 2.5, felt: 0.66 }, lean: { outward: 0.16, wind: HULL_LEAN },
-  wake: { stern: -11.6, step: 2.7, full: 4.6 },
+  wake: { stern: -6.4, step: 2.7, full: 4.6 },
 }
 
 const FRAMES = Array.from({ length: 21 }, (_, i) => {

@@ -65,8 +65,10 @@ class Layer {
     const { flow, drowned, rail } = this, { bed, depth, head, froth, u, v, x, z, columns, overcome } = flow, { held, order } = this.lie ??= this.outward()
     const surface = this.surface.values, motion = this.motion.values, ease = 1 - Math.exp(-9 * dt)
     const lay = (g, height, deep, white, along, across) => {
-      surface.set([height, deep, white, 0], g * 4)
-      motion.set([along, across, 0, drowned[g] += (overcome - drowned[g]) * ease], g * 4)
+      const level = sea.at(x[g], z[g]), swallowed = Math.max(overcome, smoothstep(level - rail[g % columns], 0.02, 0.30))
+      drowned[g] += (swallowed - drowned[g]) * ease
+      surface.set([lerp(height, level + 0.012, smoothstep(drowned[g], 0.1, 0.5)), deep, white, 0], g * 4)
+      motion.set([along, across, 0, drowned[g]], g * 4)
     }
     for (const [g, near] of held) {
       if (head[g] - bed[g] > WET) { lay(g, head[g], head[g] - bed[g], Math.max(froth[g], smoothstep(head[g] - bed[g] - depth[g], 0.02, 0.25)), u[g], v[g]); continue }
@@ -338,6 +340,10 @@ function waterMaterial(layer, light, time, uUp, broad, hull) {
         foam = max(foam * (1.0 - seething), seething * smoothstep(0.02, 0.15, depth) * (0.16 + 0.74 * smoothstep(0.60 - 0.20 * seething, 0.78 - 0.14 * seething, churn)));
         #endif
         #ifdef BROAD
+        float whipped = mix(vnoise(first * 1.9) * 0.5 + vnoise(first * 5.3) * 0.3 + web(first * 0.8) * 0.2, vnoise(second * 1.9) * 0.5 + vnoise(second * 5.3) * 0.3 + web(second * 0.8) * 0.2, blend);
+        foam = max(foam, smoothstep(0.35, 1.0, depth) * smoothstep(1.0, 2.0, uGale) * (0.14 + 0.44 * smoothstep(0.34, 0.66, whipped)));
+        #endif
+        #ifdef BROAD
         float plunge = 1.0 - smoothstep(0.62, 0.90, lie.y);
         float tumble = vBoat.y * 1.5 + uTime * 2.6, lengthways = smoothstep(0.35, 0.65, abs(grade.x) / (abs(grade.x) + abs(grade.y) + 0.001));
         float spatter = mix(strands(vec2(vBoat.x * 3.4, tumble)), strands(vec2(vBoat.z * 3.4 + 40.0, tumble)), lengthways);
@@ -579,6 +585,7 @@ export function createDeckWater(deck, hull, light, midships, washed) {
       if (up.y < UPRIGHT) return plane
       model.worldToLocal(local.copy(eye))
       const i = (local.x - deck.start) / deck.cell, j = (local.z + half) / deck.cell, column = Math.floor(i), row = Math.floor(j), a = i - column, b = j - row
+      if (column < 0 || row < 0 || column > deck.columns - 2 || row > deck.rows - 2) return plane
       const at = (field, c, r) => field.values[((row + r) * deck.columns + column + c) * 4 + (field === upper.motion ? 3 : 0)]
       const nearer = a + b < 1, share = nearer ? 1 - a - b : a + b - 1, right = nearer ? a : 1 - b, below = nearer ? b : 1 - a, own = nearer ? 0 : 1
       const blend = field => share * at(field, own, own) + right * at(field, 1, 0) + below * at(field, 0, 1)

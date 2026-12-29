@@ -81,7 +81,7 @@ export function createFunnelSmoke(mouths, ship, drift, scale = 1) {
       p.at.y += p.swirl * dt * 1.6
       const grown = p.size * (1 + 0.85 * p.age * (0.8 + 0.2 * tearing))
       place.setXYZW(i, p.at.x, p.at.y, p.at.z, left ? grown : 0)
-      nature.setXYZ(i, p.turn + p.swirl * p.age * 0.35, p.dense * left ** 1.4 * smoothstep(p.age, 0, 0.5) / (1 + 0.10 * p.age * tearing), (i * 0.618) % 1)
+      nature.setXYZ(i, p.turn + p.swirl * p.age * 0.35, p.dense * left ** 1.4 * smoothstep(p.age, 0, 0.18) / (1 + 0.10 * p.age * tearing), (i * 0.618) % 1)
     })
     place.needsUpdate = nature.needsUpdate = true
   }

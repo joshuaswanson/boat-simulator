@@ -37,7 +37,13 @@ const LAMPS = [
   { x: -6.7, y: 40.7, z: 0, size: 0.4, colour: WHITE }, { x: -3.2, y: 27.25, z: 5.45, size: 0.42, colour: 0x18ff60 }, { x: -3.2, y: 27.25, z: -5.45, size: 0.42, colour: 0xff2a18 },
   ...[-1, 1].flatMap(side => [[8.0, 18.7, 6.8], [-10.2, 17.2, 5.6], [-14, 17.2, 5.6], [-16.3, 16.9, 1.45]].map(([x, y, z]) => ({ x, y, z: z * side, size: 0.24, colour: WARM }))),
 ]
-const SMOKING = [2.6, -2.6].map(z => new THREE.Vector3(-22.2, 31.1, z)).concat([-1, 1].flatMap(side => [-8.2, -12.0, -15.8].map(x => Object.assign(new THREE.Vector3(x - 0.21, 22.2, 10.1 * side), { way: new THREE.Vector3(-0.03, 0.93, 0.36 * side).normalize() })))), PENNANTS = [[2.15, 37.2, 4.3, 3.6, 1.05], [-15.9, 35.3, 0, 4.0, 1.15], [-15.9, 33.8, 0, 4.0, 1.15]]
+const mortarMouths = (stations, high, out, way) => [-1, 1].flatMap(side => stations.map(x => Object.assign(new THREE.Vector3(x - 0.18, high, out * side), { way: new THREE.Vector3(way.x, way.y, way.z * side).normalize() })))
+const SMOKING = [
+  ...[2.6, -2.6].map(z => new THREE.Vector3(-22.2, 31.1, z)),
+  ...mortarMouths([-8.2, -12.0, -15.8], 22.2, 10.1, { x: -0.03, y: 0.93, z: 0.36 }),
+  ...mortarMouths([-9.9, -13.9], 31.0, 4.95, { x: -0.02, y: 0.92, z: 0.38 }),
+]
+const PENNANTS = [[2.15, 37.2, 4.3, 3.6, 1.05], [-15.9, 35.3, 0, 4.0, 1.15], [-15.9, 33.8, 0, 4.0, 1.15]]
 
 async function loadPicture(renderer, name) {
   const map = await new THREE.TextureLoader().loadAsync(`dreadnought/${name}.webp`)

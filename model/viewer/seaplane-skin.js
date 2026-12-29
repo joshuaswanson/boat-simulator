@@ -167,13 +167,13 @@ const OWN = {
   dials: 'diffuseColor.rgb = dial_(map, vMapUv);',
 }
 
-export function skin(name, print) {
+export function skin(name, print, uToShip = worn.uToShip) {
   const { tone, face, glow = 0, glows = [0, 0, 0], clear, fades, ...look } = LOOKS[name] ?? LOOKS.steel, dials = face === 'dials', soaks = face === 'float', plated = ['livery', 'wing', 'float'].includes(face)
   const material = new THREE.MeshStandardMaterial({ ...look, map: dials ? print : null, color: new THREE.Color(...tone), emissive: new THREE.Color(...dials ? [1, 0.93, 0.80] : glows), emissiveIntensity: dials ? 0.55 : glow, transparent: Boolean(clear || fades), depthWrite: !clear, side: clear ? THREE.DoubleSide : THREE.FrontSide })
   material.name = name
-  material.customProgramCacheKey = () => `seaplane ${face ?? ''}${glow ? 'glow' : ''}${clear ? 'clear' : ''}`
+  material.customProgramCacheKey = () => `seaplane ${face ?? ''}${glow ? 'glow' : ''}${clear ? 'clear' : ''}${name === 'thread' ? name : ''}`
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, worn, dials && pointers)
+    Object.assign(shader.uniforms, worn, dials && pointers, { uToShip })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\ncentroid varying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);')
@@ -183,7 +183,7 @@ export function skin(name, print) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(roughness * gloss_, 0.03, 1.0), min(roughness, 0.16), 0.8 * soaked_);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(metalness + metal_, 0.0, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);')
-      .replace('#include <aomap_fragment>', clear ? '' : LIGHTING + (dials ? '' : ENCLOSED))
+      .replace('#include <aomap_fragment>', clear ? '' : (name === 'thread' ? LIGHTING.replace('pow(texture2D(uDay, vLight).r, 3.0)', 'max(pow(texture2D(uDay, vLight).r, 3.0), 0.2)') : LIGHTING) + (dials ? '' : ENCLOSED))
       .replace('#include <emissivemap_fragment>', dials ? 'totalEmissiveRadiance *= diffuseColor.rgb * (0.25 + 0.75 * uLit);' : `totalEmissiveRadiance *= ${glow ? 'uLit * uLit' : '0.0'};`)
   }
   return material

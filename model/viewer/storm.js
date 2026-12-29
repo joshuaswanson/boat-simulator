@@ -571,9 +571,9 @@ async function start() {
       shafts.update(framing.windowed ? depth : ABOVE_WATER, helm.camera)
       immersed.value = depth > 0
       for (const mesh of aboardWater.meshes) mesh.material.visible = true
-      spray.points.visible = rain.lines.visible = !framing.windowed || depth < 0
+      spray.points.visible = rain.lines.visible = vessel.covered === undefined ? !framing.windowed || depth < 0 : vessel.covered < 0
       under.style.opacity = 0
-      if (framing.windowed) waterline.hide()
+      if (framing.windowed || framing.sealed) waterline.hide()
       else waterline.update(t, depth, helm.camera, model, aboardWater)
       if (framing.indoors) lens.dry()
       else lens.update(paused ? 0 : dt, depth, helm.camera, rain)

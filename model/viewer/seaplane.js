@@ -4,28 +4,29 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { REFERENCE, airscrew, radial } from './airboat-engine.js'
 import { createPropeller } from './airboat-propeller.js'
 import { createSounder } from './beneath.js'
+import { createBlownRain } from './blown-rain.js'
 import { breaker } from './breaker.js'
+import { FloodingCabin, createFloodedView } from './cabin-flood.js'
 import { createLamps } from './lamps.js'
 import { createMirror } from './mirror.js'
-import { createWalls } from './motoryacht-rain.js'
 import { openWater } from './open-water.js'
 import { printDials, readDials } from './seaplane-dials.js'
 import { Seaplane } from './seaplane-motion.js'
-import { APART, CABIN, EYE, HANGS, HEEL, HINGES, HUB, LAMPS, PROP_REACH, STEP, TOP, beamAt, deck, hull, keelAt } from './seaplane-plan.js'
+import { APART, CABIN, CABIN_ROOM, EYE, HANGS, HEEL, HINGES, HUB, LAMPS, PROP_REACH, SEAMS, STEP, TOP, beamAt, deck, hull, keelAt } from './seaplane-plan.js'
 import { skin, worn } from './seaplane-skin.js'
 import { createSoaking } from './soaking.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { rainfall } from './weather.js'
-import { UNWIPED, wetGlass } from './wipers.js'
+import { createWreck, cutUp } from './seaplane-wreck.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const UP = new THREE.Vector3(0, 1, 0)
-const SECONDS_BEFORE_ANOTHER = 3, SLAMS_AT = 1.8, PLANES_AT = 5
+const SECONDS_BEFORE_ANOTHER = 7, SECONDS_ABOARD = 45, FULL = 0.85, BURST = 1.8, SLAMS_AT = 1.8, PLANES_AT = 5
 const RPM = { idle: 620, most: 2300 }, KNOTS = 1.944
 const THROWN = { aileron: 0.36, flaps: 0.62, elevator: 0.42, rudder: 0.44, steer: 0.55, yoke: 1.25 }
 
 export const framing = {
-  makesItsOwnSpray: true, overTheCrests: true, indoors: true, heights: { highest: TOP },
+  makesItsOwnSpray: true, overTheCrests: true, indoors: true, sealed: true, heights: { highest: TOP },
   outside: new THREE.Vector3(12.5, 5.2, 13.5), target: new THREE.Vector3(-0.6, 1.7, 0), farTarget: new THREE.Vector3(0, 5.2, 0), nearest: 4.2, farthest: 130, lowest: 0.35,
   astern: new THREE.Vector3(-17.5, 5.6, 6.8), asternTarget: new THREE.Vector3(0, 1.9, 0), arrived: 0.15, riding: [1e3, 2e3],
   shadow: { left: -10, right: 10, top: 9, bottom: -9, near: 14, far: 50 }, sunTarget: 0, sunFollows: true, room: 8, beam: 7.5,
@@ -50,15 +51,20 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   const ways = Object.fromEntries(Object.entries(HINGES).map(([name, { along }]) => [name, new THREE.Vector3(...along).normalize()]))
   const soaking = createSoaking(worn, { stern: HEEL, length: hull.length, breadth: x => APART + beamAt(x), low: hull.bottom, high: 1.0 })
   const low = new THREE.Vector3(...CABIN.low), high = new THREE.Vector3(...CABIN.high), reach = high.clone().sub(low).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(low.clone().add(high).multiplyScalar(-0.5))
-  let sounder, mirror, slam = 0, sinceSplash = 9, goneFor = 0, heard = 0, stirred = 0, streaming = 0, throttled = 0, glass
+  let sounder, mirror, slam = 0, sinceSplash = 9, goneFor = 0, heard = 0, stirred = 0, streaming = 0, throttled = 0, rain
   fromStern.position.x = HEEL
   model.position.x = -HEEL
   fromStern.add(model)
   boat.add(fromStern)
   root.add(boat)
+  const wreck = createWreck(root, model)
+  let lights
   washed.uGlide = { value: ship.glide }
+  washed.uPanes = { get value() { return flooded.panes } }
   washed.uSwept = { value: ship.swept }
-  const aboardWater = openWater(model)
+  const cabin = new FloodingCabin({ ...CABIN, seams: SEAMS, room: CABIN_ROOM }), flooded = createFloodedView(renderer, cabin), open = openWater(model)
+  const aboardWater = { ...open, depthOver: eye => ship.aboard ? clamp(cabin.over(eye), -1, 9) : open.depthOver(eye) }
+  root.add(flooded.group)
 
   function shelterCabin({ uToShelter, uShelter }) {
     uToShelter.value.copy(model.matrixWorld).invert().premultiply(aside)
@@ -121,6 +127,18 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     return force
   }
 
+  function tearLoose({ x, y, z }) {
+    slam = 1
+    sound.splash(0.8)
+    sound.crack(0.9)
+    for (let i = 0; i < 240; i++) {
+      const r = Math.random()
+      point.set(x + 3 * (Math.random() - 0.5), 0, z + 2 * (Math.random() - 0.5))
+      point.y = Math.min(y, seenHeight(point.x, point.z) + 0.2)
+      emit(ship.speed * 0.6 * Math.random(), 1.5 + 4 * Math.random(), 5 * (Math.random() - 0.5), 1, r < 0.2 ? 'burst' : r < 0.4 ? 'sheet' : 'drop', 0.8)
+    }
+  }
+
   function blowOffTheCrests(dt) {
     const fury = smoothstep(weather.force, 8, 12) * (1 - smoothstep(ship.height, 20, 60))
     for (let i = 0; i < 380 * fury * dt; i++) {
@@ -138,6 +156,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     worn.uLit.value = damp(worn.uLit.value, ship.drowned > 1.5 ? 0 : lerp(0.05, 1, gloom), ship.drowned ? 6 : 1, dt)
     worn.uTime.value = t
     washed.uFoundered.value = ship.upright < 0.2
+    rain.flow(dt, ship.airspeed)
     propeller.turn(dt, ship.revs, ship.running)
     throttled = damp(throttled, ship.running ? ship.revs : 0, 4, dt)
     swing('aileronport', THROWN.aileron * ship.aileron)
@@ -163,10 +182,11 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   }
 
   return {
-    ship, washed, root, model: fromStern, aboardWater,
+    ship, washed, root, model: fromStern, aboardWater, cabin,
     get slam() { return slam },
-    get wrecked() { return goneFor > SECONDS_BEFORE_ANOTHER },
-    get enclosed() { return ship.aboard ? 0.55 : 0 },
+    get wrecked() { return ship.aboard ? goneFor > SECONDS_ABOARD || goneFor > SECONDS_BEFORE_ANOTHER && cabin.fill > FULL : goneFor > SECONDS_BEFORE_ANOTHER },
+    get enclosed() { return !ship.aboard ? 0 : flooded.covered > 0 ? 0.9 : 0.55 },
+    get covered() { return ship.aboard ? flooded.covered : -1 },
     get keepDry() { return ship.aboard ? shelterCabin : undefined },
     async load() {
       const [{ scene: craft }, ...pictures] = await Promise.all([new GLTFLoader().setPath('seaplane/').setMeshoptDecoder(MeshoptDecoder).loadAsync('seaplane.glb'), ...['day', 'lamps'].map(name => loadPicture(renderer, name))])
@@ -174,21 +194,36 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       const hung = { ...pivots, propeller: propeller.group }, moving = Object.fromEntries(Object.keys(hung).map(name => [name, []])), skins = {}, panes = [], print = printDials(), whole = new THREE.Group()
       whole.add(craft, ...Object.values(hung), propeller.disc)
       whole.updateMatrixWorld(true)
-      craft.traverse(part => {
-        if (!part.isMesh) return
-        const { name } = part.material
-        part.material = skins[name] ??= skin(name, print)
+      const whole_ = []
+      craft.traverse(part => { if (part.isMesh) whole_.push(part) })
+      const cuts = whole_.flatMap(mesh => Object.entries(cutUp(mesh, mesh.matrixWorld)).map(([piece, geometry]) => {
+        const part = new THREE.Mesh(geometry, mesh.material)
+        part.piece = piece
+        mesh.parent.add(part)
+        part.position.copy(mesh.position)
+        part.quaternion.copy(mesh.quaternion)
+        part.scale.copy(mesh.scale)
+        return part
+      }))
+      for (const mesh of whole_) mesh.removeFromParent()
+      whole.updateMatrixWorld(true)
+      for (const part of cuts) {
+        const { name } = part.material, { piece } = part
+        part.material = skins[`${name} ${piece}`] ??= skin(name, print, wreck.pieces[piece]?.uToShip)
         part.castShadow = part.receiveShadow = name !== 'glass'
         part.frustumCulled = false
         if (part.material.transparent) part.renderOrder = 1
         if (name === 'glass') panes.push(part)
         if (HANGS[name]) moving[HANGS[name]].push(part)
-      })
-      const wall = createWalls(whole, panes)
-      glass = wetGlass(wall.glass, worn.uWet, worn.uTime, { front: 1000, floor: 0, middle: 0 }, UNWIPED)
+      }
+      rain = createBlownRain(panes, worn.uWet, worn.uTime, flooded.uSea)
+      flooded.glaze(rain.glass.geometry)
       propeller.fit(moving.propeller)
       for (const [name, parts] of Object.entries(moving)) if (name !== 'propeller') for (const part of parts) hung[name].attach(part)
-      model.add(whole, glass, createLamps(LAMPS, running))
+      lights = createLamps(LAMPS, running)
+      model.add(whole, rain.glass, lights)
+      model.updateMatrixWorld(true)
+      for (const part of cuts) wreck.pieces[part.piece]?.add(part)
       sounder = createSounder(renderer, boat, model)
       mirror = createMirror(renderer, scene, root, [], { sunlit: true })
       return { hull, deck }
@@ -201,6 +236,9 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     renew() {
       ship.renew()
       soaking.forget()
+      wreck.mend()
+      cabin.empty()
+      lights.visible = true
       slam = goneFor = stirred = streaming = 0
       washed.uFoundered.value = false
     },
@@ -212,12 +250,22 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       running.uHigh.value = renderer.domElement.height
       worn.uToShip.value.copy(model.matrixWorld).invert()
       sounder(camera)
+      washed.uToCabin.value.copy(model.matrixWorld).invert().premultiply(aside)
+      if (ship.aboard) flooded.look(worn.uTime.value, camera, model)
+      else {
+        flooded.leave()
+        flooded.uSea.value.set(0, 0, 0, -1)
+      }
+      washed.uCabin.value.set(reach.x, reach.y, reach.z, !ship.aboard || !flooded.wetted ? 0 : flooded.covered < 0 ? 2 : 1)
       mirror(camera, 0)
       heard = clamp(9 / Math.max(camera.getWorldPosition(point).distanceTo(boat.position), 9), 0.08, 1)
     },
     advance(t, dt, helm, throttle) {
       ship.step(t, dt, helm, throttle)
       model.updateWorldMatrix(true, false)
+      wreck.update(dt, ship, tearLoose)
+      cabin.update(dt, model, ship.motion, ship.crippled ? BURST : 1)
+      if (ship.crippled) lights.visible = false
       soaking.update(model, dt)
       work(t, dt)
       peelOff(dt)

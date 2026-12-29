@@ -511,7 +511,7 @@ const HULL_GLSL = /* glsl */`
     return texture2D(uHalf, clamp(uv, 0.01, 0.99)).r;
   }`
 
-export const createWash = () => ({ uFoundered: { value: false }, uOpenBow: { value: 1e6 }, uSwell: { value: null }, uSwellAt: { value: new THREE.Vector4() }, uDrowned: { value: null }, uOverRail: { value: Array.from({ length: RAIL_STATIONS }, () => new THREE.Vector3(-1, -1, -1)) } })
+export const createWash = () => ({ uFoundered: { value: false }, uToCabin: { value: new THREE.Matrix4() }, uCabin: { value: new THREE.Vector4() }, uPanes: { value: null }, uOpenBow: { value: 1e6 }, uSwell: { value: null }, uSwellAt: { value: new THREE.Vector4() }, uDrowned: { value: null }, uOverRail: { value: Array.from({ length: RAIL_STATIONS }, () => new THREE.Vector3(-1, -1, -1)) } })
 
 function decks(deck) {
   return createField(Float32Array.from({ length: deck.top.length * 2 }, (_, i) => (i % 2 && deck.hooded[i >> 1] ? deck.below : deck.top)[i >> 1] / 1000), deck.columns, deck.rows, THREE.RGFormat)
@@ -790,7 +790,22 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       #ifdef ABOARD
       vec2 tilt(vec2 at) { return (texture2D(uRipples, at / 1.9 - uTime * vec2(0.09, 0.06)).xy - 0.502) * 1.5 + (texture2D(uRipples, at.yx / 1.3 + uTime * vec2(0.07, 0.11)).yx - 0.502) * 1.2; }
       #endif
+      uniform mat4 uToCabin;
+      uniform vec4 uCabin;
+      uniform highp sampler2D uPanes;
+      bool paneBehind = false;
+      bool insideTheCabin() {
+        if (uCabin.w < 0.5) return false;
+        float pane = texelFetch(uPanes, ivec2(gl_FragCoord.xy), 0).r;
+        paneBehind = pane < 0.999999 && texelFetch(uSounding, ivec2(gl_FragCoord.xy), 0).r > pane;
+        return pane < 0.999999 ? gl_FragCoord.z < pane : all(lessThan(abs((uToCabin * vec4(vPos, 1.0)).xyz), uCabin.xyz));
+      }
       void main() {
+        if (insideTheCabin()) {
+          if (!paneBehind || uCabin.w < 1.5) discard;
+          gl_FragColor = vec4(0.085, 0.215, 0.215, 1.0);
+          return;
+        }
         vec3 b = (uToBoat * vec4(vPos, 1.0)).xyz;
         bool upright = uToBoat[1].y > ${UPRIGHT};
         float over = b.y - rail(b.x), hb = uFoundered || !upright && over > ABOVE_THE_CABIN || uGirth < 0.9 && (!upright || over > 0.12 || b.y < -0.15) ? -1.0 : halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = abs(b.z) - hb;

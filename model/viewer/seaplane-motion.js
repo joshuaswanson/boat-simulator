@@ -8,7 +8,8 @@ const G = 9.81, WATER = 1025, AIR = 1.22, TICK = 1 / 120
 const MASS = 2150, INERTIA = new THREE.Vector3(4200, 9000, 6200), HEART = new THREE.Vector3(0.34, 1.30, 0)
 const CARRIED_ALONG = 1.6, TURNED_ALONG = 0.8, SWELLED = 0.62
 const PLANES = 0.75, SLAMS = 0.8, HEAVES = 0.6, LETS_GO = 0.08, SKIN = 0.004, KEELS = 0.55
-const DEADRISE = 0.37
+const DEADRISE = 0.37, NOSE_FIRST = 1.5, DRAGS = 0.8
+const GEAR_BREAKS = 12.5, GEAR_TIRES = 6.5, TIREDNESS = 0.06, WING_SNAPS = 7.5, WING_TIP = 3, SECONDS_CRIPPLED = 5, DEEPEST = 25
 const THRUST = 8600, RUNS_OUT = 105, DISC = Math.PI * HUB.y ** 2 * 0.53, IDLE = 0.05, SPOOLS = 1.6
 const RIGGED = 0.045, SLOPE = 4.9, EMPTY_LIFT = 0.30, STALLS = 0.27, FLAPPED = 0.65
 const CRUISES = 47, CLIMBS = 40, LANDS = 30, ROTATES = 24, SLOWEST = 27
@@ -51,6 +52,8 @@ export class Seaplane {
     this.flow = new THREE.Vector3()
     this.air = new THREE.Vector3()
     this.roll = { value: 0, speed: 0 }
+    this.load = { port: 0, star: 0 }
+    this.shed = []
     Object.assign(this, { tack: 1, side: 1, ease: 0, flog: 0, wild: 0, blast: 0, struck: 0, slap: 0, buried: 0, heading: 0, speed: 0, clock: 0, gust: 0 })
     this.renew()
   }
@@ -62,6 +65,8 @@ export class Seaplane {
     this.spin = new THREE.Vector3()
     this.motion = waterFlow(0, 0, new THREE.Vector3())
     Object.assign(this, { y: waterHeight(0, 0, 3) + HEART.y, order: 0, revs: 0.1, helm: 0, aileron: 0, elevator: 0, flaps: 0, trimmed: 0.05, held: 0, flooded: 0, over: 0, choked: 0, drowned: 0, hit: 0, planted: 1, afloat: 1, aloft: false, upright: 1, rise: 0, swelling: 0, slip: 0, climbing: 0, airspeed: 0, pitching: 0, pushed: 0, level: 0, sideslip: 0 })
+    Object.assign(this, { strain: { port: 0, star: 0 }, worn: { port: 0, star: 0 }, lost: new Set(), awash: 0 })
+    this.shed.length = 0
     this.level = waterHeight(0, 0, 3)
     this.holdCourse()
     this.laid = []
@@ -71,6 +76,24 @@ export class Seaplane {
   }
 
   get running() { return !this.drowned }
+
+  get deep() { return this.drowned ? clamp(this.level - this.y - 0.8, 0, DEEPEST) : 0 }
+
+  get crippled() { return this.lost.size > 0 }
+
+  lose(part) {
+    if (this.lost.has(part)) return
+    this.lost.add(part)
+    this.shed.push(part)
+  }
+
+  tire(dt) {
+    for (const side in this.load) {
+      const strain = this.strain[side] += (this.load[side] / (MASS * G) - this.strain[side]) * Math.min(dt / 0.025, 1)
+      this.worn[side] += TIREDNESS * Math.max(strain - GEAR_TIRES, 0) ** 2 * dt
+      if (strain > GEAR_BREAKS || this.worn[side] > 1) this.lose(`float${side}`)
+    }
+  }
 
   get height() { return Math.max(this.y - HEART.y, 0) }
 
@@ -111,10 +134,13 @@ export class Seaplane {
 
   float() {
     const { turn, flow } = this
+    const { load } = this
     let wetted = 0, hardest = 0, deepest = 0
+    load.port = load.star = 0
     ASIDE.set(0, 0, 1).applyQuaternion(turn)
     const standing = UPRIGHT.set(0, 1, 0).applyQuaternion(turn).y
     for (const { x, z, low, tall, chine, half, bottoms } of FLOATS) {
+      if (this.lost.has(z < 0 ? 'floatport' : 'floatstar')) continue
       this.carry(x, low + tall / 2, z)
       const level = waterHeight(AT.x, AT.z, 3), share = clamp((level - this.y - AT.y) / tall + 0.5, 0, 1)
       if (!share) continue
@@ -124,7 +150,10 @@ export class Seaplane {
       this.going(AT).sub(flow)
       const sliding = MOVING.dot(ASIDE)
       this.push(PUSH.copy(ASIDE).multiplyScalar(-0.5 * WATER * KEELS * LONG * h * sliding * (Math.abs(sliding) + 0.6)), AT)
-      if (share > 0.97) this.push(PUSH.copy(MOVING).multiplyScalar(-0.5 * WATER * 0.5 * half * LONG * Math.min(MOVING.length(), 6)), AT)
+      if (share > 0.97) {
+        this.push(PUSH.copy(MOVING).multiplyScalar(-0.5 * WATER * 0.5 * half * LONG * Math.min(MOVING.length(), 6)), AT)
+        load[z < 0 ? 'port' : 'star'] += DRAGS * 0.5 * WATER * 0.5 * half * LONG * MOVING.length() ** 2
+      }
       for (const { y, z: across, area, down } of bottoms) {
         this.carry(x, y, across)
         DOWN.copy(down).applyQuaternion(turn)
@@ -134,7 +163,9 @@ export class Seaplane {
         const into = MOVING.dot(DOWN), pace = MOVING.length(), sucked = into < 0 ? lerp(LETS_GO, 0.6, smoothstep(deep, 0.1, 0.6)) * (x < STEP ? 1 - 0.9 * smoothstep(pace, 6, 12) : 1) : 1
         if (into > 0) hardest = Math.max(hardest, into * wet)
         wetted += wet * area
-        this.push(PUSH.copy(DOWN).multiplyScalar(-WATER * area * wet * into * (HEAVES + sucked * (PLANES * pace + SLAMS * Math.abs(into)))), AT)
+        const press = WATER * area * wet * into * (HEAVES + sucked * (PLANES * pace + SLAMS * Math.abs(into)))
+        this.push(PUSH.copy(DOWN).multiplyScalar(-press), AT)
+        load[z < 0 ? 'port' : 'star'] += Math.max(press, 0) * (x > 1 ? NOSE_FIRST : 1)
         this.push(PUSH.copy(MOVING).addScaledVector(DOWN, -into).multiplyScalar(-0.5 * WATER * SKIN * area * wet * pace), AT)
       }
     }
@@ -146,11 +177,14 @@ export class Seaplane {
   founder(dt) {
     let sunk = 0
     for (const { x, y, z, volume, tall, broad, floods = 1 } of BODIES) {
+      const wing = floods === 2 && (z < 0 ? 'wingport' : 'wingstar')
+      if (wing && this.lost.has(wing)) continue
       this.carry(x, y, z)
       const share = clamp((waterHeight(AT.x, AT.z, 5) - this.y - AT.y) / tall + 0.5, 0, 1)
       if (!share) continue
       sunk += share / BODIES.length
       this.going(AT).sub(this.flow)
+      if (wing && Math.abs(z) > WING_TIP && share > 0.3 && MOVING.length() > WING_SNAPS) this.lose(wing)
       this.push(PUSH.set(0, WATER * G * volume * share * Math.max(1 - floods * this.flooded, 0), 0), AT)
       const thick = 0.5 * WATER * 1.1 * broad * share * MOVING.length()
       this.push(PUSH.copy(MOVING).multiplyScalar(-thick / (1 + 6 * thick * dt / MASS)), AT)
@@ -174,8 +208,8 @@ export class Seaplane {
   }
 
   stirred(z) {
-    const t = this.clock, rough = 0.075 * weather.wind * smoothstep(weather.force, 2, 8)
-    return rough * (Math.sin(1.9 * t + 0.35 * z) + 0.7 * Math.sin(3.7 * t - 0.5 * z + 1) + 0.45 * Math.sin(7.3 * t + 0.8 * z + 2))
+    const t = this.clock, low = Math.exp(-Math.max(this.y - HEART.y - this.level, 0) / 22), rough = 0.075 * weather.wind * smoothstep(weather.force, 2, 8), rolling = 0.46 * low * weather.wind * smoothstep(weather.force, 5, 9.5) * z / 6 * (Math.sin(1.1 * t + 0.7) + 0.8 * Math.sin(2.3 * t))
+    return rolling + rough * (Math.sin(1.9 * t + 0.35 * z) + 0.7 * Math.sin(3.7 * t - 0.5 * z + 1) + 0.45 * Math.sin(7.3 * t + 0.8 * z + 2))
   }
 
   fly(dt) {
@@ -186,7 +220,7 @@ export class Seaplane {
     this.sideslip = Math.atan2(RELATIVE.z, Math.max(RELATIVE.x, 4))
     const thrust = THRUST * this.revs ** 1.25 * clamp(1 - RELATIVE.x / RUNS_OUT, 0.1, 1.15), wash = 0.42 * (Math.sqrt(Math.max(RELATIVE.x, 0) ** 2 + 2 * thrust / (AIR * DISC)) - Math.max(RELATIVE.x, 0))
     this.push(PUSH.set(thrust, 0, 0).applyQuaternion(turn), this.carry(HUB.x, HUB.y, HUB.z))
-    for (const strip of STRIPS) this.foil(strip, true, RIGGED, FLAPPED * strip.flap * this.flaps + 0.75 * strip.aileron * this.aileron, 0.034 + 0.05 * strip.flap * this.flaps, 0, 0)
+    for (const strip of STRIPS) if (!this.lost.has(strip.z < 0 ? 'wingport' : 'wingstar')) this.foil(strip, true, RIGGED, FLAPPED * strip.flap * this.flaps + 0.75 * strip.aileron * this.aileron, 0.034 + 0.05 * strip.flap * this.flaps, 0, 0)
     const downwash = 0.055 + 0.32 * Math.atan2(-RELATIVE.y, Math.max(RELATIVE.x, 5))
     this.foil(TAILPLANE, true, -0.01, -0.95 * this.elevator, 0.012, downwash, wash)
     this.foil(FIN, false, 0, 1.0 * this.helm, 0.012, 0, wash)
@@ -247,6 +281,7 @@ export class Seaplane {
   steerAfloat(helm) {
     const { turn, flow } = this
     for (const side of [-1, 1]) {
+      if (this.lost.has(side < 0 ? 'floatport' : 'floatstar')) continue
       this.carry(HEEL - 0.15, -0.15, side * APART)
       if (waterHeight(AT.x, AT.z, 5) < this.y + AT.y) continue
       this.going(AT).sub(flow)
@@ -270,6 +305,7 @@ export class Seaplane {
     this.planted = low ? this.float() : 0
     const sunk = low ? this.founder(dt) : 0
     if (low) this.steerAfloat(this.helm)
+    this.tire(dt)
     this.afloat = this.planted > 0.004 ? 1 : Math.max(this.afloat - dt / 0.35, 0)
     this.aloft = !this.afloat && !this.drowned
 
@@ -317,7 +353,8 @@ export class Seaplane {
     this.over = this.upright < 0.2 && this.y - this.level < 5 ? this.over + dt : 0
     this.carry(HUB.x - 0.8, HUB.y, 0)
     this.choked = waterHeight(AT.x, AT.z, 5) > this.y + AT.y + 0.5 ? this.choked + dt : 0
-    if (this.over > SECONDS_BEFORE_LOST || this.drowned || this.choked > SECONDS_BEFORE_LOST) {
+    this.awash = this.crippled && this.y - this.level < 5 ? this.awash + dt : 0
+    if (this.awash > SECONDS_CRIPPLED || this.over > SECONDS_BEFORE_LOST || this.drowned || this.choked > SECONDS_BEFORE_LOST) {
       this.drowned += dt
       this.order = 0
     }

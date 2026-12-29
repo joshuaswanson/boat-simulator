@@ -10,6 +10,20 @@ const OVERLAP = 0.0015
 
 export const waterEdge = { value: new THREE.Vector3(0, 0, -1) }
 
+export const WATER_NOISE = /* glsl */`
+  float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
+  }
+  float cloud(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 3.7) * 0.3 + noise(p * 4.3 + 8.1) * 0.2; }
+  float bubbles(vec2 p) {
+    vec2 i = floor(p), at = fract(p) - 0.25 - 0.5 * vec2(hash(i), hash(i + 19.0));
+    float size = 0.05 + 0.13 * hash(i + 41.0);
+    return smoothstep(size, size * 0.35, length(at)) * step(0.62, hash(i + 73.0));
+  }`
+
 export function createWaterline() {
   const uniforms = {
     ...beneath, uDepth: onDeck.uEyeDepth, uGale: weather.uniforms.uGale, uTime: { value: 0 },
@@ -32,18 +46,7 @@ export function createWaterline() {
       varying vec3 vRay;
       varying vec2 vUv;
       ${BENEATH_GLSL}
-      float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
-      }
-      float cloud(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 3.7) * 0.3 + noise(p * 4.3 + 8.1) * 0.2; }
-      float bubbles(vec2 p) {
-        vec2 i = floor(p), at = fract(p) - 0.25 - 0.5 * vec2(hash(i), hash(i + 19.0));
-        float size = 0.05 + 0.13 * hash(i + 41.0);
-        return smoothstep(size, size * 0.35, length(at)) * step(0.62, hash(i + 73.0));
-      }
+      ${WATER_NOISE}
       float under(vec3 along) {
         float overhead = uDepth - along.y, crossing = (1.0 - smoothstep(0.05, 0.2, uDepth)) * (1.0 - smoothstep(0.3, 1.2, length(along)));
         return mix(overhead, dot(uPlane.xyz, along) + uPlane.w, crossing);

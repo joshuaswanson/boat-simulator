@@ -1,5 +1,13 @@
 export const HUB = { x: 2.93, y: 1.72, z: 0 }, PROP_REACH = 1.25
 export const APART = 1.45, STEP = 0.05, BOW = 4.35, HEEL = -3.85
+const SEAM = 0.0026
+export const SEAMS = [
+  ...[-1, 1].flatMap(side => [-0.55, 0.12, 0.80].flatMap(x => [1.30, 1.85, 2.42].map(y => ({ at: [x, y, 0.585 * side], area: SEAM, inward: [0.25, 0.1, -side] })))),
+  ...[-0.24, 0.24].map(z => ({ at: [1.27, 1.42, z], area: 0.005, inward: [-1, 0.2, 0] })),
+  { at: [-1.72, 1.62, 0], area: 0.004, inward: [1, 0, 0] }, { at: [0.10, 2.68, 0.12], area: 0.003, inward: [0, -1, 0] },
+  ...[-1.70, 1.25].flatMap(x => [-0.56, 0.56].flatMap(z => [1.24, 2.70].map(y => ({ at: [x, y, z], area: 0.0005, inward: [-Math.sign(x), 0, 0] })))),
+]
+export const CABIN_ROOM = 4.4
 export const EYE = { x: 0.20, y: 2.40, z: -0.32 }, CABIN = { low: [-1.75, 1.22, -0.60], high: [1.30, 2.72, 0.60] }
 export const TOP = 150
 const RISE = 0.035, HINGE_X = 0.80 - 0.735 * 1.59, HINGE_Y = 2.78 + 0.03

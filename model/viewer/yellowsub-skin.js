@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { MURK_GLSL, clearness, submerged, weather } from './sea.js'
 import { tailor } from './submarine-skin.js'
+import { FURNISHED, HANDLED, HANDLED_GLSL, furnished } from './yellowsub-surfaces.js'
 import { CABIN, PORTS, WINDOW } from './yellowsub-plan.js'
 
 const n = v => v.toFixed(3)
@@ -76,41 +77,6 @@ const FACES = {
       diffuseColor.rgb *= 0.22 + 0.86 * cord_;
     }`,
   milky: /* glsl */`diffuseColor.rgb *= 0.6 + 0.9 * drift_(vShip.xy * 7.0 + vShip.z * 5.0) * drift_(vShip.zy * 3.0 + 4.0) + 0.3 * smoothstep(0.2, 0.9, facing_.y);`,
-  scuffed: /* glsl */`
-    {
-      float scuff_ = drift_(vShip.xz * 1.3) * 0.5 + drift_(vShip.xz * 7.0) * 0.5, trodden = 1.0 - smoothstep(0.2, 1.3, abs(vShip.z));
-      float close_ = 1.0 - smoothstep(0.004, 0.03, length(fwidth(vShip)));
-      float scratch_ = smoothstep(0.80, 0.90, drift_(vec2(vShip.x * 3.0 + vShip.z * 5.0, vShip.x * 60.0 - vShip.z * 44.0))) * close_;
-      diffuseColor.rgb *= 0.86 + 0.20 * scuff_ - 0.16 * trodden * scuff_ - 0.18 * scratch_;
-      gloss_ = 0.8 + 0.7 * scuff_ + 0.3 * trodden;
-    }`,
-  papered: /* glsl */`
-    {
-      vec2 wall_ = vec2(abs(facing_.x) > 0.8 ? vShip.z + 3.7 : vShip.x * sign(vShip.z), vShip.y * 1.12);
-      float row_ = floor(wall_.y / 0.27);
-      vec2 cell_ = vec2(wall_.x / 0.50 + 0.5 * mod(row_, 2.0), wall_.y / 0.27);
-      vec2 p = (fract(cell_) - 0.5) * vec2(0.50, 0.27);
-      float blur_ = clamp(length(fwidth(wall_)) * 0.8, 0.0008, 0.05);
-      float leaf_ = min(min(blade(p - vec2(-0.050, -0.016), 0.95, vec2(0.056, 0.022)), blade(p - vec2(0.030, -0.052), -0.45, vec2(0.052, 0.019))), min(blade(p - vec2(-0.028, -0.078), 0.35, vec2(0.040, 0.014)), blade(p - vec2(-0.088, 0.030), -0.9, vec2(0.028, 0.012))));
-      float stem_ = abs(length(p - vec2(0.115, -0.046)) - 0.118) - 0.0032;
-      stem_ = max(max(stem_, p.x - 0.040), max(p.y - 0.040, -0.088 - p.y));
-      vec2 q = p - vec2(0.034, 0.060);
-      float bloom_ = min(blade(q, 1.571, vec2(0.040, 0.021)), min(blade(q - vec2(-0.021, 0.002), 1.95, vec2(0.037, 0.017)), blade(q - vec2(0.021, 0.002), 1.19, vec2(0.037, 0.017))));
-      float veins_ = min(abs(blade(q, 1.571, vec2(0.040, 0.021))), min(abs(blade(p - vec2(-0.050, -0.016), 0.95, vec2(0.036, 0.004))), abs(blade(p - vec2(0.030, -0.052), -0.45, vec2(0.034, 0.004)))));
-      float fade_ = drift_(wall_ * 1.1) * 0.6 + drift_(wall_ * 5.0) * 0.4;
-      vec3 ground = vec3(0.60, 0.315, 0.135), brown_ = vec3(0.32, 0.125, 0.022), cream_ = vec3(0.80, 0.74, 0.60);
-      vec3 paint = mix(ground, brown_, 1.0 - smoothstep(-blur_, blur_, min(leaf_, stem_)));
-      paint = mix(paint, brown_ * 0.6, 1.0 - smoothstep(-blur_, blur_, bloom_ - 0.0030));
-      paint = mix(paint, cream_, 1.0 - smoothstep(-blur_, blur_, bloom_));
-      paint = mix(paint, paint * 0.62, (1.0 - smoothstep(0.0008, 0.0016 + blur_, veins_)) * step(min(bloom_, leaf_), 0.0) * (1.0 - smoothstep(0.002, 0.012, blur_)));
-      float butt_ = abs(fract(wall_.x / 0.50 + 0.25) - 0.5) * 0.50;
-      paint *= 1.0 - 0.22 * (1.0 - smoothstep(0.0006, 0.0018 + blur_, abs(butt_ - 0.25))) * (1.0 - smoothstep(0.002, 0.012, blur_));
-      float weave_ = drift_(wall_ * vec2(420.0, 90.0)) - 0.5;
-      paint *= 0.88 + 0.20 * fade_ + 0.10 * weave_ * (1.0 - smoothstep(0.001, 0.006, blur_));
-      paint = mix(paint, paint * vec3(0.66, 0.56, 0.44), 0.45 * smoothstep(0.35, -0.25, vShip.y + 0.35 * fade_));
-      diffuseColor.rgb = paint;
-      bump_ = vec3(weave_, 0.0, weave_) * 0.03;
-    }`,
 }
 
 const CABIN_LIGHT = /* glsl */`
@@ -121,7 +87,7 @@ const CABIN_LIGHT = /* glsl */`
   vec3 warm_ = vec3(1.0, 0.85, 0.64) * lamps_ * mix(1.0 + 1.6 * uUnder, 1.0, uAboard) * mix(15.0, 26.0, uLit);
   reflectedLight.directDiffuse *= 1.0 - uUnder;
   reflectedLight.directSpecular *= 1.0 - uUnder;
-  reflectedLight.indirectDiffuse = (outside_light * day_ * 3.4 * shimmer_ + warm_) * material.diffuseColor;
+  reflectedLight.indirectDiffuse = (outside_light * day_ * 4.7 * shimmer_ + warm_) * material.diffuseColor;
   {
     vec3 low = vec3(${CABIN.low.map(n)}), high = vec3(${CABIN.high.map(n)});
     mat3 aboard = mat3(uToShip) * mat3(inverse(viewMatrix));
@@ -150,10 +116,11 @@ const CABIN_LIGHT = /* glsl */`
   }`
 
 const facesFor = where => Object.fromEntries(Object.entries(FACES).map(([name, glsl]) => [name, glsl.replaceAll('OUT_OF_DOORS', where)]))
-const SPEC = { looks: LOOKS, below: CABIN_LIGHT, worn, indoors, soaks: [0.55, 0.05], tint: [1.85, 1.10, 0.80], absorbs: [0.016, 0.010, 0.012], sealed: false, extra: 'uniform float uAboard, uUnder, uDeepLight;\nfloat blade(vec2 p, float a, vec2 r) { p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p; return (length(p / r) - 1.0) * min(r.x, r.y); }', ending: 'vec4 dry_ = gl_FragColor;\n#include <fog_fragment>\ngl_FragColor = mix(gl_FragColor, dry_, uAboard);' }
+const SPEC = { looks: LOOKS, below: CABIN_LIGHT, worn, indoors, soaks: [0.55, 0.05], tint: [1.85, 1.10, 0.80], absorbs: [0.016, 0.010, 0.012], sealed: false, extra: 'uniform float uAboard, uUnder, uDeepLight;', ending: 'vec4 dry_ = gl_FragColor;\n#include <fog_fragment>\ngl_FragColor = mix(gl_FragColor, dry_, uAboard);' }
 indoors.uDeepLight = { value: 1 }
-const outer = tailor({ ...SPEC, key: 'yellowsub', faces: facesFor('1.0') }), inner = tailor({ ...SPEC, key: 'yellowsub cabin', faces: facesFor('0.0') })
-export const skin = (name, how = {}) => (how.inside ? inner : outer)(name, how)
+const outer = tailor({ ...SPEC, key: 'yellowsub', faces: facesFor('1.0') })
+const inner = tailor({ ...SPEC, key: 'yellowsub cabin', looks: { ...LOOKS, ...FURNISHED }, faces: HANDLED, extra: SPEC.extra + HANDLED_GLSL })
+export const skin = (name, how = {}) => how.inside ? furnished(inner(name, how)) : outer(name, how)
 
 const ACROSS = 16, ABEAM = 8, REACH = { x: 10.5, z: 4.5 }
 export function createGlazing(model, seenHeight) {
@@ -187,8 +154,15 @@ export function createGlazing(model, seenHeight) {
         float trail = cloudy(vec2(round_.x * 21.0 + 0.8 * cloudy(round_ * 4.0), round_.y * 2.2 + uTime * 1.6)) * 0.6 + cloudy(vec2(round_.x * 47.0, round_.y * 5.0 + uTime * 2.7)) * 0.4;
         float film = smoothstep(0.66, 0.80, trail) * uWet * (1.0 - covered);
         if (uAboard > 0.5) {
-          vec3 brine = murk(way) * (1.25 - 0.45 * smoothstep(0.0, 1.8, deep_)) * mix(1.0, 1.35, exp(-3.0 * max(deep_, 0.0)));
-          float froth = exp(-pow(deep_ / (0.022 + 0.02 * slop), 2.0)) + 0.55 * smoothstep(0.58, 0.85, cloudy(round_ * 17.0 + uTime * vec2(1.7, 2.6))) * exp(-abs(deep_) * 9.0) * covered;
+          vec3 brine = murk(normalize(vec3(way.x, max(way.y, -0.12) + 0.30 * exp(-2.0 * max(deep_, 0.0)), way.z))) * (1.25 - 0.35 * smoothstep(0.0, 1.8, deep_));
+          float fizz = 0.0;
+          for (int i = 0; i < 3; i++) {
+            vec2 at = round_ * (38.0 + 31.0 * float(i)) + vec2(uTime * (0.9 + float(i)), -uTime * (5.0 + 2.0 * float(i))), cell = floor(at);
+            float size = 0.10 + 0.26 * speck(cell + 7.0), off = length(fract(at) - 0.5 - 0.22 * (vec2(speck(cell), speck(cell + 31.0)) - 0.5));
+            fizz += (smoothstep(size, size * 0.55, off) * 0.35 + smoothstep(0.12, 0.0, abs(off - size)) * 0.65) * step(0.55, speck(cell + 53.0));
+          }
+          float foamy = cloudy(vec2(round_.x * 2.6 - uTime * 0.8, 3.0)), wash_ = exp(-max(deep_, 0.0) / (0.015 + 0.07 * foamy * foamy)) * covered;
+          float froth = 0.55 * exp(-pow(deep_ / 0.007, 2.0)) + wash_ * (0.25 + 0.75 * fizz) * smoothstep(0.25, 0.7, foamy);
           vec3 airy = vec3(0.42, 0.50, 0.52);
           float shut = mix(covered * 0.97, (1.0 - covered) * 0.80, uDived);
           outgoingLight = mix(mix(brine, airy, uDived), vec3(0.62, 0.70, 0.70) * (0.55 + 0.45 * uFair), clamp(froth, 0.0, 1.0) * 0.75);

@@ -18,7 +18,7 @@ COLOURS = {
     "litGreen": ((0.05, 0.6, 0.15), 0.4), "litRed": ((0.7, 0.05, 0.02), 0.4), "litAmber": ((0.8, 0.4, 0.05), 0.4), "litBlue": ((0.05, 0.25, 0.8), 0.4),
 }
 BOW, SILL, WINDOW_R = WINDOW
-WHEEL, LEVERS = V((5.28, 0, 0.38)), {"throttle": V((5.62, -0.98, 0.21)), "ballast": V((5.62, 0.98, 0.21))}
+WHEEL, LEVERS = V((5.28, 0, 0.38)), {"throttle": V((5.80, -0.98, 0.225)), "ballast": V((5.80, 0.98, 0.225))}
 WHEEL_WAY = V((-0.86, 0, 0.51)).normalized()
 CELLS = {"depth": (0, 0.5, 0.5, 1), "heading": (0.5, 0.5, 1, 1), "speed": (0, 0, 0.5, 0.5), "clock": (0.5, 0, 1, 0.5)}
 CORNICE, HELM = 1.98, V((4.30, 0, 1.30))
@@ -118,12 +118,12 @@ def bulkhead(x, way, hole=0.0, z=0.6):
 
 
 def lining():
-    verts, faces, middle = netted((-3.5, -2.95, -0.75), (7.7, 2.95, 5.0), 0.085, LINING)
+    verts, faces, middle = netted((-3.5, -2.95, -0.75), (7.7, 2.95, 5.0), 0.060, LINING)
     x, z = middle[:, 0], middle[:, 2]
     keep = (x > AFTER - 0.02) & (x < BOW + 0.02) & (z > FLOOR - 0.05)
     for px, pz in PORTS:
         for s in SIDES:
-            keep &= np.linalg.norm(middle - np.array([px, s * half_at(px, pz), pz]), axis=1) > PORT_R + 0.05
+            keep &= np.linalg.norm(middle - np.array([px, s * half_at(px, pz), pz]), axis=1) > PORT_R + 0.060
     high = z > CORNICE
     lay("paper", verts, faces[keep & ~high][:, ::-1])
     lay("ceiling", verts, faces[keep & high][:, ::-1])
@@ -151,14 +151,31 @@ def screwed(r, count, z, size, mat="mint"):
             f.box("dark", (0, 0, size * 0.35), (size * 1.6, size * 0.24, size * 0.10), 0.001, 1)
 
 
+def settled(x, z, s, r, high, sides=72):
+    """a ring round a port, lying on the curved wall"""
+    n = -V(normal(x, z, s, LINING))
+    rise = (UP - n * UP.dot(n)).normalized().z
+    return [wallpoint(x + r * math.cos(a), z + r * math.sin(a) * rise, s, high) for a in np.linspace(0, math.tau, sides, endpoint=False)]
+
+
 def ports():
     for x, z in PORTS:
         for s in SIDES:
-            with hung(x, z, s):
-                r = PORT_R
-                hoop("orange", (0, 0, 0), (0, 0, 1), [(r + 0.04, 0.02), (r + 0.015, 0.0), (r - 0.012, -0.06), (r - 0.012, -0.30)], 56)
-                hoop("gilt", (0, 0, 0), (0, 0, 1), [(r + 0.108, -0.03), (r + 0.108, 0.028), (r + 0.098, 0.040), (r + 0.030, 0.042), (r + 0.010, 0.026), (r + 0.005, -0.01)], 56)
-                screwed(r + 0.066, 12, 0.041, 0.019)
+            r, outside = PORT_R, wallpoint(x, z, s, -1.0)
+            plating = (breadth(x, z) - half_at(x, z)) * abs(normal(x, z, s, LINING)[1])
+            n = wallpoint(x, z, s, 1.0) - wallpoint(x, z, s, 0.0)
+            up = (UP - n * UP.dot(n)).normalized()
+            along = V((1, 0, 0)) - n * n.x
+            glazed = [wallpoint(x, z, s, -plating) + (along * math.cos(a) + up * math.sin(a)) * (r - 0.012) for a in np.linspace(0, math.tau, 72, endpoint=False)]
+            sheet("orange", [settled(x, z, s, r + 0.035, 0.020), settled(x, z, s, r + 0.012, 0.004), settled(x, z, s, r - 0.004, -0.030), glazed], wallpoint(x, z, s, -0.08), flip=True, closed=True)
+            sheet("gilt", [settled(x, z, s, r + off, high) for off, high in ((0.110, -0.03), (0.110, 0.024), (0.106, 0.034), (0.098, 0.040), (0.034, 0.042), (0.020, 0.037), (0.010, 0.026), (0.004, -0.01))], outside, closed=True)
+            for k in range(12):
+                a = math.tau * (k + 0.5) / 12
+                with hung(x + (r + 0.066) * math.cos(a), z + (r + 0.066) * math.sin(a) * up.z, s, 0.041):
+                    with f.turned((0, 0, 0), "Z", 57 * k % 180):
+                        size = 0.019
+                        f.lathe("mint", (0, 0, -0.004), (0, 0, size * 0.35), [(size, 0), (size * 0.92, 0.7), (size * 0.6, 1)], 16)
+                        f.box("dark", (0, 0, size * 0.35), (size * 1.6, size * 0.24, size * 0.10), 0.001, 1)
     with f.wall((BOW, 0, SILL), (0, -1, 0), UP):
         r = WINDOW_R
         hoop("orange", (0, 0, 0), (0, 0, 1), [(r + 0.05, 0.03), (r + 0.01, 0.0), (r - 0.05, -0.12), (r - 0.06, -0.26)], 112)
@@ -186,6 +203,10 @@ def console():
             f.surround("mint", (0, 0, 0), 0.40, 0.17, 0.06, [(0, -0.01), (0, 0.012), (0.012, 0.018), (0.024, 0.010), (0.024, -0.01)], 6)
             for k in range(4):
                 f.box("dark", (0, -0.055 + 0.037 * k, 0.004), (0.30, 0.012, 0.006), 0.002, 1)
+
+
+desk_at = lambda x, y: 0.13 + (x - brim(y) - 0.02) * 0.14 / 0.53
+cowl = lambda y: brim(y) + 0.62
 
 
 def on_desk(y, back):
@@ -236,10 +257,18 @@ def controls():
     for cell, y, r in (("speed", -0.50, 0.150), ("heading", 0.0, 0.175), ("depth", 0.50, 0.150)):
         dial_pod(cell, y, r)
     for name, at in LEVERS.items():
-        for t in (-0.050, 0.050):
-            with f.wall(at + V((0, t, -0.02)), FORE, UP):
-                outline = rounded([(0.20, -0.06, 0.02), (0.20, 0.02, 0.02), (0.12, 0.120, 0.06), (-0.12, 0.120, 0.06), (-0.20, 0.02, 0.02), (-0.20, -0.06, 0.02)], 5)
-                f.prism("mint", [(p.x, p.y) for p in outline], -0.014, 0.014, 0.004, 2)
+        slope = V((0.53, 0, 0.14)).normalized()
+        with f.wall((at.x, at.y, desk_at(at.x, at.y)), slope, V((-slope.z, 0, slope.x))):
+            f.box("mint", (0, 0.004, 0), (0.50, 0.036, 0.20), 0.012, 2)
+            f.box("dark", (0, 0.024, 0), (0.36, 0.006, 0.060), 0.002, 1)
+            for u in (-0.215, 0.215):
+                for w in (-0.070, 0.070):
+                    f.lathe("steel", (u, 0.020, w), (u, 0.030, w), [(0.014, 0), (0.012, 0.6), (0.006, 1)], 14)
+            for t in (-0.050, 0.050):
+                outline = rounded([(0.19, 0.0, 0.01), (0.19, 0.045, 0.02), (0.11, 0.135, 0.06), (-0.11, 0.135, 0.06), (-0.19, 0.045, 0.02), (-0.19, 0.0, 0.01)], 5)
+                with f.turned((0, 0, t)):
+                    f.prism("mint", [(p.x, p.y) for p in outline], -0.012, 0.012, 0.004, 2)
+        f.rod("steel", at + V((0, -0.075, 0)), at + V((0, 0.075, 0)), 0.014, 16)
         f.lathe(name, at, at + UP * 0.30, [(0.030, 0), (0.024, 0.4), (0.018, 0.8), (0.026, 1)], 18)
         ball(name, at + UP * 0.36, 0.090, 20, 32)
     knob_panel(-1.38, 0.24, 3, 5, ("red", "white", "sky", "lilac", "orange"))
@@ -256,13 +285,13 @@ def controls():
             with on_desk(y, 0.14 + 0.11 * k):
                 f.lathe("white", (0, 0, -0.005), (0, 0, 0.018), [(0.040, 0), (0.038, 0.6), (0.030, 1), (0.026, 0.8)], 24)
                 ball(mat, (0, 0, 0.010), 0.026, 10, 18)
-    for foot, way, long, r in (((6.18, 1.02, 0.47), (-0.30, -0.30, 1), 0.22, 0.085), ((6.10, 1.30, 0.42), (-0.55, -0.22, 0.9), 0.30, 0.105), ((5.98, 1.62, 0.38), (-0.65, -0.35, 0.8), 0.22, 0.080), ((6.18, -1.04, 0.47), (-0.30, 0.25, 1), 0.24, 0.095), ((6.08, -1.36, 0.41), (-0.60, 0.25, 0.9), 0.30, 0.080)):
-        ball_lever(foot, way, long, r)
+    for y, way, long, r in ((1.16, (-0.15, 0.06, 1), 0.22, 0.085), (1.40, (-0.40, -0.04, 1), 0.30, 0.100), (1.65, (-0.20, -0.08, 1), 0.20, 0.078), (-1.17, (-0.20, -0.06, 1), 0.24, 0.092), (-1.44, (-0.45, 0.05, 1), 0.28, 0.080)):
+        ball_lever((cowl(y), y, 0.44), way, long, r)
     for s in SIDES:
         rows = []
         for t in np.linspace(0, 1, 24):
             y = s * lerp(0.92, 1.80, t)
-            x, swell_ = brim(y) + 0.62, 0.115 * (1 + 0.10 * (math.sin(t * 24 * math.pi / 2) > 0))
+            x, swell_ = cowl(y), 0.115 * min(1, 0.80 + 4 * min(t, 1 - t))
             rows.append([V((x + swell_ * math.cos(a), y, 0.255 + 1.7 * swell_ * max(math.sin(a), -0.2))) for a in np.linspace(-0.4, math.pi + 0.4, 18)])
         sheet("mint", rows, (6.0, s * 1.36, 0.1))
         for ring in (rows[0], rows[-1]):

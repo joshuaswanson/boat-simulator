@@ -517,6 +517,15 @@ function decks(deck) {
   return createField(Float32Array.from({ length: deck.top.length * 2 }, (_, i) => (i % 2 && deck.hooded[i >> 1] ? deck.below : deck.top)[i >> 1] / 1000), deck.columns, deck.rows, THREE.RGFormat)
 }
 
+function keelOf({ length, bottom, top, columns, rows, half }) {
+  return Array.from({ length: 28 }, (_, i) => {
+    const c = Math.round((columns - 1) * (1 - i / 27))
+    let r = 0
+    while (r < rows - 1 && half[r * columns + c] < 0.05) r++
+    return { x: length * c / (columns - 1), y: bottom + (top - bottom) * r / (rows - 1) }
+  })
+}
+
 export const lace = { value: foamLace() }
 
 let ripples, rings, farRings, shipRings
@@ -532,11 +541,22 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
     ...haze, ...clearness,
     ...washed, ...beneath, ...(small || ship ? nearby : {}), uImmersed: immersed, uSolid: { value: decks(deck) }, uSolidSpan: { value: new THREE.Vector4(deck.start - deck.cell / 2, -deck.cell * deck.rows / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows)) },
     uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uStill: weather.uniforms.uStill, uCalm: weather.uniforms.uCalm, uLight: { value: light }, uRipples: { value: ripples }, uLace: lace, uHalf: { value: half },
-    uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
+    uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uLifted: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
     uWave: { value: WAVES.map(w => new THREE.Vector4(w.x, w.z, w.k, w.amplitude)) },
     uBreaker: { value: new THREE.Vector4() }, uBreakerSize: { value: new THREE.Vector3(0, 6, 0) },
     uPhase: { value: WAVES.map(() => 0) }, uDrift: { value: origin }, uSheer: { value: sheer },
     uWakeBounds: { value: new THREE.Vector4() }, uWakeWay: { value: 0 }, uWakeAhead: { value: Math.min(hull.length * 0.5, 14) }, uRolling: { value: SWELL.map(() => new THREE.Vector4()) }, uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector4()) },
+  }
+  const keel = ship?.lifts ? keelOf(hull) : undefined, spot = new THREE.Vector3()
+  function liftedClear(boat) {
+    let ahead
+    for (const { x, y } of keel) {
+      boat.localToWorld(spot.set(x, y, 0))
+      const dry = spot.y - seenHeight(spot.x, spot.z)
+      if (dry < 0) return hull.length - (ahead ? THREE.MathUtils.lerp(x, ahead.x, dry / (dry - ahead.dry)) : x)
+      ahead = { x, dry }
+    }
+    return hull.length
   }
   const legs = hull.legs ? { LEGS: hull.legs } : {}, LEGS_GLSL = legsGlsl(hull.legs ?? 1)
   const greatShip = ship ? greatShipGlsl(TRAIL, ship) : ''
@@ -1112,8 +1132,8 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
   return {
     mesh: surface,
     update(t, boat, slam, trail, speed = 0) {
-      const steady = uniforms.uWakeWay.value
-      uniforms.uWakeWay.value += (Math.abs(speed) - steady) * (1 - Math.exp(-(Math.abs(speed) > steady + 1.5 ? 1.5 : 0.25) * THREE.MathUtils.clamp(t - uniforms.uTime.value, 0, 0.1)))
+      const steady = uniforms.uWakeWay.value, sinceLast = THREE.MathUtils.clamp(t - uniforms.uTime.value, 0, 0.1)
+      uniforms.uWakeWay.value += (Math.abs(speed) - steady) * (1 - Math.exp(-(Math.abs(speed) > steady + 1.5 ? 1.5 : 0.25) * sinceLast))
       swell.runs = vast
       thicken(light, pour => (vast ? 2 + 3 * pour : 1) * (hull.legs ? 1 + 1.6 * pour : 1), farthest)
       if (vast) SWELL.forEach((w, i) => { uniforms.uRolling.value[i].set(w.x * w.k, w.z * w.k, w.amplitude, w.phase) })
@@ -1132,6 +1152,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       uniforms.uBreakerSize.value.set(breaker.height, breaker.front, breaker.curl)
       uniforms.uToBoat.value.copy(boat.matrixWorld).invert()
       uniforms.uSlam.value = slam
+      if (keel) uniforms.uLifted.value = THREE.MathUtils.damp(uniforms.uLifted.value, liftedClear(boat), 14, sinceLast)
     },
   }
 }

@@ -741,11 +741,6 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       varying vec3 vBody;
       #endif
 
-      #ifdef SHIP
-      const float PLUME = 3.0 * SIZE;
-      #else
-      const float PLUME = 0.8;
-      #endif
       float trailing(vec2 at) {
         float nearest = 1e3, aft = 0.0, power = 0.0;
         for (int i = 0; i < ${TRAIL - 1}; i++) {
@@ -894,10 +889,10 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
           #ifndef ABOARD
           if (far < 260.0) {
             vec2 astray = world + 0.9 * vec2(vnoise(world * 0.7), vnoise(world * 0.7 + 19.0)) + 0.25 * vec2(vnoise(world * 2.9), vnoise(world * 2.9 + 7.0));
-            float web = texture2D(uLace, astray / 4.3).r * 0.26 + texture2D(uLace, astray.yx / 1.3 + 0.3).r * 0.24 + texture2D(uLace, astray / 0.61 + 0.7).r * 0.14 + 0.36 * (vnoise(astray * 0.8) * 0.45 + vnoise(astray * 2.3) * 0.33 + vnoise(astray * 6.1) * 0.22), hanging = 0.0, thinning = 0.55, slope = 1.0 / max(-toEye.y, 0.16);
+            float web = texture2D(uLace, astray / 4.3).r * 0.26 + texture2D(uLace, astray.yx / 1.3 + 0.3).r * 0.24 + texture2D(uLace, astray / 0.61 + 0.7).r * 0.14 + 0.36 * (vnoise(astray * 0.8) * 0.45 + vnoise(astray * 2.3) * 0.33 + vnoise(astray * 6.1) * 0.22), hanging = 0.0, thinning = 0.55, slope = 1.0 / max(-toEye.y, 0.16), plume = clamp(uHull.x * 0.0125, 0.5, 3.0);
             float froth = 0.0;
             for (int i = 0; i < 4; i++) {
-              vec3 down = toEye * slope * PLUME * float(i * i) / 9.0;
+              vec3 down = toEye * slope * plume * float(i * i) / 9.0;
               vec2 under = vPos.xz + down.xz;
               #ifdef SHIP
               float cloudy, found = shipFoam(b + mat3(uToBoat) * down, under, web, uTrail, far, cloudy);
@@ -908,7 +903,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
               if (max(abs(under.x), abs(under.y)) < 5.0) { float stirred = clamp(pondAt(under + uDrift).b, 0.0, 1.0); cloudy = max(cloudy, stirred); found = max(found, stirred * web * 1.6); }
               #endif
               if (i < 2) froth += (i == 0 ? 0.62 : 0.38) * clamp(found, 0.0, 1.0);
-              hanging += thinning * clamp(cloudy, 0.0, 1.0) * (0.55 + 0.9 * vnoise((under + uDrift) * 0.9 / PLUME + float(i) * 3.7));
+              hanging += thinning * clamp(cloudy, 0.0, 1.0) * (0.55 + 0.9 * vnoise((under + uDrift) * 0.9 / plume + float(i) * 3.7));
               thinning *= 0.62;
             }
             vec3 aglow = murk(vec3(0.0, 1.0, 0.0)) * vec3(1.25, 1.12, 1.05) + 0.035;

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createRope } from './raft-rope.js'
 import { seenHeight, weather, WIND } from './sea.js'
 
 const { clamp } = THREE.MathUtils
@@ -10,14 +11,14 @@ const POSTS = [{ x: 1.22, z: 0, r: 0.06 }, { x: 0.76, z: 1.32, r: 0.08 }, { x: -
 const KINDS = {
   crate: { x: 0.62, z: -0.42, size: 0.26, grips: 0.52, slides: 0.38, sail: 0.004, weight: 5 },
   coconuts: { x: 0.47, z: 0.60, size: 0.24, grips: 0.27, slides: 0.12, sail: 0.003, weight: 6, rolls: 0.19 },
-  coil: { x: -0.53, z: -0.72, size: 0.18, grips: 0.58, slides: 0.44, sail: 0.002, weight: 3 },
+  coil: { x: -0.53, z: -0.72, size: 0.18, grips: 0.58, slides: 0.44, sail: 0.002, weight: 3, uncoils: 0.10 },
   bowl: { x: -0.72, z: -0.28, size: 0.07, grips: 0.34, slides: 0.22, sail: 0.012, weight: 0.4 },
   otherBowl: { x: -1.12, z: 0.62, size: 0.07, grips: 0.36, slides: 0.24, sail: 0.012, weight: 0.4 },
 }
 const BEDDING = { size: 0.08, grips: 0.70, slides: 0.45, sail: 0.012, weight: 0.15, loose: true }
 export const LOOSE = new Set(['board', 'cord', 'husk', 'shell', 'leaf'])
 
-function pieces({ geometry }) {
+export function pieces({ geometry }) {
   const { rest } = geometry.attributes, { array: corners } = geometry.index, parent = Int32Array.from({ length: rest.count }, (_, i) => i), welded = new Map()
   const root = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i }
   for (let i = 0; i < rest.count; i++) {
@@ -42,7 +43,7 @@ function pieces({ geometry }) {
 
 const nearest = (piece, among) => among.reduce((best, item) => Math.hypot(piece.x - item.x, piece.z - item.z) < Math.hypot(piece.x - best.x, piece.z - best.z) ? item : best)
 
-export function createCargo(parts, parent, ship, wreckage, splash) {
+export function createCargo(parts, root, parent, ship, wreckage, splash) {
   const items = Object.values(KINDS).map(kind => ({ ...kind, meshes: new Map() }))
   const straw = Array.from({ length: TUFTS }, (_, i) => ({ ...BEDDING, x: 0.02 + 0.34 * ((i % 3) - 1), z: -0.12 + 0.26 * (Math.floor(i / 3) - 1), meshes: new Map() }))
   for (const part of parts) {
@@ -74,13 +75,18 @@ export function createCargo(parts, parent, ship, wreckage, splash) {
     return { ...item, group, parent, home, points, deep, floor: home.y - deep, flat: new THREE.Vector3(0, 1, 0), at: new THREE.Vector3(), going: new THREE.Vector3(), spin: 0, was: new THREE.Vector3(), felt: new THREE.Vector3(), dragged: 0, leaving: new THREE.Vector3() }
   })
   for (const part of parts) part.removeFromParent()
+  const coil = cargo.find(({ uncoils }) => uncoils), [[cord, turns]] = coil.meshes, { rest, uv1 } = cord.geometry.attributes
+  const top = turns.flat().reduce((best, corner) => rest.getY(corner) > rest.getY(best) ? corner : best)
+  const rope = createRope(root, ship, cord.material, { floor: coil.floor, lit: [uv1.getX(top), uv1.getY(top)], points: 84, link: 0.11, thick: 0.0125 })
 
   function restow() {
+    rope.stow()
     for (const item of cargo) {
       item.at.copy(item.home).setY(0)
       item.going.set(0, 0, 0)
       item.group.position.copy(item.home)
       item.group.quaternion.identity()
+      item.group.visible = true
       Object.assign(item, { adrift: false, sliding: false, spin: 0, settled: false })
     }
   }
@@ -200,6 +206,14 @@ export function createCargo(parts, parent, ship, wreckage, splash) {
       if (item.adrift) continue
       pushed(item, dt)
       if (!item.sliding) continue
+      if (item.uncoils && Math.hypot(item.at.x - item.home.x, item.at.z - item.home.z) > item.uncoils) {
+        item.adrift = true
+        item.group.position.set(item.at.x, item.floor + item.at.y - lowest(item), item.at.z)
+        item.group.updateWorldMatrix(true, false)
+        rope.loosen(item)
+        item.group.visible = false
+        continue
+      }
       const { at, going } = item, aboard = Math.abs(at.z) < EDGE.side && at.x > EDGE.aft && at.x < EDGE.fore
       if (aboard) {
         kerbed(item)
@@ -225,13 +239,14 @@ export function createCargo(parts, parent, ship, wreckage, splash) {
 
   restow()
   return {
-    items: cargo, restow,
+    items: cargo, rope, restow,
     update(dt) {
       for (const item of cargo) if (!item.adrift) feel(item, Math.max(dt, 1e-3))
       const n = Math.max(1, Math.ceil(dt / STEP))
       for (let i = 0; i < n; i++) advance(dt / n)
       for (const item of cargo) if (!item.adrift && item.sliding) item.group.position.set(item.at.x, item.floor + item.at.y - lowest(item), item.at.z)
       fendOff()
+      rope.update(dt)
     },
   }
 }

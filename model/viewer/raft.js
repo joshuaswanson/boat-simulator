@@ -10,6 +10,7 @@ import { LOOSE, createCargo } from './raft-cargo.js'
 import { DRIVE, Raft } from './raft-motion.js'
 import { paintCanvas } from './raft-paint.js'
 import { LANTERN, OAR, SAIL, SEAT, STERN, THOLE, deck, hull } from './raft-plan.js'
+import { createRigging } from './raft-rigging.js'
 import { rememberRest, skin, worn } from './raft-skin.js'
 import { WIND, createWash, seenHeight, weather } from './sea.js'
 import { rainfall } from './weather.js'
@@ -33,7 +34,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   const point = new THREE.Vector3(), velocity = new THREE.Vector3(), tip = new THREE.Vector3(), neck = new THREE.Vector3(), way = new THREE.Vector3(), feather = new THREE.Quaternion(), scratch = new THREE.Vector4()
   const swing = { x: 0, z: 0, dx: 0, dz: 0, was: new THREE.Vector3(), pull: new THREE.Vector3(), turn: new THREE.Quaternion() }
   const hung = Object.fromEntries(['port', 'starboard', 'lantern', 'sail'].map(name => [name, new THREE.Group()])), flow = { volume: 0, stir: 0 }
-  let sounder, mirror, pond, wreckage, pieces, cargo, slam = 0, sinceSplash = 9, lostFor = 0, frayed = 0, flicker = 1
+  let sounder, mirror, pond, wreckage, pieces, cargo, rigging, slam = 0, sinceSplash = 9, lostFor = 0, frayed = 0, flicker = 1
   const worked = [0, 0]
   fromStern.position.x = STERN
   model.position.x = -STERN
@@ -137,6 +138,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     if (!sail.adrift && frayed > 1) {
       sail.adrift = true
       ship.sailing = 0
+      rigging.part()
       wreckage.release(sail)
       sound.splash(0.5)
     }
@@ -183,6 +185,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
 
   return {
     get cargo() { return cargo },
+    get rigging() { return rigging },
     ship, washed, root, model: fromStern, aboardWater,
     get slam() { return slam },
     get wrecked() { return lostFor > SECONDS_BEFORE_ANOTHER },
@@ -209,7 +212,8 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       const oar = group => ({ group, parent: whole, home: group.position.clone(), flat: new THREE.Vector3(0, 1, 0) })
       pieces = { port: oar(hung.port), starboard: oar(hung.starboard), sail: { group: hung.sail, parent: whole, home: hung.sail.position.clone(), flat: new THREE.Vector3(1, 0, 0) } }
       wreckage = createWreckage(root, ship)
-      cargo = createCargo(loose, whole, ship, wreckage, (level, pan) => sound.splash(level, pan))
+      rigging = createRigging(moving.find(([, part]) => part.material.name === 'sparlash')[1], hung.sail, root, ship)
+      cargo = createCargo(loose, root, whole, ship, wreckage, (level, pan) => sound.splash(level, pan))
       pond = createPond(renderer)
       sounder = createSounder(renderer, root, root)
       mirror = createMirror(renderer, scene, root, [], { sunlit: true })
@@ -225,6 +229,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       for (const piece of Object.values(pieces)) piece.adrift = false
       ship.renew()
       cargo.restow()
+      rigging.rig()
       slam = lostFor = frayed = worked[0] = worked[1] = 0
     },
     sound(camera) {
@@ -237,6 +242,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       comeAdrift(dt)
       cargo.update(dt)
       wreckage.update(dt)
+      rigging.update(dt)
       rattle(t, dt)
       sway(t, dt)
       pull(dt)

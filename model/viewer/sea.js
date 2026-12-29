@@ -140,11 +140,22 @@ export function waterFlow(x, z, flow) {
 
 export const submerged = { value: 0 }
 const MURK = [0.016, 0.056, 0.057], CLARITY = 0.05
-export const clearness = { waterSeen: { value: new Float32Array([CLARITY, 1, 1]) } }
-const murkiness = () => MURK.map(c => c * (1 + 0.5 * weather.fair))
-const GLOOM_GLSL = /* glsl */'uniform vec3 waterSeen;\nfloat gloom(vec3 d) { return waterSeen.z * (d.y > 0.0 ? 1.0 + 1.6 * d.y : 1.0 + 0.9 * max(d.y * 1.8, -1.0)); }'
+const SUNLIT = { up: [0.050, 0.330, 0.520], level: [0.005, 0.074, 0.165], down: [0.0004, 0.0045, 0.018] }
+export const clearness = { waterSeen: { value: new Float32Array([CLARITY, 1, 1]) }, waterHues: { value: new Float32Array(9) } }
+export const sunlit = () => THREE.MathUtils.clamp((9 - weather.force) / 8, 0, 1) ** 1.25
 export const MURK_GLSL = /* glsl */`
-  vec3 murk(vec3 d) { return vec3(${MURK.join(', ')}) * (1.0 + 0.5 * uFair) * gloom(d); }`
+  uniform vec3 waterSeen;
+  uniform mat3 waterHues;
+  vec3 murk(vec3 d) { return waterSeen.z * (d.y > 0.0 ? mix(waterHues[1], waterHues[0], d.y) : mix(waterHues[1], waterHues[2], min(-2.3 * d.y, 1.0))); }`
+
+function tint(depth) {
+  const { lerp } = THREE.MathUtils, bright = sunlit(), gloomy = 1.25 - 0.65 * THREE.MathUtils.smoothstep(weather.force, 6, 12), left = Math.exp(-Math.max(depth, 0) / 42), hues = clearness.waterHues.value
+  MURK.forEach((stormy, i) => [2.6 * stormy, stormy, 0.1 * stormy].forEach((storm, k) => {
+    const clear = [SUNLIT.up, SUNLIT.level, SUNLIT.down][k][i] * left ** [1.7, 1.1, 0.8][i]
+    hues[3 * k + i] = lerp(storm * gloomy, clear, bright)
+  }))
+}
+tint(0)
 
 const haze = { hazeAir: { value: new Float32Array(4) }, hazeSun: { value: new Float32Array(3) }, hazeFlash: { value: new Float32Array(3) } }
 const HAZE_GLSL = /* glsl */`
@@ -190,7 +201,7 @@ Object.assign(THREE.ShaderChunk, {
       uniform vec3 fogColor;
       uniform float fogDensity;
       varying vec3 vFogView;
-      ${GLOOM_GLSL}
+      ${MURK_GLSL}
       ${HAZE_GLSL}
     #endif`,
   fog_fragment: /* glsl */`
@@ -204,7 +215,7 @@ Object.assign(THREE.ShaderChunk, {
       gl_FragColor.rgb = mix(linearToOutputTexel(fogAir).rgb, gl_FragColor.rgb, mix(seenThroughHaze(fogReach), 1.0, fogDensity / waterSeen.x));
       #ifndef DRY_INSIDE
       if (fogDensity > 0.0) {
-        vec4 fogWater = vec4(fogColor * gloom(fogToward), 1.0);
+        vec4 fogWater = vec4(murk(fogToward), 1.0);
         #ifdef TONE_MAPPING
           fogWater.rgb = toneMapping(fogWater.rgb);
         #endif
@@ -221,10 +232,12 @@ export function createMurk() {
   return {
     fog,
     update(depth, { clarity = CLARITY, loss = 1, darkening = 0 } = {}) {
-      clearness.waterSeen.value.set([clarity, loss, Math.exp(-darkening * Math.max(depth, 0))])
+      const clearer = 1 - 0.3 * sunlit()
+      clarity *= clearer
+      tint(depth)
+      clearness.waterSeen.value.set([clarity, loss * clearer, Math.exp(-darkening * Math.max(depth, 0))])
       submerged.value = THREE.MathUtils.smoothstep(depth, -0.2, -0.05)
       fog.density = clarity * THREE.MathUtils.smoothstep(depth, 0, 0.18)
-      fog.color.setRGB(...murkiness(), THREE.SRGBColorSpace)
     },
   }
 }
@@ -494,7 +507,7 @@ const HULL_GLSL = /* glsl */`
     return texture2D(uHalf, clamp(uv, 0.01, 0.99)).r;
   }`
 
-export const createWash = () => ({ uFoundered: { value: false }, uSwell: { value: null }, uSwellAt: { value: new THREE.Vector4() }, uDrowned: { value: null }, uOverRail: { value: Array.from({ length: RAIL_STATIONS }, () => new THREE.Vector3(-1, -1, -1)) } })
+export const createWash = () => ({ uFoundered: { value: false }, uOpenBow: { value: 1e6 }, uSwell: { value: null }, uSwellAt: { value: new THREE.Vector4() }, uDrowned: { value: null }, uOverRail: { value: Array.from({ length: RAIL_STATIONS }, () => new THREE.Vector3(-1, -1, -1)) } })
 
 function decks(deck) {
   return createField(Float32Array.from({ length: deck.top.length * 2 }, (_, i) => (i % 2 && deck.hooded[i >> 1] ? deck.below : deck.top)[i >> 1] / 1000), deck.columns, deck.rows, THREE.RGFormat)
@@ -693,8 +706,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       uniform mat4 projectionMatrix;
       ${BENEATH_GLSL}
       uniform bool uImmersed;
-      uniform float uHurricane;
-      ${GLOOM_GLSL}
+      uniform float uHurricane, uOpenBow;
       ${MURK_GLSL}
       uniform sampler2D uRipples, uLace, uSolid, uDrowned;
       ${HULL_GLSL}
@@ -739,7 +751,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         if (upright && b.y > uHull.y && b.y < uHull.z && b.x > 5.7 && abs(b.z) < halfBreadth(b) - 0.35) discard;
         hb = -1.0;
         #elif defined(SHIP)
-        if (upright && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x && abs(b.z) < halfBreadth(vec3(b.x, min(b.y, rail(b.x)), 0.0)) - 0.03) {
+        if (upright && b.x < uOpenBow && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x && abs(b.z) < halfBreadth(vec3(b.x, min(b.y, rail(b.x)), 0.0)) - 0.03) {
           float floor_ = texture2D(uSolid, deckAt).r;
           #ifdef UNDECKED
           #ifdef DIVES
@@ -1039,7 +1051,6 @@ export function createSky(light) {
     vertexShader: `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }`,
     fragmentShader: /* glsl */`
       ${SKY_GLSL}
-      ${GLOOM_GLSL}
       ${MURK_GLSL}
       uniform float uTime, uSubmerged;
       varying vec3 vDir;

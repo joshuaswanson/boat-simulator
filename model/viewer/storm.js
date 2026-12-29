@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { clearTheCard } from './ashore.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { createMurk, createSea, createSky, flash, seenHeight, squall, submerged, updateSquall, setForce, weather } from './sea.js'
+import { createMurk, createSea, createSky, flash, seenHeight, squall, submerged, sunlit, updateSquall, setForce, weather } from './sea.js'
+import { createSunShafts } from './sun-shafts.js'
 import { createSpray, createSpindrift, createRain, shelter } from './weather.js'
 import { createLightning } from './lightning.js'
 import { createHelmView } from './helm.js'
@@ -34,7 +35,7 @@ const sky = createSky(LIGHT)
 const skyOnly = new THREE.Scene()
 const reflections = new THREE.PMREMGenerator(renderer)
 const ambient = new THREE.HemisphereLight(0xb9c6cf, 0x3b4c50, 1)
-const murk = createMurk()
+const murk = createMurk(), shafts = createSunShafts(LIGHT)
 scene.fog = murk.fog
 scene.environmentIntensity = 1.55
 scene.add(ambient)
@@ -114,7 +115,7 @@ async function fitOut({ vessel, framing }, progress) {
   return createSea(hull, deck, LIGHT, vessel.washed, vessel.aboardWater.surface, framing.farthest)
 }
 let { name: berthed, framing, vessel, helm } = await hire(FIRST), { ship } = vessel, boat = ship.group, sea
-const aboutShip = { velocity: drift, get heading() { return ship.heading }, get room() { return framing.room ?? 0 } }
+const aboutShip = { velocity: drift, get heading() { return ship.heading }, get room() { return framing.room ?? 0 }, get beam() { return framing.beam ?? this.room }, get keel() { return framing.keel ?? 3 }, get speed() { return Math.abs(ship.speed) }, get deep() { return ship.deep ?? 0 } }
 function frameBoat() {
   aimSun()
   controls.minDistance = framing.nearest
@@ -261,7 +262,7 @@ again.addEventListener('click', () => { vessel.renew(); fitDepthDial(); again.bl
 const lightning = createLightning(sound.thunder)
 const lens = createLens()
 const waterline = createWaterline()
-scene.add(spray.points, rain.lines, ...lens.meshes, waterline.mesh, ...lightning.objects)
+scene.add(shafts.mesh, spray.points, rain.lines, ...lens.meshes, waterline.mesh, ...lightning.objects)
 
 document.body.classList.toggle('touch', touchFirst)
 addEventListener('pointerdown', e => { if (e.pointerType === 'touch') document.body.classList.add('touch') }, true)
@@ -437,9 +438,10 @@ let swamped = false
 function dive(aboardWater) {
   const depth = seenHeight(camera.position.x, camera.position.z) - camera.position.y
   murk.update(depth, framing.water)
+  shafts.update(depth, camera)
   immersed.value = depth > 0
   waterline.hide()
-  under.style.opacity = clamp(depth * 3, 0, 0.5)
+  under.style.opacity = clamp(depth * 3, 0, 0.5) * (1 - sunlit())
   spray.points.visible = rain.lines.visible = depth < 0
   for (const mesh of aboardWater.meshes) mesh.material.visible = depth < 0
   if (depth > 0 !== swamped && Math.abs(depth) > 0.03) {
@@ -489,7 +491,7 @@ async function start() {
     vessel.advance(t, dt, auto ? ship.autopilot() : pressed(HELM, -pad.push.x), auto ? ship.cruise ?? 1 : pressed(THROTTLE, pad.push.y))
     if (!framing.makesItsOwnSpray) spindrift()
     if (sailing) {
-      dolphins.update(dt, camera)
+      dolphins.update(dt, aboard ? helm.camera : camera)
       whale.update(dt, aboard ? helm.camera : camera)
     }
     spray.update(dt)
@@ -545,6 +547,7 @@ async function start() {
       if (framing.windowed && depth > 0) shark.update(paused ? 0 : dt, depth, helm.camera)
       else shark.hide()
       murk.update(framing.windowed ? depth : ABOVE_WATER, framing.water)
+      shafts.update(framing.windowed ? depth : ABOVE_WATER, helm.camera)
       immersed.value = depth > 0
       for (const mesh of aboardWater.meshes) mesh.material.visible = true
       spray.points.visible = rain.lines.visible = !framing.windowed || depth < 0

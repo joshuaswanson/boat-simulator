@@ -146,6 +146,39 @@ const MURK_GLSL = /* glsl */`
   ${GLOOM_GLSL}
   vec3 murk(vec3 d) { return vec3(${MURK.join(', ')}) * (1.0 + 0.5 * uFair) * gloom(d); }`
 
+const haze = { hazeAir: { value: new Float32Array(4) }, hazeSun: { value: new Float32Array(3) }, hazeFlash: { value: new Float32Array(3) } }
+const HAZE_GLSL = /* glsl */`
+  uniform vec4 hazeAir;
+  uniform vec3 hazeSun, hazeFlash;
+  float seenThroughHaze(float far) { return exp(-pow(far / hazeAir.w, 1.35)); }
+  vec3 hazeToward(vec3 d) {
+    vec2 at = normalize(d.xz + 1e-5);
+    return hazeAir.rgb + vec3(0.34, 0.32, 0.27) * hazeSun.z * pow(max(dot(at, hazeSun.xy), 0.0), 5.0) + vec3(0.50, 0.60, 0.88) * hazeFlash.z * (exp(14.0 * dot(at, hazeFlash.xy) - 14.0) + 0.10);
+  }`
+for (const { uniforms } of Object.values(THREE.ShaderLib)) if (uniforms.fogColor) Object.assign(uniforms, haze)
+
+const FAINT_AT = 0.62
+function thicken(light, clearing, farthest) {
+  const { fair, gale } = weather, pour = squall.value, { lerp, smoothstep } = THREE.MathUtils, level = Math.hypot(light.x, light.z)
+  const horizon = [[0.30, 0.60, 0.205], [0.335, 0.70, 0.228], [0.36, 0.78, 0.242]].map(([stormy, bright, rainy]) => lerp(lerp(stormy, bright, fair) * (1 - 0.38 * smoothstep(gale, 1, 2)), rainy, 0.75 * pour))
+  haze.hazeAir.value.set([...horizon, Math.max(lerp(560 - 130 * gale, 1500, fair) * (1 - 0.74 * pour) * clearing(pour), FAINT_AT * farthest)])
+  haze.hazeSun.value.set([light.x / level, light.z / level, Math.exp(-1) * (1 - 0.8 * pour)])
+  haze.hazeFlash.value.set([flash.value.x, flash.value.y, flash.value.z])
+}
+
+const LOST_IN_HAZE = { glow: 'gl_FragColor *= hazeLeft;', veil: /* glsl */`
+  vec4 hazeSeen = vec4(hazeAir.rgb, 1.0);
+  #ifdef TONE_MAPPING
+    hazeSeen.rgb = toneMapping(hazeSeen.rgb);
+  #endif
+  gl_FragColor.rgb = mix(linearToOutputTexel(hazeSeen).rgb, gl_FragColor.rgb, hazeLeft);` }
+export function hazed(material, kind = 'veil') {
+  const { fragmentShader } = material, end = fragmentShader.lastIndexOf('}')
+  material.uniforms = Object.assign(material.uniforms ?? {}, haze)
+  material.fragmentShader = `${HAZE_GLSL}\n${fragmentShader.slice(0, end)}\n  float hazeLeft = seenThroughHaze(1.0 / gl_FragCoord.w);\n  ${LOST_IN_HAZE[kind]}\n}`
+  return material
+}
+
 const CLEAR_OF_THE_HULL = '7.0'
 const BACKLIT = 0.75
 const LOSS_PER_METRE = [0.16, 0.035, 0.045]
@@ -158,12 +191,20 @@ Object.assign(THREE.ShaderChunk, {
       uniform float fogDensity;
       varying vec3 vFogView;
       ${GLOOM_GLSL}
+      ${HAZE_GLSL}
     #endif`,
   fog_fragment: /* glsl */`
     #ifdef USE_FOG
+      float fogReach = length(vFogView);
+      vec3 fogToward = transpose(mat3(viewMatrix)) * vFogView / fogReach;
+      vec4 fogAir = vec4(hazeToward(fogToward), 1.0);
+      #ifdef TONE_MAPPING
+        fogAir.rgb = toneMapping(fogAir.rgb);
+      #endif
+      gl_FragColor.rgb = mix(linearToOutputTexel(fogAir).rgb, gl_FragColor.rgb, mix(seenThroughHaze(fogReach), 1.0, fogDensity / ${CLARITY}));
+      #ifndef DRY_INSIDE
       if (fogDensity > 0.0) {
-        float fogReach = length(vFogView);
-        vec4 fogWater = vec4(fogColor * gloom(transpose(mat3(viewMatrix)) * vFogView / fogReach), 1.0);
+        vec4 fogWater = vec4(fogColor * gloom(fogToward), 1.0);
         #ifdef TONE_MAPPING
           fogWater.rgb = toneMapping(fogWater.rgb);
         #endif
@@ -171,6 +212,7 @@ Object.assign(THREE.ShaderChunk, {
         vec3 fogSeen = gl_FragColor.rgb * mix(vec3(1.0), ${BACKLIT} * exp(-vec3(${LOSS_PER_METRE.join(', ')}) * fogReach), fogDensity / ${CLARITY});
         gl_FragColor.rgb = mix(fogWater.rgb, fogSeen, exp(-pow(fogReach * fogDensity, 2.0)));
       }
+      #endif
     #endif`,
 })
 
@@ -460,7 +502,7 @@ function decks(deck) {
 export const lace = { value: foamLace() }
 
 let ripples, rings, farRings, shipRings
-export function createSea(hull, deck, light, washed, aboard) {
+export function createSea(hull, deck, light, washed, aboard, farthest) {
   ripples ??= rippleSlopes()
   rings ??= ringGrid(330, 420, growingRings(330, 2600))
   const small = hull.length < 6, vast = hull.length > 100, ship = GREAT_SHIPS[hull.kind] ?? (vast ? GREAT_SHIPS.carrier : undefined)
@@ -469,6 +511,7 @@ export function createSea(hull, deck, light, washed, aboard) {
   const half = createField(Float32Array.from(hull.half), hull.columns, hull.rows, THREE.RedFormat)
   const sheer = createField(Float32Array.from(hull.sheer), hull.columns, 1, THREE.RedFormat)
   const uniforms = {
+    ...haze,
     ...washed, ...beneath, ...(small || ship ? nearby : {}), uImmersed: immersed, uSolid: { value: decks(deck) }, uSolidSpan: { value: new THREE.Vector4(deck.start - deck.cell / 2, -deck.cell * deck.rows / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows)) },
     uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uLight: { value: light }, uRipples: { value: ripples }, uLace: lace, uHalf: { value: half },
     uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
@@ -632,6 +675,7 @@ export function createSea(hull, deck, light, washed, aboard) {
       #endif`,
     fragmentShader: /* glsl */`
       ${SKY_GLSL}
+      ${HAZE_GLSL}
       uniform float uTime;
       ${RAIN_GLSL}
       #ifdef SMALL
@@ -906,22 +950,16 @@ export function createSea(hull, deck, light, washed, aboard) {
         vec3 white = vec3(0.60, 0.64, 0.655) * (0.72 + 0.28 * n.y) + vec3(0.12, 0.11, 0.09) * max(dot(n, uLight), 0.0);
         c = mix(c, white * (0.82 + 0.25 * lace), clamp(foam, 0.0, 0.95));
 
-        float clearAir = mix(560.0 - 130.0 * uGale, 1500.0, uFair) * (1.0 - 0.74 * uPour);
         #ifdef LEGS
           if (far < 500.0) {
             vec3 between;
             c += rigLight(vPos, normalize(r), foam, meetsRig(vPos, normalize(uBlaze.xyz - vPos), between) ? 0.0 : 1.0);
           }
-          clearAir *= 1.0 + 1.6 * uPour;
         #endif
         #ifdef SHIP
           if (far < 200.0) c += shipGlow(b, foam);
         #endif
-        #ifdef VAST
-          clearAir *= 2.0 + 3.0 * uPour;
-        #endif
-        float haze = 1.0 - exp(-pow(far / clearAir, 1.35));
-        c = mix(c, skyBase(vec3(-toEye.x, 0.0, -toEye.z)), haze);
+        c = mix(hazeToward(-toEye), c, seenThroughHaze(far));
         gl_FragColor = vec4(c, held);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -959,6 +997,7 @@ export function createSea(hull, deck, light, washed, aboard) {
     mesh: surface,
     update(t, boat, slam, trail) {
       swell.runs = vast
+      thicken(light, pour => (vast ? 2 + 3 * pour : 1) * (hull.legs ? 1 + 1.6 * pour : 1), farthest)
       if (vast) SWELL.forEach((w, i) => { uniforms.uRolling.value[i].set(w.x * w.k, w.z * w.k, w.amplitude, w.phase) })
       uniforms.uGale.value = weather.gale
       uniforms.uFair.value = weather.fair

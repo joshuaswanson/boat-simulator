@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { worn } from './motoryacht-skin.js'
 import { LIT, PLAN } from './motoryacht/deck-plan.js'
+import { hazed } from './sea.js'
 
 const { clamp, damp, smoothstep } = THREE.MathUtils
 const SHEET = 4, BRIGHTEST_DAY = 0.055, OPEN_SKY = 0.91
@@ -60,11 +61,11 @@ function deckLight(x, y, z, out) {
 }
 
 function shadows(count) {
-  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), hazed(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     vertexShader: 'attribute vec3 lit;\nvarying vec2 vAt;\nvarying vec3 vLit;\nvoid main() { vAt = position.xz; vLit = lit; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
     fragmentShader: 'varying vec2 vAt;\nvarying vec3 vLit;\nvoid main() { vec2 edge = 1.0 - smoothstep(1.0 - 2.0 * vLit.yz, vec2(1.0), abs(vAt)); float dark = edge.x * edge.y * vLit.x; if (dark < 0.004) discard; gl_FragColor = vec4(0.012, 0.010, 0.008, dark); }',
-  }), count)
+  })), count)
   mesh.geometry.setAttribute('lit', new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage))
   mesh.frustumCulled = false
   mesh.renderOrder = -0.6
@@ -131,7 +132,7 @@ export async function createLooseView(renderer, loose) {
             place.premultiply(inverse)
             day.set(1, 0)
           } else deckLight(thing.x, thing.y, thing.z, day)
-          if (thing.stowed) Object.assign(thing, { day: day.x, lamp: day.y, nested: 1, wet: 0 })
+          if (thing.stowed || !('day' in thing)) Object.assign(thing, { day: day.x, lamp: day.y, nested: 1, wet: 0 })
           thing.day = damp(thing.day, day.x, 6, dt)
           thing.lamp = damp(thing.lamp, day.y, 6, dt)
           thing.nested = damp(thing.nested, thing.stowed || Math.hypot(thing.x - thing.homeX, thing.y - thing.homeY, thing.z - thing.homeZ) < 0.12 ? 1 : 0, 4, dt)

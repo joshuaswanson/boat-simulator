@@ -7,7 +7,7 @@ import { createField } from './field.js'
 import { createLamps } from './lamps.js'
 import { openWater } from './open-water.js'
 import { CONTROL_ROOM, FLARE, LEGS, UNDERSIDE, buildPlatform } from './platform.js'
-import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
+import { WIND, createWash, seenHeight, squall, weather, hazed } from './sea.js'
 import { Semisub } from './semisub.js'
 import { bakeLight } from './occlusion.js'
 import { createBeams, createDrains, createSplashes, createWindsock } from './spectacle.js'
@@ -29,7 +29,7 @@ export const framing = {
 }
 
 function createFlame(uniforms) {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), hazed(new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */`
       uniform vec3 uBlown;
@@ -62,7 +62,7 @@ function createFlame(uniforms) {
         gl_FragColor = vec4(c * fire + vec3(1.0, 0.42, 0.12) * glow, fire * 0.92);
         if (gl_FragColor.a + glow < 0.004) discard;
       }`,
-  }))
+  }), 'glow'))
   mesh.frustumCulled = false
   mesh.renderOrder = 5
   return mesh

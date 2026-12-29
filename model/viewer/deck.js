@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { beneath, lookBeneath } from './beneath.js'
 import { createField, updateField } from './field.js'
 import { ACROSS, DROP, DeckFlow, HullWash, SPREAD, SeaAlongside } from './flow.js'
-import { RAIL_STATIONS, SKY_GLSL, UPRIGHT, flash, lace, seenHeight, squall, weather } from './sea.js'
+import { RAIL_STATIONS, SKY_GLSL, UPRIGHT, flash, lace, seenHeight, squall, weather, hazed } from './sea.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 const POURS = 1.1, POURING = 0.06
@@ -209,7 +209,7 @@ function waterMaterial(layer, light, time, uUp, broad, hull) {
   const { start, cell, columns, rows, inside } = layer.flow, aboard = floats(columns, rows)
   inside.forEach((held, g) => { aboard.values[g * 4] = held })
   updateField(aboard)
-  return new THREE.ShaderMaterial({
+  return hazed(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, defines: { ...broad && { BROAD: 1 }, ...layer.flow.undecked && { UNDECKED: 1 } },
     uniforms: {
       uHalf: { value: createField(Float32Array.from(hull.half), hull.columns, hull.rows, THREE.RedFormat) }, uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) },
@@ -398,7 +398,7 @@ function waterMaterial(layer, light, time, uUp, broad, hull) {
         gl_FragColor.a *= mix(1.0, smoothstep(0.34, 0.52, spatter), plunge * (1.0 - smoothstep(0.35, 0.8, depth)));
         #endif
       }`,
-  })
+  }))
 }
 
 export const onDeck = { uEyeDepth: { value: -1 }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uDeck: { value: floats(1, 1) }, uDeckGrid: { value: new THREE.Vector4(0, 0, 1, 1) } }
@@ -425,7 +425,7 @@ function createFalls(flow, light, time, uUp) {
     return attribute
   })
   geometry.setIndex(index)
-  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+  const mesh = new THREE.Mesh(geometry, hazed(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uFlash: flash, uPour: squall, uLight: { value: light }, uGale: weather.uniforms.uGale, uFair: weather.uniforms.uFair, uLace: lace, uUp, uTime: time },
     vertexShader: /* glsl */`
@@ -476,7 +476,7 @@ function createFalls(flow, light, time, uUp) {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  }))
+  })))
   mesh.frustumCulled = false
   mesh.renderOrder = 3
   return {

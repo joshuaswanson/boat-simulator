@@ -65,7 +65,7 @@ function finish(name, textures, shared, screens, { folder, finishes, shape }) {
   const screen = screens[name], [skin, colour, rough, metal = 0, glow = 0] = screen ? [null, 0x050606, 0.14] : finishes[name] ?? FINISH[name], tiled = skin && skin !== 'decals'
   const material = new THREE.MeshStandardMaterial({ color: colour, roughness: rough, metalness: metal, map: skin ? textures[tiled ? `${skin}-colour` : skin] : null, normalMap: tiled ? textures[`${skin}-relief`] : null, emissive: screen ? 0xffffff : glow, emissiveMap: screen ?? null })
   const own = { uGlow: { value: screen ? 1 : 0 } }
-  material.fog = false
+  material.defines = { ...material.defines, DRY_INSIDE: 1 }
   material.name = name
   material.customProgramCacheKey = () => `${folder}${tiled ? 1 : 0}${skin === 'paint' || skin === 'leather' ? skin : ''}`
   material.onBeforeCompile = shader => {

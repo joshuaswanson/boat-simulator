@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { HALF_LONG, HALF_WIDE, MAIN_DECK } from './platform.js'
-import { WIND, weather } from './sea.js'
+import { WIND, weather, hazed } from './sea.js'
 
 const SEGMENTS = 14
 
@@ -23,7 +23,7 @@ function ribbons(roots) {
   return geometry
 }
 
-const veil = (geometry, material, order) => Object.assign(new THREE.Mesh(geometry, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, ...material })), { frustumCulled: false, renderOrder: order })
+const veil = (geometry, material, order) => Object.assign(new THREE.Mesh(geometry, hazed(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, ...material }), material.blending === THREE.AdditiveBlending ? 'glow' : 'veil')), { frustumCulled: false, renderOrder: order })
 
 export function createDrains(uniforms) {
   const roots = []
@@ -133,7 +133,7 @@ export function createSplashes(geometry, uniforms, { count = 9000, above = MAIN_
   const points = new THREE.BufferGeometry()
   points.setAttribute('position', new THREE.BufferAttribute(spots, 3))
   points.setAttribute('seed', new THREE.BufferAttribute(seeds, 1))
-  const mesh = new THREE.Points(points, new THREE.ShaderMaterial({
+  const mesh = new THREE.Points(points, hazed(new THREE.ShaderMaterial({
     uniforms: { ...uniforms, uDryFrom: { value: room.min }, uDryTo: { value: room.max } }, transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
       attribute float seed;
@@ -168,7 +168,7 @@ export function createSplashes(geometry, uniforms, { count = 9000, above = MAIN_
         if (alpha < 0.01) discard;
         gl_FragColor = vec4(0.70, 0.75, 0.77, alpha);
       }`,
-  }))
+  })))
   mesh.frustumCulled = false
   mesh.renderOrder = 3
   return mesh

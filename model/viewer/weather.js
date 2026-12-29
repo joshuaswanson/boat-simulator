@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { breaker } from './breaker.js'
-import { WIND, squall, weather, waterHeight } from './sea.js'
+import { WIND, squall, weather, waterHeight, hazed } from './sea.js'
 
 function tornWater() {
   const n = 256, value = new Float32Array(n * n * 2)
@@ -62,7 +62,7 @@ export function createSpray(drift, capacity = 22000) {
     return a
   })
   const uniforms = { uTorn: { value: tornWater() }, uPixel: { value: 0.001 }, ...shelter }
-  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+  const mesh = new THREE.Mesh(geometry, hazed(new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       attribute vec3 centre, velocity;
@@ -152,7 +152,7 @@ export function createSpray(drift, capacity = 22000) {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  }))
+  })))
   mesh.frustumCulled = false
   let next = 0
   const emit = (p, v, spread, name, scale = 1) => {

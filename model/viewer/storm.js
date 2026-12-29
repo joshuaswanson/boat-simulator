@@ -109,9 +109,9 @@ async function hire(name) {
   const { createVessel, framing } = await BOATS[name].fetch(), vessel = createVessel({ renderer, scene, light: LIGHT, drift, spray, sound })
   return { name, framing, vessel, helm: createHelmView(renderer.domElement, vessel.ship, framing.seat) }
 }
-async function fitOut({ vessel }, progress) {
+async function fitOut({ vessel, framing }, progress) {
   const { hull, deck } = await vessel.load(progress)
-  return createSea(hull, deck, LIGHT, vessel.washed, vessel.aboardWater.surface)
+  return createSea(hull, deck, LIGHT, vessel.washed, vessel.aboardWater.surface, framing.farthest)
 }
 let { name: berthed, framing, vessel, helm } = await hire(FIRST), { ship } = vessel, boat = ship.group, sea
 const aboutShip = { velocity: drift, get heading() { return ship.heading }, get room() { return framing.room ?? 0 } }
@@ -425,7 +425,7 @@ function fail(e) {
 }
 
 async function start() {
-  sea = await fitOut({ vessel }, share => { fill(0.95 * share) })
+  sea = await fitOut({ vessel, framing }, share => { fill(0.95 * share) })
   scene.add(sea.mesh)
   const shark = createShark(renderer, scene)
   const dolphins = createDolphins(renderer, scene, aboutShip, splashOf, sound.splash)

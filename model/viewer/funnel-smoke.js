@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { WIND, weather } from './sea.js'
+import { WIND, weather, hazed } from './sea.js'
 
 const PUFFS = 420, LASTS = 15, PER_SECOND = 8
 const { smoothstep } = THREE.MathUtils
@@ -11,7 +11,7 @@ export function createFunnelSmoke(mouths, ship, drift, scale = 1) {
   geometry.setIndex([0, 1, 2, 0, 2, 3])
   geometry.setAttribute('place', place)
   geometry.setAttribute('nature', nature)
-  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+  const mesh = new THREE.Mesh(geometry, hazed(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { uFair },
     vertexShader: /* glsl */`
       attribute vec4 place;
@@ -45,7 +45,7 @@ export function createFunnelSmoke(mouths, ship, drift, scale = 1) {
         gl_FragColor = vec4(lit, alpha);
         #include <colorspace_fragment>
       }`,
-  }))
+  })))
   mesh.frustumCulled = false
   mesh.renderOrder = 3.5
   let owed = 0, next = 0

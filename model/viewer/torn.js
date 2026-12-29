@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { hazed } from './sea.js'
 
 const MOST = 7000, PIECES = 5
 
@@ -17,7 +18,7 @@ export function createTorn() {
   geometry.setAttribute('velocity', new THREE.InterleavedBufferAttribute(buffer, 3, 3))
   geometry.instanceCount = 0
   const age = { value: 0 }
-  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+  const mesh = new THREE.Mesh(geometry, hazed(new THREE.ShaderMaterial({
     uniforms: { uAge: age }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       attribute vec3 centre, velocity;
@@ -48,7 +49,7 @@ export function createTorn() {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  }))
+  })))
   mesh.frustumCulled = false
   mesh.renderOrder = 3
   let shown = null

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { createField, updateField } from './field.js'
-import { SKY_GLSL, flash, lace, squall, weather } from './sea.js'
+import { SKY_GLSL, flash, lace, squall, weather, hazed } from './sea.js'
 import { worn } from './motoryacht-skin.js'
 
 const { clamp, smoothstep } = THREE.MathUtils
@@ -131,7 +131,7 @@ export function createPool(light, spray) {
   const disc = new THREE.BufferGeometry()
   disc.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
   disc.setIndex(index)
-  const top = new THREE.Mesh(disc, new THREE.ShaderMaterial({
+  const top = new THREE.Mesh(disc, hazed(new THREE.ShaderMaterial({
     side: THREE.DoubleSide, uniforms: { ...lit, uSurface: { value: surface }, uBroken: { value: 0 } },
     vertexShader: /* glsl */`
       uniform sampler2D uSurface;
@@ -188,7 +188,7 @@ export function createPool(light, spray) {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  }))
+  })))
   top.receiveShadow = false
   const skirt = [], quads = [], profile = [[POOL.radius, POOL.rim + 0.006, 0], [1.22, POOL.rim + 0.008, 0.12], [1.405, POOL.rim + 0.006, 0.24], [OUTER + 0.012, 0.60, 0.3], [OUTER + 0.016, 0.3, 0.45], [OUTER + 0.02, 0.012, 0.6], [1.7, 0.011, 0.75], [2.1, 0.010, 0.9], [2.45, 0.009, 1]], around = 96
   for (let s = 0; s <= around; s++) for (const [r, y, along] of profile) skirt.push([r * Math.cos(2 * Math.PI * s / around), y, r * Math.sin(2 * Math.PI * s / around), s / around, along])
@@ -200,7 +200,7 @@ export function createPool(light, spray) {
   sheet.setAttribute('position', new THREE.Float32BufferAttribute(skirt.flatMap(v => v.slice(0, 3)), 3))
   sheet.setAttribute('place', new THREE.Float32BufferAttribute(skirt.flatMap(v => v.slice(3)), 2))
   sheet.setIndex(quads)
-  const over = new THREE.Mesh(sheet, new THREE.ShaderMaterial({
+  const over = new THREE.Mesh(sheet, hazed(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...lit, uSpill: { value: spill } },
     vertexShader: 'attribute vec2 place;\nvarying vec2 vPlace;\nvarying vec3 vWorld;\nvoid main() { vPlace = place; vec4 world = modelMatrix * vec4(position, 1.0); vWorld = world.xyz; gl_Position = projectionMatrix * viewMatrix * world; }',
     fragmentShader: /* glsl */`
@@ -228,7 +228,7 @@ export function createPool(light, spray) {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  }))
+  })))
   over.renderOrder = -0.55
   top.frustumCulled = over.frustumCulled = false
   group.add(top, over)

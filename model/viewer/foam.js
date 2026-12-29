@@ -1,11 +1,11 @@
 import * as THREE from 'three'
-import { lace, origin, seenHeight } from './sea.js'
+import { lace, origin, seenHeight, hazed } from './sea.js'
 
 export function createFoam(scene, count, seconds) {
   const square = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
   const patches = Array.from({ length: count }, () => {
     const uniforms = { uLace: lace, uGrain: { value: 1 }, uAge: { value: 0 }, uSeed: { value: Math.random() } }
-    const mesh = new THREE.Mesh(square, new THREE.ShaderMaterial({
+    const mesh = new THREE.Mesh(square, hazed(new THREE.ShaderMaterial({
       uniforms, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
       vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */`
@@ -21,7 +21,7 @@ export function createFoam(scene, count, seconds) {
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
-    }))
+    })))
     mesh.visible = false
     mesh.renderOrder = 1
     scene.add(mesh)

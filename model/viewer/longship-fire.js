@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { FIRES } from './longship/gear.js'
 import { worn } from './longship-skin.js'
-import { seenHeight, weather } from './sea.js'
+import { seenHeight, weather, hazed } from './sea.js'
 
 const { damp, smoothstep } = THREE.MathUtils
 const TONGUES = 4, EMBERS = 16, BLOWN_OUT = [8.6, 10.4]
@@ -15,7 +15,7 @@ const COMMON = /* glsl */`
   varying vec2 vAt;
   varying float vSeed, vStrength;`
 
-const flames = uniforms => new THREE.ShaderMaterial({
+const flames = uniforms => hazed(new THREE.ShaderMaterial({
   uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   vertexShader: /* glsl */`
     ${COMMON}
@@ -50,9 +50,9 @@ const flames = uniforms => new THREE.ShaderMaterial({
       #include <colorspace_fragment>
       gl_FragColor = vec4(gl_FragColor.rgb * seen, seen * (0.45 + 0.40 * smoothstep(0.05, 0.5, heat)));
     }`,
-})
+}), 'glow')
 
-const embers = uniforms => new THREE.ShaderMaterial({
+const embers = uniforms => hazed(new THREE.ShaderMaterial({
   uniforms, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   vertexShader: /* glsl */`
     ${COMMON}
@@ -77,7 +77,7 @@ const embers = uniforms => new THREE.ShaderMaterial({
       #include <colorspace_fragment>
       gl_FragColor = vec4(gl_FragColor.rgb * seen, seen * 0.8);
     }`,
-})
+}), 'glow')
 
 function many(low, rows, material) {
   const quad = new THREE.PlaneGeometry(1, 1, 1, rows).translate(0, low, 0), geometry = new THREE.InstancedBufferGeometry(), hearth = [], kind = []

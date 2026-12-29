@@ -3,11 +3,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
-import { createPennants, paintBanner } from './dreadnought-colours.js'
+import { createPennants, paintBanner, paintStandard } from './dreadnought-colours.js'
 import { Ironclad } from './dreadnought-motion.js'
 import { BRIDGE_FLOOR, CEILING, DECK, LINES, ROOM, STEERING, STERN, TOWER_X } from './dreadnought-plan.js'
 import { indoors, skin, worn } from './dreadnought-skin.js'
-import { printGauges } from './dreadnought-dials.js'
+import { printGauges, readGauges } from './dreadnought-dials.js'
 import { createField } from './field.js'
 import { createFunnelSmoke } from './funnel-smoke.js'
 import { createLamps } from './lamps.js'
@@ -109,6 +109,8 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   function work(t, dt) {
     const gloom = Math.max(1 - weather.fair, squall.value)
     worn.uLit.value = damp(worn.uLit.value, lerp(0.05, 1, gloom), 1, dt)
+    indoors.uLit.value = lerp(0.6, 1, worn.uLit.value)
+    readGauges({ speed: ship.speed, rudder: ship.rudder, heading: ship.heading, full: 7.4 })
     worn.uWet.value = damp(worn.uWet.value, rainfall(), rainfall() > worn.uWet.value ? 0.6 : 0.03, dt)
     worn.uTime.value = t
     washed.uWay.value = Math.abs(ship.speed)
@@ -130,7 +132,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       const models = new GLTFLoader().setPath('dreadnought/').setMeshoptDecoder(MeshoptDecoder), whole = new THREE.Group(), panes = [], turning = []
       const [{ scene: ironclad }, { scene: bridge }, ...light] = await Promise.all([models.loadAsync('dreadnought.glb'), models.loadAsync('bridge.glb'), ...['day', 'lamps', 'bridge-day', 'bridge-lamps'].map(name => loadPicture(renderer, name))])
       ;[worn.uDay.value, worn.uLamps.value, indoors.uDay.value, indoors.uLamps.value] = light
-      const prints = { dials: printGauges(), banner: paintBanner() }
+      const prints = { dials: printGauges(), banner: paintBanner(), standard: paintStandard() }
       dress(ironclad, name => skin(name, { prints }), panes)
       dress(bridge, name => skin(name, { lights: indoors, inside: true, prints }), panes)
       bridge.traverse(part => { if (part.isMesh && part.material.name.startsWith('wheel')) turning.push(part) })

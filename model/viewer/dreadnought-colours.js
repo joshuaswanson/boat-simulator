@@ -62,6 +62,28 @@ function emblem(g) {
   g.fillText('IET', 0, 146)
 }
 
+export function paintStandard() {
+  const wide = 256, tall = 768, canvas = Object.assign(document.createElement('canvas'), { width: wide, height: tall }), g = canvas.getContext('2d'), r = 88
+  g.fillStyle = '#5c0f0c'
+  g.fillRect(0, 0, wide, tall)
+  g.fillStyle = '#141312'
+  for (const x of [14, wide - 24]) g.fillRect(x, 0, 10, tall)
+  for (const y of [tall - 70, tall - 48]) g.fillRect(24, y, wide - 48, 10)
+  g.translate(wide / 2, 210)
+  g.scale(r, -r)
+  const shape = (points, hollow) => {
+    g.beginPath()
+    for (const ring of hollow ? [points, hollow] : [points]) { ring.forEach(([x, y]) => g.lineTo(x, y)); g.closePath(); if (hollow && ring === points) g.moveTo(...hollow[0]) }
+    g.fill('evenodd')
+  }
+  const eight = size => Array.from({ length: 8 }, (_, k) => [size * Math.cos((k + 0.5) * Math.PI / 4), size * Math.sin((k + 0.5) * Math.PI / 4)])
+  shape(eight(1), eight(0.86))
+  shape([[-0.56, 0.30], [0.56, 0.30], [0.56, 0.47], [-0.56, 0.47]])
+  shape([[-0.56, 0.17], [0, -0.62], [0.56, 0.17], [0.367, 0.17], [0, -0.295], [-0.367, 0.17]])
+  shape([[-0.27, 0.17], [0, -0.16], [0.27, 0.17]])
+  return Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 8 })
+}
+
 export function paintBanner() {
   const canvas = Object.assign(document.createElement('canvas'), { width: WIDE, height: TALL }), g = canvas.getContext('2d')
   g.fillStyle = CLOTH

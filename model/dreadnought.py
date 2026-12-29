@@ -18,7 +18,7 @@ SIDES = (1, -1)
 FORWARD, MIDDLE, FLANKING = math.radians(28), math.radians(35), math.radians(42)
 UP = V((0, 0, 1))
 UPPER, BALCONY = 23.6, 27.6
-TOWER, SPONSON, SKIRTED, TUB, LEDGE = V((-3.2, 0)), V((3.5, 12.4)), V((2.2, 13.4)), 19.2, 15.5
+TOWER, SPONSON, SKIRTED, TUB, LEDGE = V((-3.2, 0)), V((2.3, 13.3)), V((2.2, 13.4)), 19.2, 15.5
 HOUSE = (-16.0, -0.4, 5.3)
 HATCHES = (17.2, 11.3)
 
@@ -233,15 +233,31 @@ def triple_turret():
             f.box("mid", (0, 0, 0.02), (6.2, 2.4, 0.06), 0.02, 1)
     f.box("light", (10.0, 0, 21.6), (3.7, 6.6, 2.2), 0.10, 2)
     for y in (-4.75, 0, 4.75):
-        ball_gun((14.9, y, 22.05), (math.cos(MIDDLE), 0, math.sin(MIDDLE)), 2.15, 0.84, 4.7)
+        ball_gun((14.75, y, 23.0), (math.cos(MIDDLE), 0, math.sin(MIDDLE)), 1.95, 0.84, 4.6)
     for y in (-3.6, 1.2, 5.9):
         f.prism("mid", [(12.0, y - 0.6), (13.3, y - 0.6), (13.6, y + 0.6), (12.3, y + 0.6)], 24.66, 24.90, 0.06, 2)
     for y in (-6.9, -6.0, -5.1, 5.1, 6.0, 6.9):
         f.lathe("iron", (8.7, y, 24.9), (8.7, y, 25.04), [(0.16, 0), (0.16, 0.6), (0.10, 1)], 12)
     for s in SIDES:
-        with f.turned((12.0, s * 7.5, 21.6), "X", -8 * s):
-            f.box("light", (0, s * 1.4, 0), (3.6, 3.2, 0.75), 0.34, 4)
-            f.box("mid", (0, s * 1.2, 0), (3.64, 0.07, 0.79), 0.02, 1)
+        blade(V((11.9, s * 7.35, 22.55)), s)
+
+
+def blade(root, s):
+    """a stubby swept wing, broad and thick where it leaves the armour and thin at its rounded tip"""
+    span, droop = 4.1, -0.10
+    section = [(0.0, 0.0), (0.03, 0.55), (0.12, 0.92), (0.32, 1.0), (0.60, 0.78), (0.85, 0.40), (1.0, 0.10), (1.0, -0.10), (0.85, -0.34), (0.60, -0.62), (0.32, -0.80), (0.12, -0.72), (0.03, -0.42)]
+    def rib(t):
+        tip = max(t - 0.72, 0) / 0.28
+        fore, aft = 2.15 - 1.35 * t - 0.60 * tip ** 3.2, -1.75 - 0.10 * t + 0.50 * tip ** 3.2
+        thick = lerp(0.46, 0.20, t) * (1 - 0.60 * tip ** 5)
+        return [root + V((fore + (aft - fore) * u, s * span * t, droop * span * t + thick * h)) for u, h in section]
+    ribs = [rib(t) for t in [*np.linspace(0, 0.72, 10), *np.linspace(0.76, 1.0, 12)]]
+    sheet("light", ribs, root + V((0, s * span * 0.45, droop * span * 0.45)), closed=True)
+    f.add("light", ribs[-1], [list(range(len(section))), list(range(len(section)))[::-1]])
+    seam = [p + (p - (root + V((0.2, s * span * 0.42, droop * span * 0.42)))).normalized() * 0.004 for p in rib(0.42)]
+    f.tube("mid", seam, 0.035, 6, closed=True)
+    with f.wall(root + V((0.2, s * 0.27, 0)), (-s, 0, 0), UP):
+        f.surround("mid", (0, 0, 0), 4.3, 1.05, 0.5, [(0.0, -0.1), (0.0, 0.05), (0.12, 0.05), (0.18, -0.1)], 8)
 
 
 def door():
@@ -332,20 +348,20 @@ def sponsons():
             a = math.tau * k / 8
             f.rod("plate", at(1.8, TUB + 6.2, a), at(1.8, TUB + 7.0, a), 0.10, 8)
             way = V((math.cos(a), math.sin(a), -0.06))
-            hub = at(2.7, TUB + 3.15, a)
-            f.lathe("dark", hub, hub + way * 0.95, [(1.10, 0), (1.08, 0.35), (0.95, 0.8), (0.88, 1)], 28)
-            f.lathe("dark", hub + way * 0.9, hub + way * 1.8, [(0.84, 0), (0.84, 0.9), (0.76, 1)], 28)
-            muzzle(hub + way * 1.75, hub + way * 2.8, 0.74, 0.48, "dark", 28)
+            hub = at(2.7, TUB + 2.78, a)
+            f.lathe("dark", hub, hub + way * 0.95, [(0.96, 0), (0.95, 0.35), (0.86, 0.8), (0.80, 1)], 28)
+            f.lathe("dark", hub + way * 0.9, hub + way * 1.8, [(0.76, 0), (0.76, 0.9), (0.70, 1)], 28)
+            muzzle(hub + way * 1.75, hub + way * 2.8, 0.68, 0.44, "dark", 28)
 
 
 def twin_guns(c, s):
     """the pair laid abeam from one long casemate that swells out of the drum, its outer face plated"""
     with f.wall((c.x, s * (SPONSON.y + 4.2), TUB - 2.10), (-s, 0, 0), UP):
-        f.box("light", (-0.45 * s, 0, -0.6), (6.3, 3.3, 4.0), 0.72, 4)
-        f.prism("dark", [(q.x - 0.45 * s, q.y) for q, _ in f.rounded_path(5.7, 2.62, 1.15, 10)], 1.30, 1.58, 0.09, 3)
+        f.box("light", (-0.45 * s, 0.22, -0.6), (6.3, 2.85, 4.0), 0.72, 4)
+        f.prism("dark", [(q.x - 0.45 * s, q.y + 0.22) for q, _ in f.rounded_path(5.7, 2.36, 1.05, 10)], 1.30, 1.58, 0.09, 3)
         for u in (-1.35 * s, 1.05 * s):
-            f.lathe("plate", (u, -0.05, 1.5), (u, -0.05, 2.02), [(0.98, 0), (0.98, 0.72), (0.86, 1)], 36)
-            barrel(V((u, -0.05, 0)), V((0, -0.05, 1)).normalized(), 1.9, 4.5, 0.80)
+            f.lathe("plate", (u, 0.2, 1.5), (u, 0.2, 2.02), [(0.98, 0), (0.98, 0.72), (0.86, 1)], 36)
+            barrel(V((u, 0.26, 0)), V((0, -0.03, 1)).normalized(), 1.9, 4.5, 0.80)
 
 
 CLIMB = 6
@@ -771,6 +787,7 @@ def mines():
 VIEWS = {
     "anchorage": ((50.0, 21.0, 9.0), (31.0, 9.0, 5.6), 85), "anchorside": ((33.0, 34.0, 7.0), (30.5, 9.6, 5.6), 75),
     "climb": ((12.0, -15.0, 34.0), (0.8, -4.4, 24.0), 30),
+    "blade": ((36, 24, 33), (12.5, 6, 22), 26), "gunside": ((16, 46, 28), (4, 14, 19), 26), "drumside": ((3, 50, 19), (3, 12, 19.5), 24),
     "concept": ((93, 93, 78), (-1.5, 0, 14.5), 62), "bow": ((74, 26, 20), (4, 0, 14), 40), "side": ((0, 118, 22), (0, 0, 15), 44), "quarter": ((-72, 48, 34), (-4, 0, 13), 42), "drawn": None, "top": ((26, 24, 46), (3, 1, 20), 36),
     "tower": ((24, 17, 36), (0, 0, 27), 34), "aft": ((-40, 18, 33), (-16, 0, 20), 34), "fore": ((38, 14, 22), (18, 0, 15), 34), "ports": ((20, 32, 11), (14.5, 11, 8.5), 46), "astern": ((-62, 30, 26), (-26, 0, 13), 48), "alone": ((-46, -26, 24), (-24, 0, 13), 40), "flank": ((-8, 40, 18), (-7, 8, 12), 34),
 }

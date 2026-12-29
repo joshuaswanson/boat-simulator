@@ -19,7 +19,7 @@ const LOOKS = {
   glass: { color: 0x070a0c, roughness: 0.04 }, litglass: CABIN_LIGHT, tinted: { color: 0x0a1418, roughness: 0.04, emissive: 0xffc98a, glow: 0.10 },
   railglass: { color: 0xa9cfd6, roughness: 0.05, opacity: 0.30, clear: true, both: true }, dome: { color: 0x7fa3ad, roughness: 0.05, opacity: 0.46, clear: true, both: true }, windscreen: { color: 0x7f9696, roughness: 0.03, opacity: 0.14, clear: true, both: true }, clearfloor: { color: 0x7f9696, roughness: 0.05, opacity: 0.16, clear: true, both: true },
   rail: { color: 0xe6e8e8, roughness: 0.42, thread: true }, steel: { color: 0x9a9d9f, roughness: 0.42 }, iron: { color: 0x202224, roughness: 0.55 }, funnel: { color: 0x123a63, roughness: 0.34, face: 'painted' }, soot: { color: 0x101010, roughness: 0.7 }, bronze: { color: 0xb07d3c, roughness: 0.3, metalness: 1 }, letters: { color: 0x10314f, roughness: 0.4 }, gold: { color: 0xd8a640, roughness: 0.35 },
-  orange: { color: 0xe06a1f, roughness: 0.32, face: 'painted' }, yellow: { color: 0xe8b72c, roughness: 0.24 }, aqua: { color: 0x1ea9b4, roughness: 0.28 }, coral: { color: 0xdd5a45, roughness: 0.45 }, tile: { color: 0x9fd8de, roughness: 0.28, emissive: 0x2fd0e6, glow: 0.42, face: 'tiled' }, coping: { color: 0xd6d2c6, roughness: 0.6 }, chair: { color: 0x2f6188, roughness: 0.85 }, table: { color: 0xc9cbcb, roughness: 0.5 },
+  orange: { color: 0xe06a1f, roughness: 0.32, face: 'painted' }, yellow: { color: 0xe8b72c, roughness: 0.24 }, aqua: { color: 0x1ea9b4, roughness: 0.28 }, orangeflume: { color: 0xe06a1f, roughness: 0.27, piped: true }, yellowflume: { color: 0xe8b72c, roughness: 0.27, piped: true }, aquaflume: { color: 0x1ea9b4, roughness: 0.27, piped: true }, coral: { color: 0xdd5a45, roughness: 0.45 }, tile: { color: 0x9fd8de, roughness: 0.28, emissive: 0x2fd0e6, glow: 0.42, face: 'tiled' }, coping: { color: 0xd6d2c6, roughness: 0.6 }, chair: { color: 0x2f6188, roughness: 0.85 }, table: { color: 0xc9cbcb, roughness: 0.5 },
   paint: { color: 0xeeeeea, roughness: 0.6 }, plant: { color: 0x3c7034, roughness: 0.75 }, wire: { color: 0x3a3b3c, roughness: 0.6, thread: true }, grating: { color: 0x8f9496, roughness: 0.6 }, screen: { color: 0x040506, roughness: 0.25, emissive: 0xffffff, glow: 0.85, always: true, face: 'cinema' },
   navRed: { color: 0x9c1610, roughness: 0.3, emissive: 0xff2010, glow: 2.2 }, navGreen: { color: 0x0f7a34, roughness: 0.3, emissive: 0x10ff50, glow: 1.6 }, lamp: { color: 0xf0f0ea, roughness: 0.5, emissive: 0xffe2b4, glow: 2.4 },
   liner: { color: 0xcfcfc8, roughness: 0.55 }, ceiling: { color: 0xd4d5cf, roughness: 0.7 }, floor: { color: 0x3a434c, roughness: 0.7, face: 'speckled' }, desk: { color: 0xc3c6c5, roughness: 0.42 }, bench: { color: 0x5a5f61, roughness: 0.5 }, dark: { color: 0x26282a, roughness: 0.5 }, keys: { color: 0x35373a, roughness: 0.6 }, plastic: { color: 0x141516, roughness: 0.42 }, rubber: { color: 0x17181a, roughness: 0.8 }, leather: { color: 0x1c2c40, roughness: 0.5 },
@@ -112,6 +112,10 @@ const LIGHTING = /* glsl */`
   reflectedLight.indirectDiffuse += warm_ * diffuseColor.rgb;
   reflectedLight.indirectSpecular += warm_ * 0.55 * metalnessFactor * diffuseColor.rgb;`
 
+const PIPED = LIGHTING.replace('pow(texture2D(uDay, vLight).r, 3.0)', `${OPEN_SKY.toFixed(2)} * pow(vReach, 3.6)`).replace('* uLit * 62.0', '* uLit * 62.0 * smoothstep(0.85, 1.0, vReach)') + /* glsl */`
+  reflectedLight.directDiffuse *= smoothstep(0.10, 0.55, shade_);
+  reflectedLight.directSpecular *= smoothstep(0.10, 0.55, shade_);`
+
 const INDOORS = /* glsl */`
   {
     vec3 low = vec3(${WHEELHOUSE.low.map(n)}), high = vec3(${WHEELHOUSE.high.map(n)});
@@ -141,20 +145,20 @@ const INDOORS = /* glsl */`
 const THREAD = 'transformed += normal * max(0.0008 * -(modelViewMatrix * vec4(position, 1.0)).z / projectionMatrix[1][1] - 0.02, 0.0) / length(modelMatrix[0].xyz);\n'
 
 export function skin(name, { lights = worn, inside = false, print } = {}) {
-  const { face, glow = 0, clear, both, thread, printed, pictured, always, open, unlamped, emissive = 0, ...look } = LOOKS[name] ?? LOOKS.white
-  const daylit = open ? LIGHTING.replace('pow(texture2D(uDay, vLight).r, 3.0)', OPEN_SKY.toFixed(2)) : LIGHTING, lighting = open || unlamped ? daylit.replace('* uLit * 62.0', '* 0.0') : daylit
+  const { face, glow = 0, piped, clear, both, thread, printed, pictured, always, open, unlamped, emissive = 0, ...look } = LOOKS[name] ?? LOOKS.white
+  const daylit = open ? LIGHTING.replace('pow(texture2D(uDay, vLight).r, 3.0)', OPEN_SKY.toFixed(2)) : LIGHTING, lighting = piped ? PIPED : open || unlamped ? daylit.replace('* uLit * 62.0', '* 0.0') : daylit
   const material = new THREE.MeshStandardMaterial({ ...look, emissive, emissiveIntensity: glow, transparent: Boolean(clear), depthWrite: !clear, side: both ? THREE.DoubleSide : THREE.FrontSide })
   if (printed) material.map = print
   if (pictured) material.emissiveMap = print
   material.name = name
-  material.customProgramCacheKey = () => `cruise ${face ?? ''}${glow ? 'glow' : ''}${always ? 'always' : ''}${pictured ? 'pictured' : ''}${thread ? 'thread' : ''}${open ? 'open' : ''}${unlamped ? 'unlamped' : ''}${inside ? 'inside' : ''}`
+  material.customProgramCacheKey = () => `cruise ${face ?? ''}${glow ? 'glow' : ''}${always ? 'always' : ''}${pictured ? 'pictured' : ''}${thread ? 'thread' : ''}${piped ? 'piped' : ''}${open ? 'open' : ''}${unlamped ? 'unlamped' : ''}${inside ? 'inside' : ''}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, lights)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}vLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\n#ifdef USE_INSTANCING\ntoShip = toShip * instanceMatrix;\n#endif\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
+      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying float vReach;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}vLight = uv1;\nvReach = 1.0 - uv.y;\nmat4 toShip = uToShip * modelMatrix;\n#ifdef USE_INSTANCING\ntoShip = toShip * instanceMatrix;\n#endif\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}float square_(float v) { return v * v; }`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime;\nvarying float vReach;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}float square_(float v) { return v * v; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0)) * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${FACES[face] ?? ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness * gloss_, min(roughness, 0.36), 0.85 * soaked_);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);')

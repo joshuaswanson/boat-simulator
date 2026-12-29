@@ -15,7 +15,7 @@ COLOURS = {
     "hull": (WHITE, 0.35), "boot": ((0.02, 0.07, 0.14), 0.55), "white": (WHITE, 0.4), "cabin": ((0.72, 0.70, 0.66), 0.5), "divider": ((0.78, 0.79, 0.79), 0.45), "deck": ((0.33, 0.22, 0.13), 0.7), "green": ((0.05, 0.20, 0.13), 0.8), "court": ((0.03, 0.12, 0.27), 0.7), "track": ((0.30, 0.07, 0.04), 0.8),
     "roof": ((0.52, 0.54, 0.55), 0.7), "glass": (DARK, 0.05), "litglass": ((0.30, 0.22, 0.12), 0.1), "pane": (DARK, 0.05), "litpane": ((0.30, 0.22, 0.12), 0.1), "trim": (WHITE, 0.4), "seam": ((0.3, 0.31, 0.32), 0.5), "tinted": ((0.03, 0.07, 0.09), 0.05), "railglass": ((0.45, 0.62, 0.66), 0.05), "dome": ((0.40, 0.55, 0.60), 0.05), "windscreen": ((0.6, 0.65, 0.65), 0.02),
     "steel": ((0.45, 0.46, 0.46), 0.4), "rail": (WHITE, 0.4), "iron": ((0.05, 0.05, 0.055), 0.5), "funnel": ((0.02, 0.08, 0.17), 0.4), "soot": ((0.012, 0.012, 0.012), 0.7), "bronze": ((0.42, 0.24, 0.07), 0.3, 1.0), "letters": ((0.015, 0.07, 0.15), 0.4), "gold": ((0.65, 0.42, 0.10), 0.4),
-    "orange": ((0.75, 0.21, 0.03), 0.4), "yellow": ((0.80, 0.52, 0.05), 0.35), "aqua": ((0.02, 0.45, 0.48), 0.35), "coral": ((0.75, 0.12, 0.08), 0.35), "tile": ((0.10, 0.50, 0.58), 0.3), "coping": ((0.62, 0.60, 0.54), 0.6), "chair": ((0.10, 0.25, 0.38), 0.8), "table": ((0.55, 0.56, 0.56), 0.5),
+    "orange": ((0.75, 0.21, 0.03), 0.4), "yellow": ((0.80, 0.52, 0.05), 0.35), "aqua": ((0.02, 0.45, 0.48), 0.35), "coral": ((0.75, 0.12, 0.08), 0.35), "orangeflume": ((0.75, 0.21, 0.03), 0.4), "yellowflume": ((0.80, 0.52, 0.05), 0.35), "aquaflume": ((0.02, 0.45, 0.48), 0.35), "tile": ((0.10, 0.50, 0.58), 0.3), "coping": ((0.62, 0.60, 0.54), 0.6), "chair": ((0.10, 0.25, 0.38), 0.8), "table": ((0.55, 0.56, 0.56), 0.5),
     "paint": (WHITE, 0.6), "navRed": ((0.6, 0.02, 0.01), 0.3), "navGreen": ((0.02, 0.45, 0.1), 0.3), "lamp": ((1.0, 0.9, 0.75), 0.5), "wire": ((0.05, 0.05, 0.05), 0.5), "screen": ((0.01, 0.01, 0.012), 0.2), "plant": ((0.03, 0.13, 0.03), 0.8), "soffit": ((0.70, 0.71, 0.71), 0.6), "grating": ((0.30, 0.31, 0.32), 0.6),
 }
 SIDES = (1, -1)
@@ -658,10 +658,42 @@ def mast():
         f.lathe("white", (x - 1.0, y, z + 8.7), (x - 1.0, y, z + 8.7 + 2.8 + y * 0.3), [(0.035, 0), (0.015, 1)], 6)
 
 
+def flume(mat, path, r, lit, deep=3.4, sides=24):
+    """a slide tube as one skin: down the outside, round the lip at each end and back up the bore, `lit` being how open the sky is at the two mouths"""
+    n = len(path)
+    hoops, u = [], None
+    for i in range(n):
+        way = (path[min(i + 1, n - 1)] - path[max(i - 1, 0)]).normalized()
+        u = ((u or way.orthogonal()) - way * (u or way.orthogonal()).dot(way)).normalized()
+        hoops.append((path[i], way, u, way.cross(u)))
+    far = [0.0]
+    for a, b in zip(path, path[1:]):
+        far.append(far[-1] + (b - a).length)
+
+    def ring(hoop, radius, ahead=0.0):
+        p, way, u, v = hoop
+        return [p + way * ahead + (u * math.cos(t) + v * math.sin(t)) * radius for t in np.linspace(0, math.tau, sides, endpoint=False)]
+
+    def skinned(rings, reach, inward):
+        way = 1 if inward else -1
+        faces = [[k * sides + i, (k + 1) * sides + i, (k + 1) * sides + (i + 1) % sides, k * sides + (i + 1) % sides][::way] for k in range(len(rings) - 1) for i in range(sides)]
+        f.add(mat, [p for ring_ in rings for p in ring_], faces, [[(0.5, reach[v // sides]) for v in face] for face in faces])
+    skinned([ring(h, r) for h in hoops], [lerp(lit[0], 1, clamp((d - 1.0) / 2.0)) for d in far], False)
+    lip = [(0.13, 0.0), (0.12, 0.035), (0.03, 0.045), (-0.02, 0.03), (-0.03, -0.01), (-0.01, -0.045), (0.05, -0.05)]
+    for end, way in ((0, 1), (n - 1, -1)):
+        hoop, open_ = hoops[end], lit[0 if end == 0 else 1]
+        inside = [i for i in (range(1, n) if end == 0 else range(n - 2, -1, -1)) if abs(far[i] - far[end]) < deep + 0.7]
+        rings = [ring(hoop, r + out, along * way) for along, out in lip] + [ring(hoops[i], r - 0.05) for i in inside]
+        reach = [open_] * len(lip) + [open_ * clamp(1 - abs(far[i] - far[end]) / deep) for i in inside]
+        skinned(rings, reach, way > 0)
+        f.add(mat, rings[-1], [list(range(sides))[::-way]], [[(0.5, 0)] * sides])
+
+
 def slides():
-    """three water slides winding down from their tower to the splash pool"""
-    c, high = V((-93.5, 0, LIDO)), 15.0
-    f.lathe("white", c, c + UP * (high + 2.4), [(0.75, 0), (0.62, 1)], 24)
+    """three water slides winding down from the platform of their tower to the splash pool"""
+    c, high, wide, well = V((-93.5, 0, LIDO)), 15.0, 4.0, (0.17, math.pi)
+    turn = lambda t, r, z: c + V((r * math.cos(t), r * math.sin(t), z))
+    f.lathe("white", c, c + UP * (high + 3.0), [(0.75, 0), (0.62, 1)], 24)
     n = 66
     for k in range(n):
         t = k * math.tau * 3.5 / n
@@ -669,27 +701,54 @@ def slides():
         p = c + UP * (high * (k + 1) / n)
         with f.wall(p + d * 1.55, d, across):
             f.box("grating", (0, 0, 0), (1.75, 0.62, 0.06), 0.01, 1)
-    rail_ = lambda h: [c + V((2.45 * math.cos(t), 2.45 * math.sin(t), high * t / (3.5 * math.tau) + h)) for t in np.linspace(0, 3.5 * math.tau, 130)]
+    rail_ = lambda h: [turn(t, 2.45, high * t / (3.5 * math.tau) + h) for t in np.linspace(0, 3.5 * math.tau, 130)]
     f.tube("white", rail_(1.15), 0.035, 6)
     f.tube("white", rail_(0.65), 0.02, 5)
     f.tube("white", rail_(-0.05), 0.07, 6)
-    f.lathe("white", c + UP * (high - 0.16), c + UP * high, [(3.4, 0), (3.4, 1)], 40)
-    glazed([c + V((3.3 * math.cos(t), 3.3 * math.sin(t), high)) for t in np.linspace(0.6, math.tau * 0.93, 26)], 1.2)
-    f.lathe("coral", c + UP * (high + 2.4), c + UP * (high + 4.0), [(4.2, 0), (4.0, 0.12), (2.2, 0.5), (0.7, 0.85), (0.05, 1)], 40)
+
+    def slab(mat, start, end, inner, outer, top, thick):
+        angles = np.linspace(start, end, max(int((end - start) * 9), 2))
+        rows = [[turn(t, r, z) for t in angles] for r, z in ((inner, top), (outer, top), (outer, top - thick), (inner, top - thick), (inner, top))]
+        k = len(angles)
+        faces = [[j * k + i, (j + 1) * k + i, (j + 1) * k + i + 1, j * k + i + 1] for j in range(4) for i in range(k - 1)]
+        faces += [[0, 3 * k, 2 * k, k], [k - 1, 2 * k - 1, 3 * k - 1, 4 * k - 1]]
+        f.add(mat, [p for row in rows for p in row], faces)
+    slab("white", well[1], well[0] + math.tau, 0.6, wide, high, 0.16)
+    slab("white", *well, 2.55, wide, high, 0.16)
+    glazed([turn(t, 2.62, high) for t in np.linspace(well[0], well[1] - 0.05, 16)], 1.1)
+    glazed([turn(well[0] - 0.02, r, high) for r in (0.75, 1.7, 2.62)], 1.1)
+
+    doors, bore = {"orange": math.pi, "yellow": math.pi - 0.62, "aqua": math.pi + 0.62}, 0.62
+    spare = 0.74 / wide
+    glazed([turn(t, wide - 0.1, high) for t in np.linspace(doors["aqua"] + spare, doors["yellow"] - spare + math.tau, 26)], 1.2)
+    for a, b in (("yellow", "orange"), ("orange", "aqua")):
+        glazed([turn(t, wide - 0.1, high) for t in (doors[a] + spare, doors[b] - spare)], 1.2)
+    f.lathe("coral", c + UP * (high + 3.0), c + UP * (high + 4.7), [(4.8, 0), (4.6, 0.12), (2.5, 0.5), (0.7, 0.85), (0.05, 1)], 72)
+    for t in (0.4, 1.5, math.tau - 1.5, math.tau - 0.4):
+        f.lathe("white", turn(t, wide - 0.28, high), turn(t, wide - 0.28, high + 3.06), [(0.07, 0), (0.07, 1)], 10)
+
     runs = {
-        "yellow": [(-3.0, 0.4, 14.6), (-5.2, 4.5, 13.6), (-3.0, 10.2, 12.4), (4.0, 13.6, 11.2), (10.5, 12.2, 10.0), (11.8, 8.6, 9.0), (5.0, 9.4, 7.8), (-3.5, 11.8, 6.5), (-9.5, 11.6, 5.0), (-12.6, 8.0, 3.6), (-14.2, 5.0, 1.9), (-17.6, 4.0, 0.75)],
-        "aqua": [(-3.0, -0.4, 14.6), (-6.4, -3.6, 13.4), (-5.6, -9.4, 12.0), (0.5, -13.4, 10.8), (7.6, -13.4, 9.6), (11.4, -9.8, 8.6), (6.6, -7.2, 7.6), (0.4, -9.6, 6.6), (-5.4, -13.2, 5.4), (-11.4, -12.4, 4.0), (-14.0, -7.6, 2.1), (-17.6, -4.2, 0.75)],
-        "orange": [(-3.2, 0.0, 14.6), (-7.0, 0.6, 13.2), (-10.6, 4.4, 11.4), (-14.2, 1.4, 9.8), (-12.6, -3.6, 8.4), (-8.4, -2.0, 7.0), (-8.6, 3.0, 5.6), (-12.6, 2.6, 3.8), (-14.6, 0.6, 1.7), (-17.6, 0.0, 0.75)],
+        "yellow": [(-5.7, 5.0, 14.3), (-3.0, 10.2, 12.4), (4.0, 13.6, 11.2), (10.5, 12.2, 10.0), (11.8, 8.6, 9.0), (5.0, 9.4, 7.8), (-3.5, 11.8, 6.5), (-9.5, 11.6, 5.0), (-12.6, 8.0, 3.6), (-14.2, 5.0, 1.9), (-17.6, 4.0, 0.75)],
+        "aqua": [(-5.9, -4.8, 14.2), (-5.6, -9.4, 12.4), (0.5, -13.4, 10.8), (7.6, -13.4, 9.6), (11.4, -9.8, 8.6), (6.6, -7.2, 7.6), (0.4, -9.6, 6.6), (-5.4, -13.2, 5.4), (-11.4, -12.4, 4.0), (-14.0, -7.6, 2.1), (-17.6, -4.2, 0.75)],
+        "orange": [(-7.8, 0.7, 14.2), (-11.2, 4.2, 11.6), (-14.2, 1.4, 9.8), (-12.6, -3.6, 8.4), (-8.4, -2.0, 7.0), (-8.6, 3.0, 5.6), (-12.6, 2.6, 3.8), (-14.6, 0.6, 1.7), (-17.6, 0.0, 0.75)],
     }
-    for mat, points in runs.items():
-        path = f.curve([c + V(p) for p in points], 9)
-        f.tube(mat, path, 0.62, 16, ends=False)
-        f.tube("iron", [path[-1] + V((0.02, 0, 0)), path[-1] - V((0.02, 0, 0))], 0.56, 16)
+    level_ = high + bore - 0.03
+    paths = {mat: f.curve([turn(doors[mat], 3.35, level_), turn(doors[mat], 4.75, level_ - 0.06), *(c + V(p) for p in points)], 9) for mat, points in runs.items()}
+    pool_x, pool_y, pool_long, pool_wide = POOLS[2]
+
+    def stands_clear(p):
+        """whether a post dropped from p to the deck misses the stairs, the pool and every run beneath"""
+        if (p - c).xy.length < 2.9 or abs(p.x - pool_x) < pool_long / 2 + 1.0 and abs(p.y - pool_y) < pool_wide / 2 + 1.0:
+            return False
+        return all((q - p).xy.length > bore + 0.25 for path in paths.values() for q in path if q.z < p.z - 1.0)
+    for mat, path in paths.items():
+        flume(f"{mat}flume", path, bore, (0.78, 1))
         for i in range(8, len(path) - 8, 9):
-            f.torus("white", path[i], path[i + 1] - path[i], 0.64, 0.05, 20, 6)
-        for i in range(12, len(path) - 6, 18):
-            p = path[i]
-            f.tube("white", [V((p.x, p.y, LIDO)), V((p.x, p.y, p.z - 0.62))], 0.13, 10)
+            f.torus("white", path[i], path[i + 1] - path[i], bore + 0.02, 0.05, 20, 6)
+        for i in range(18, len(path) - 6, 18):
+            p = next((path[j] for j in sorted(range(max(i - 9, 8), min(i + 9, len(path) - 6)), key=lambda j: abs(j - i)) if stands_clear(path[j])), None)
+            if p:
+                f.tube("white", [V((p.x, p.y, LIDO)), V((p.x, p.y, p.z - bore + 0.02))], 0.13, 10)
 
 
 def parasol_stand(x, y, z):
@@ -775,7 +834,7 @@ def running_gear():
 
 VIEWS = {
     "whole": ((215, 175, 80), (0, 0, 20), 40), "bow": ((205, 60, 24), (95, 0, 22), 40), "stern": ((-215, 80, 62), (-85, 0, 26), 40), "side": ((0, 330, 40), (0, 0, 24), 40), "cabins": ((10, 62, 32), (0, 18, 26), 38), "boats": ((-70, 48, 16), (-62, 16, 15), 32),
-    "lido": ((70, 26, 66), (20, 0, 41), 32), "pool": ((58, 6, 45.6), (10, 0, 42), 24), "slides": ((-128, 26, 62), (-94, 0, 46), 32), "aft": ((-150, 0, 58), (-100, 0, 42), 34), "bridge": ((140, 26, 38), (103, 0, 30), 40), "fore": ((112, 7, 36), (130, 0, 15), 22), "funnel": ((-40, 40, 66), (-74, 0, 54), 38), "terraces": ((-190, 22, 34), (-130, 0, 26), 40), "above": ((0.01, 0, 260), (0, 0, 0), 32),
+    "lido": ((70, 26, 66), (20, 0, 41), 32), "pool": ((58, 6, 45.6), (10, 0, 42), 24), "slides": ((-128, 26, 62), (-94, 0, 46), 32), "slidetop": ((-101.5, 7.5, 61.5), (-95.5, 0, 56.6), 26), "slidedoor": ((-94.6, -3.0, 57.3), (-97.6, 0.6, 56.1), 18), "slideend": ((-120.5, 5, 43.6), (-108, 0, 41.2), 28), "aft": ((-150, 0, 58), (-100, 0, 42), 34), "bridge": ((140, 26, 38), (103, 0, 30), 40), "fore": ((112, 7, 36), (130, 0, 15), 22), "funnel": ((-40, 40, 66), (-74, 0, 54), 38), "terraces": ((-190, 22, 34), (-130, 0, 26), 40), "above": ((0.01, 0, 260), (0, 0, 0), 32),
 }
 PARTS = (shell, hull_windows, names, promenade, staterooms, foredeck, bridge, lido, gallery, bars, solarium, big_screen, buffet, funnel, radomes, mast, slides, parasol_stands, rafts, emblem, fittings, running_gear)
 

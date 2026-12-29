@@ -26,7 +26,7 @@ export const framing = {
   outside: new THREE.Vector3(128, 27, 112), target: new THREE.Vector3(4, 2, 0), nearest: 14, farthest: 560, lowest: -60, depths: { periscope: PERISCOPE, deepest: DEEPEST },
   closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25,
   astern: new THREE.Vector3(-160, 38, 58), asternTarget: new THREE.Vector3(4, 2, 0), arrived: 3, riding: [60, 200],
-  shadow: { left: -100, right: 100, top: 60, bottom: -40, near: -140, far: 200 }, softness: 0.10, sunTarget: 2, sunFollows: true, room: 44,
+  shadow: { left: -100, right: 100, top: 60, bottom: -40, near: -140, far: 200 }, softness: 0.10, sunTarget: 2, sunFollows: true, room: 44, beam: 6.5, keel: 10,
   seat: { eye, roundTheSheet: 0, lookAhead: -0.10, steadying: 0.15 },
 }
 

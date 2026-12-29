@@ -347,7 +347,7 @@ function turnWithBoat(dt) {
 }
 
 const depthDial = document.getElementById('depth'), depthInput = depthDial.querySelector('input'), depthLabel = depthDial.querySelector('output')
-const SHALLOWEST_CAMERA = 7
+const SHALLOWEST_CAMERA = 7, SHARKS_BELOW = 90, PITCH_DARK = 260
 const ABOVE_WATER = -1
 let leveling = false
 const LOWEST_FLIGHT = 8
@@ -367,7 +367,7 @@ depthInput.addEventListener('pointerdown', () => { flown = true })
 for (const end of ['pointerup', 'pointercancel', 'change']) depthInput.addEventListener(end, () => { flown = false })
 function orderDepth() {
   if (framing.heights) return orderHeight()
-  const { periscope } = framing.depths, wanted = Number(depthInput.value), order = wanted < periscope * 0.4 ? 0 : wanted < periscope * 1.6 ? periscope : wanted
+  const { periscope, shallowest = 0 } = framing.depths, wanted = Number(depthInput.value), order = wanted < Math.max(periscope * 0.4, shallowest * 0.5) ? 0 : wanted < periscope * 1.6 ? periscope : Math.max(wanted, shallowest)
   depthLabel.textContent = order === 0 ? 'Surface' : order === periscope ? 'Periscope' : `${Math.round(order)} m`
   if (order === ship.order) return
   leveling = !order !== !ship.order
@@ -375,7 +375,7 @@ function orderDepth() {
 }
 depthInput.addEventListener('input', orderDepth)
 for (const end of ['pointerup', 'change']) depthInput.addEventListener(end, () => {
-  if (framing.heights || ship.order <= framing.depths.periscope) depthInput.value = ship.order
+  if (framing.heights || ship.order <= Math.max(framing.depths.periscope, framing.depths.shallowest ?? 0)) depthInput.value = ship.order
   depthInput.blur()
 })
 controls.addEventListener('start', () => { leveling = false })
@@ -470,6 +470,7 @@ function dive(aboardWater) {
 }
 
 function drawScene() {
+  sky.mesh.visible = sea.mesh.visible = !((ship.deep ?? 0) > PITCH_DARK)
   renderer.render(scene, aboard ? helm.camera : camera)
   if (!onDrawn) return
   holdPicture()
@@ -566,7 +567,7 @@ async function start() {
     shelter.uShelter.value.w = vessel.keepDry ? 1 : 0
     raiseBulwarks(ship.group, vessel.bulwarks)
     if (aboard) {
-      if (framing.windowed && depth > 0) shark.update(paused ? 0 : dt, depth, helm.camera)
+      if (framing.windowed && depth > 0 && depth < SHARKS_BELOW) shark.update(paused ? 0 : dt, depth, helm.camera)
       else shark.hide()
       murk.update(framing.windowed ? depth : ABOVE_WATER, framing.water)
       shafts.update(framing.windowed ? depth : ABOVE_WATER, helm.camera)
@@ -586,7 +587,8 @@ async function start() {
     const restore = ride()
     glideFromLastBoat(dt)
     sunk = dive(aboardWater)
-    shark.update(paused ? 0 : dt, sunk, camera)
+    if (sunk < SHARKS_BELOW) shark.update(paused ? 0 : dt, sunk, camera)
+    else shark.hide()
     lens.update(paused ? 0 : dt, sunk, camera)
     vessel.sound(camera)
     drawScene()

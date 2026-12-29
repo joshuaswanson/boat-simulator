@@ -14,6 +14,7 @@
     "freighter": "node solid.mjs /tmp/lv1/freighter-raw.glb ../viewer/freighter/freighter.glb && node solid.mjs /tmp/lv1/freighter-bridge-raw.glb ../viewer/freighter/bridge.glb",
     "jetski": "node solid.mjs /tmp/lv1/jetski-raw.glb ../viewer/jetski/jetski.glb",
     "gondola": "node solid.mjs /tmp/lv1/gondola-raw.glb ../viewer/gondola/gondola.glb",
+    "submersible": "node solid.mjs /tmp/lv1/submersible-raw.glb ../viewer/submersible/submersible.glb && node solid.mjs /tmp/lv1/submersible-room-raw.glb ../viewer/submersible/cabin.glb",
     "airboat": "node solid.mjs /tmp/lv1/airboat-raw.glb ../viewer/airboat/airboat.glb",
     "seaplane": "node solid.mjs /tmp/lv1/seaplane-raw.glb ../viewer/seaplane/seaplane.glb",
     "raft": "node solid.mjs /tmp/lv1/raft-raw.glb ../viewer/raft/raft.glb",

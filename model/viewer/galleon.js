@@ -9,6 +9,7 @@ import { createFlag } from './galleon-colours.js'
 import { Galleon } from './galleon-motion.js'
 import { LINES, STERN, WHEEL, deckAt, deckHeights } from './galleon-plan.js'
 import { createRig } from './galleon-rig.js'
+import { createRopes } from './galleon-ropes.js'
 import { skin, worn } from './galleon-skin.js'
 import { createLamps } from './lamps.js'
 import { createMirror } from './mirror.js'
@@ -43,7 +44,7 @@ async function loadLight(renderer, name) {
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const ship = new Galleon(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const wheel = new THREE.Group(), rig = createRig(light), pennants = createPennants(STREAMERS, worn.uTime), { flag, blow } = createFlag([0.86, 32.2, 0], worn.uTime), running = { uHigh: { value: 1 }, uLit: worn.uLit }
-  let sounder, mirror, slam = 0, sinceSplash = 9
+  let sounder, mirror, ropes, slam = 0, sinceSplash = 9
   fromStern.position.x = STERN
   model.position.x = -STERN
   wheel.position.copy(WHEEL)
@@ -109,12 +110,15 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     flag.rotation.y = Math.atan2(-z, x) - ship.heading
     pennants.stream(drift, ship.heading)
     rig.update(dt, ship, breeze)
+    ropes.update(dt, worn.uWet.value)
   }
 
   return {
     ship, washed, root, model: fromStern, aboardWater: deckWater,
     get slam() { return slam },
+    get ropes() { return ropes },
     async load() {
+      const cordage = []
       const [{ scene: timbers }, day, lamps] = await Promise.all([new GLTFLoader().setPath('galleon/').setMeshoptDecoder(MeshoptDecoder).loadAsync('galleon.glb'), loadLight(renderer, 'day'), loadLight(renderer, 'lamps')]), skins = {}, turning = []
       worn.uDay.value = day
       worn.uLamps.value = lamps
@@ -126,10 +130,12 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
         part.receiveShadow = true
         part.frustumCulled = false
         if (name.startsWith('wheel')) turning.push(part)
+        if (name === 'rope') cordage.push(part)
       })
       timbers.add(wheel)
       timbers.updateMatrixWorld(true)
       for (const part of turning) wheel.attach(part)
+      ropes = createRopes(cordage, model, flow)
       model.add(timbers, rig.group, pennants.group, flag, createLamps(LAMPS, running))
       sounder = createSounder(renderer, boat, model)
       mirror = createMirror(renderer, scene, root, deckWater.meshes, { sunlit: true })
@@ -143,6 +149,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     renew() {
       ship.renew()
       rig.refresh()
+      ropes.stow()
       flow.depth.fill(0)
     },
     sound(camera) {

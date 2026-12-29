@@ -112,16 +112,17 @@ const FACES = {
 }
 const THREAD = 'transformed += normal * max(0.0006 * -(modelViewMatrix * vec4(position, 1.0)).z / projectionMatrix[1][1] - 0.012, 0.0) / length(modelMatrix[0].xyz);\n'
 
-export function skin(name, { aloft = false } = {}) {
+export function skin(name, { aloft = false, moves = false } = {}) {
   const { face, glow = 0, thread, emissive = 0, ...look } = LOOKS[name] ?? LOOKS.oak, material = new THREE.MeshStandardMaterial({ ...look, emissive, emissiveIntensity: glow })
   material.name = name
-  material.customProgramCacheKey = () => `galleon ${face ?? ''}${glow ? 'glow' : ''}${thread ? 'thread' : ''}${aloft ? 'aloft' : ''}`
+  material.customProgramCacheKey = () => `galleon ${face ?? ''}${glow ? 'glow' : ''}${thread ? 'thread' : ''}${aloft ? 'aloft' : ''}${moves ? 'moves' : ''}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, worn)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
+      .replace('#include <common>', `#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;${moves ? '\nattribute vec3 rest;\nvarying vec3 vRest;' : ''}`)
       .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
-        ${thread ? THREAD : ''}vLight = uv1;
+        ${thread ? THREAD : ''}${moves ? 'vRest = rest;' : ''}
+        vLight = uv1;
         mat4 toShip = uToShip * modelMatrix;
         #ifdef USE_INSTANCING
           toShip = toShip * instanceMatrix;
@@ -130,8 +131,8 @@ export function skin(name, { aloft = false } = {}) {
         vFace = mat3(toShip) * normal;
         vUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime, uTurned;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}${NOISE}${GRAIN}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * ${aloft ? '1.0' : 'smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0))'} * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${FACES[face] ?? ''}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime, uTurned;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${moves ? 'varying vec3 vRest;\n' : ''}${FACES_GLSL.shared}${NOISE}${GRAIN}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * ${aloft ? '1.0' : 'smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0))'} * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${moves ? FACES[face].replaceAll('vShip', 'vRest') : FACES[face] ?? ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(roughness * gloss_, min(roughness, 0.30), 0.85 * soaked_), 0.04, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);')
       .replace('#include <aomap_fragment>', aloft ? '' : LIGHTING)

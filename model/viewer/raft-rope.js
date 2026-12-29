@@ -1,28 +1,16 @@
 import * as THREE from 'three'
+import { createTube } from './rope-tube.js'
 import { seenHeight, waterFlow } from './sea.js'
 
 const { clamp } = THREE.MathUtils
-const SMOOTH = 3, SIDES = 7
 const STEP = 1 / 120, G = 9.81, PASSES = 14
 const DECK = { x: 2.0, z: 1.46, below: 0.16 }
 const LOSES_ITS_CURL = 5, OUT_OF_SIGHT = 160
 
 export function createRope(root, ship, material, { floor, lit, points: POINTS, link: LINK, thick: THICK, anchor }) {
   const at = Array.from({ length: POINTS }, () => new THREE.Vector3()), was = at.map(() => new THREE.Vector3()), going = at.map(() => new THREE.Vector3())
-  const rings = (POINTS - 1) * SMOOTH + 1, count = rings * (SIDES + 1)
-  const position = new Float32Array(3 * count), normal = new Float32Array(3 * count), rest = new Float32Array(3 * count), uv = new Float32Array(2 * count), light = new Float32Array(2 * count), corners = []
-  for (let i = 0, o = 0; i < rings; i++) for (let k = 0; k <= SIDES; k++, o++) {
-    const a = 2 * Math.PI * k / SIDES, along = i * LINK / SMOOTH
-    rest.set([along, 0.6 + THICK * Math.cos(a), THICK * Math.sin(a)], 3 * o)
-    uv.set([k / SIDES, along], 2 * o)
-    light.set(lit, 2 * o)
-    if (i < rings - 1 && k < SIDES) corners.push(o, o + 1, o + SIDES + 1, o + 1, o + SIDES + 2, o + SIDES + 1)
-  }
-  const geometry = new THREE.BufferGeometry()
-  for (const [name, array, size] of [['position', position, 3], ['normal', normal, 3], ['rest', rest, 3], ['uv', uv, 2], ['uv1', light, 2]]) geometry.setAttribute(name, new THREE.BufferAttribute(array, size))
-  geometry.setIndex(corners)
-  const mesh = new THREE.Mesh(geometry, material)
-  Object.assign(mesh, { visible: false, castShadow: true, receiveShadow: true, frustumCulled: false })
+  const { mesh, draw } = createTube(at, material, { link: LINK, thick: THICK, lit, lay: (along, turn) => [along, 0.6 + THICK * Math.cos(2 * Math.PI * turn), THICK * Math.sin(2 * Math.PI * turn)] })
+  mesh.visible = false
   root.add(mesh)
 
   function link(a, b, wanted, give, onlyApart = false) {
@@ -72,30 +60,6 @@ export function createRope(root, ship, material, { floor, lit, points: POINTS, l
     at.forEach((p, i) => going[i].subVectors(p, was[i]).divideScalar(dt).add(FRAME.set(ship.motion.x, 0, ship.motion.z)).clampLength(0, 14))
   }
 
-  function draw() {
-    SIDE.set(0, 1, 0)
-    for (let i = 0, o = 0; i < rings; i++) {
-      const k = Math.min(Math.floor(i / SMOOTH), POINTS - 2), t = i / SMOOTH - k
-      const a = at[Math.max(k - 1, 0)], b = at[k], c = at[k + 1], d = at[Math.min(k + 2, POINTS - 1)]
-      for (const axis of ['x', 'y', 'z']) {
-        const slack = 2 * a[axis] - 5 * b[axis] + 4 * c[axis] - d[axis], bend = 3 * (b[axis] - c[axis]) + d[axis] - a[axis], lead = c[axis] - a[axis]
-        SPOT[axis] = b[axis] + 0.5 * t * (lead + t * (slack + t * bend))
-        WAY[axis] = 0.5 * (lead + t * (2 * slack + 3 * t * bend))
-      }
-      WAY.normalize()
-      SIDE.addScaledVector(WAY, -SIDE.dot(WAY))
-      if (SIDE.lengthSq() < 1e-4) SIDE.set(WAY.y, WAY.z, WAY.x).addScaledVector(WAY, -(WAY.y * WAY.x + WAY.z * WAY.y + WAY.x * WAY.z))
-      SIDE.normalize()
-      OVER.crossVectors(WAY, SIDE)
-      for (let j = 0; j <= SIDES; j++, o++) {
-        const turn = 2 * Math.PI * j / SIDES
-        ROUND.copy(SIDE).multiplyScalar(Math.cos(turn)).addScaledVector(OVER, Math.sin(turn)).toArray(normal, 3 * o)
-        ROUND.multiplyScalar(THICK).add(SPOT).toArray(position, 3 * o)
-      }
-    }
-    geometry.attributes.position.needsUpdate = geometry.attributes.normal.needsUpdate = true
-  }
-
   return {
     mesh,
     loosen({ group, was: carried, going: sliding }) {
@@ -130,4 +94,4 @@ export function createRope(root, ship, material, { floor, lit, points: POINTS, l
   }
 }
 const APART = new THREE.Vector3(), LOCAL = new THREE.Vector3(), ARM = new THREE.Vector3(), CARRIED = new THREE.Vector3(), DECKUP = new THREE.Vector3(), FLOW = new THREE.Vector3(), FRAME = new THREE.Vector3()
-const SPOT = new THREE.Vector3(), WAY = new THREE.Vector3(), SIDE = new THREE.Vector3(), OVER = new THREE.Vector3(), ROUND = new THREE.Vector3(), BACK = new THREE.Quaternion()
+const BACK = new THREE.Quaternion()

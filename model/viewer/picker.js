@@ -23,8 +23,9 @@ export function createPicker(boats, chosen, choose) {
   function open(on) {
     if (on) {
       fit()
-      const current = choices.find(choice => choice.getAttribute('aria-checked') === 'true')
-      list.scrollTop = Math.round((current.offsetTop - list.clientHeight / 2) / current.offsetHeight) * current.offsetHeight
+      const at = choices.findIndex(choice => choice.getAttribute('aria-checked') === 'true'), row = choices[at].offsetHeight, whole = Math.floor(list.clientHeight / row)
+      const last = choices.length - 1, furthest = at === last ? last : last - whole
+      list.scrollTop = Math.min(Math.round(at - whole / 2), furthest) * row
     }
     picker.classList.toggle('open', on)
     opener.setAttribute('aria-expanded', String(on))

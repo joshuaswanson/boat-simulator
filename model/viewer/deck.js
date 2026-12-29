@@ -92,11 +92,9 @@ class Layer {
         const h = g + way * step
         if (drawn[h]) height = Math.min(height, surface[h * 4] + fall)
       }
+      if (inside[g]) height = Math.max(height, Math.min(bed[g], surface[g * 4]))
       if (height >= surface[g * 4] - 1e-3) return
-      if (inside[g]) {
-        height = Math.max(height, Math.min(bed[g], surface[g * 4]))
-        surface[g * 4 + 1] = Math.max(Math.min(surface[g * 4 + 1], height - bed[g]), 0.12)
-      }
+      if (inside[g]) surface[g * 4 + 1] = Math.max(Math.min(surface[g * 4 + 1], height - bed[g]), 0.12)
       surface[g * 4 + 2] = Math.max(surface[g * 4 + 2], smoothstep(surface[g * 4] - height, 0.05, 0.5))
       surface[g * 4] = height
     }

@@ -309,9 +309,26 @@ def ring_buoy(x, s):
     grab = [centre + (V((math.cos(a), 0, math.sin(a)))) * (radius + r + 0.012 + 0.035 * abs(math.sin(2 * a + math.pi / 2 + math.pi / 2))) for a in np.linspace(0, math.tau, 48, endpoint=False)]
     f.tube("rope", grab, 0.0065, 6, closed=True)
     f.box("alloy", centre - PORT * s * 0.075 + UP * 0.02, (0.74, 0.012, 0.055), 0.004, 1)
-    f.box("alloy", centre - PORT * s * 0.075, (0.055, 0.012, 0.74), 0.004, 1)
+    f.box("alloy", centre - PORT * s * 0.075, (0.055, 0.018, 0.74), 0.004, 1)
     for way in SIDES:
         f.tube("alloy", [centre + V((0, -s * 0.075, way * 0.36)), centre + V((0, s * 0.02, way * 0.385)), centre + V((0, s * 0.075, way * 0.36))], 0.010, 8)
+
+
+def marker_light(x, s):
+    """the floating light thrown with the ring buoy, stowed lens down in its bracket and tied to the ring"""
+    y, head = s * 1.375, 3.17
+    at = V((x, y, head))
+    f.lathe("orange", at, at - UP * 0.21, [(0.001, 0), (0.030, 0), (0.040, 0.04), (0.040, 0.52), (0.066, 0.60), (0.066, 0.90), (0.058, 1), (0.001, 1)], 32)
+    f.lathe("white", at - UP * 0.208, at - UP * 0.226, [(0.046, 0), (0.046, 1), (0.001, 1)], 28)
+    f.lathe("radar", at - UP * 0.224, at - UP * 0.315, [(0.040, 0), (0.040, 0.50), (0.034, 0.78), (0.020, 0.95), (0.001, 1)], 28)
+    f.torus("polish", at + UP * 0.016, FORE, 0.018, 0.004, 20, 8)
+    f.box("alloy", (x, s * 1.312, 3.06), (0.050, 0.010, 0.26), 0.003, 1)
+    for z in (3.14, 3.075):
+        f.torus("alloy", (x, y, z), UP, 0.043, 0.006, 32, 8)
+        f.rod("alloy", (x, s * 1.312, z), (x, y - s * 0.040, z), 0.008, 10)
+    f.torus("alloy", (x, s * 1.285, 3.14), FORE, 0.018, 0.007, 20, 8)
+    f.rod("alloy", (x, s * 1.285 + s * 0.015, 3.14), (x, s * 1.312, 3.14), 0.010, 10)
+    f.tube("rope", f.curve([V((x, y, head + 0.030)), V((x - 0.05, y + s * 0.01, head + 0.02)), V((x - 0.13, y + s * 0.01, head - 0.13)), V((-2.62 + 0.40, s * 1.375, 3.10)), V((-2.62 + 0.372, s * 1.360, 3.16))], 8), 0.0055, 6)
 
 
 def open_bridge():
@@ -338,7 +355,7 @@ def open_bridge():
         f.tube("polish", [V((-1.92, s * 1.395, 2.54)), V((-1.87, s * 1.395, 2.49)), V((-1.91, s * 1.395, 2.465))], 0.007, 8)
         for x in (-3.05, -2.15):
             f.box("alloy", (x, s * 1.365, 2.545), (0.04, 0.08, 0.05), 0.006, 2)
-        f.box("red", (-1.965, s * 1.315, 3.00), (0.10, 0.075, 0.30), 0.02, 4)
+        marker_light(-2.03, s)
         helm_chair(-2.62, s * 0.76)
     for y in (0.48, 0.98):
         jump_seat(-3.62, y)

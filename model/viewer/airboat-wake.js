@@ -1,4 +1,4 @@
-export const skimmerGlsl = (trail, twin = 0) => /* glsl */`
+export const skimmerGlsl = (trail, twin = 0, entry = 4.1) => /* glsl */`
   const float TWIN = ${twin.toFixed(3)};
   uniform vec3 uGlide;
   uniform vec2 uSwept[${trail}];
@@ -56,7 +56,7 @@ export const skimmerGlsl = (trail, twin = 0) => /* glsl */`
     float d = TWIN > 0.0 ? abs(abs(b.z) - TWIN) - 0.36 : abs(b.z) - halfBreadth(vec3(clamp(b.x, 0.05, uHull.x - 0.05), 0.0, 0.0)), pace = clamp(uGlide.x / 10.0, 0.0, 1.2), afloat = smoothstep(-0.30, -0.12, b.y) * uGlide.z;
     float ashore = smoothstep(-0.10, 0.0, d) * (1.0 - smoothstep(0.15, 0.6, texture2D(uDrowned, (b.xz - uSolidSpan.xy) * uSolidSpan.zw).a));
     if (b.x > -0.4 && b.x < uHull.x && d < 3.0 && afloat > 0.0) {
-      float leading = clamp(uGlide.y * sign(b.z) / 5.0, -0.6, 1.3), entry = 4.1 - 0.9 * pace, aft = entry - b.x, sheet = (0.06 + 0.50 * pace) * (0.35 + 0.65 * smoothstep(0.0, 2.6, aft)) * (1.0 + leading) + 0.9 * max(leading, 0.0);
+      float leading = clamp(uGlide.y * sign(b.z) / 5.0, -0.6, 1.3), entry = ${entry.toFixed(2)} - 0.9 * pace, aft = entry - b.x, sheet = (0.06 + 0.50 * pace) * (0.35 + 0.65 * smoothstep(0.0, 2.6, aft)) * (1.0 + leading) + 0.9 * max(leading, 0.0);
       float side = smoothstep(-0.25, 0.35, aft) * smoothstep(-0.4, 0.0, b.x) * (1.0 - smoothstep(0.15 * sheet, sheet * (0.75 + 0.6 * rag), d)) * smoothstep(0.03, 0.35, pace + max(leading, 0.0)) * ashore * afloat;
       foam = laced(side * (0.62 + 0.35 * rag), web) * 0.85;
       milky = 0.6 * side;

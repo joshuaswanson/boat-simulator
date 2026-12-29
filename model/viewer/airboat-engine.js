@@ -2,6 +2,7 @@ const SECONDS = 4, FIRING = 100, BEATS = 80
 const FLAT_EIGHT = { banks: [0, 1, 1, 0, 1, 0, 0, 1], hums: [117, 128], cracks: [388, 430], lasts: 0.055, dies: 62, uneven: 0.05, loose: 0.02 }
 const RADIAL_NINE = { banks: [0, 0, 1, 1, 0, 0, 1, 1, 1], hums: [68, 81], cracks: [235, 292], lasts: 0.095, dies: 34, uneven: 0.085, loose: 0.035 }
 const SIX_TWO_STROKE = { banks: [0, 1, 0, 1, 0, 1], hums: [88, 97], cracks: [470, 530], lasts: 0.045, dies: 70, uneven: 0.03, loose: 0.02 }
+const FOUR_STROKE_TRIPLE = { banks: [0, 0, 0], hums: [142], cracks: [610], lasts: 0.030, dies: 88, uneven: 0.02, loose: 0.012 }
 export const REFERENCE = { firing: FIRING, beats: BEATS }
 
 function noise(seed) {
@@ -38,6 +39,7 @@ function firings(rate, { banks, hums, cracks, lasts, dies, uneven, loose }) {
 
 export const exhaust = rate => firings(rate, FLAT_EIGHT)
 export const diesel = rate => firings(rate, SIX_TWO_STROKE)
+export const triple = rate => firings(rate, FOUR_STROKE_TRIPLE)
 export const radial = rate => firings(rate, RADIAL_NINE)
 
 export function airscrew(rate) {
@@ -50,4 +52,18 @@ export function airscrew(rate) {
     if (i >= 0) out[i] = 0.75 * Math.sin(2 * Math.PI * phase) + 0.4 * Math.sin(4 * Math.PI * phase + 0.8) + 0.24 * Math.sin(6 * Math.PI * phase + 2.1) + (low - band) * (0.55 + 1.5 * chop)
   }
   return settle(out, 0.22)
+}
+
+export function waterjet(rate) {
+  const n = Math.round(rate * SECONDS), out = new Float32Array(n), hiss = noise(53), blend = Math.round(0.25 * rate), raw = new Float32Array(n + blend)
+  let low = 0, lower = 0, surge = 0
+  for (let i = 0; i < raw.length; i++) {
+    const v = hiss()
+    low += (v - low) * 0.42
+    lower += (low - lower) * 0.05
+    surge += (hiss() - surge) * 0.0009
+    raw[i] = (low - lower) * (1 + 9 * surge)
+  }
+  for (let i = 0; i < n; i++) out[i] = i < blend ? raw[i] * Math.sqrt(i / blend) + raw[n + i] * Math.sqrt(1 - i / blend) : raw[i]
+  return settle(out, 0.2)
 }

@@ -141,6 +141,8 @@ const GALLEON_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 5.3
 
 const AIRBOAT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1.2').replace('> 0.2) return false', '> 0.08) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.012, 0.022, 0.012), vec3(0.030, 0.056, 0.028), uFair)')
 
+const JETSKI_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 0.7').replace('> 0.2) return false', '> 0.06) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.012), mix(vec3(0.09, 0.14, 0.012), vec3(0.24, 0.36, 0.02), uFair), step(0.24, h.y))')
+
 const LANDINGCRAFT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1.75').replace('> 0.2) return false', '> 0.12) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.010), mix(vec3(0.075, 0.088, 0.096), vec3(0.165, 0.195, 0.212), uFair), step(0.085, h.y))')
 
 const SEAPLANE_SEEN = /* glsl */`
@@ -268,7 +270,7 @@ const YACHT_GLOW = /* glsl */`
     return uDeckLit * (lit + vec3(1.0, 0.74, 0.44) * along * exp(-beside / 3.2) * (0.012 + 0.10 * foam));
   }`
 
-const SCALED = { blunt: false, metAt: 1, size: 1, longer: 1, taller: 1, alongside: 1, wake: 14.5, jets: 6.5, step: 1, taper: '1.0', churn: 1, begins: 'smoothstep(10.0, 5.0, b.x)', clearBeneath: '' }
+const SCALED = { blunt: false, metAt: 1, size: 1, longer: 1, taller: 1, alongside: 1, wake: 14.5, jets: 6.5, step: 1, taper: '1.0', churn: 1, begins: 'smoothstep(10.0, 5.0, b.x)', clearBeneath: '', lifts: false }
 export const GREAT_SHIPS = {
   carrier: { ...SCALED, seen: CARRIER_SEEN, glow: NO_GLOW },
   liner: { ...SCALED, size: 0.8458, taller: 1.1, wake: 15, taper: 'mix(0.42, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.9, begins: 'smoothstep(14.0, 4.0, b.x + 5.0 * (roil - 0.5))', seen: LINER_SEEN, glow: NO_GLOW },
@@ -277,8 +279,9 @@ export const GREAT_SHIPS = {
   yellowsub: { ...SCALED, dives: true, size: 0.0555, longer: 2.0, taller: 1.5, alongside: 1.1, wake: 21, jets: 12, step: 0.2, taper: 'mix(0.5, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.48, begins: 'smoothstep(80.0, 20.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', screws: { x: 2.58, z: 1.22, r: 0.93 }, seen: YELLOWSUB_SEEN, glow: NO_GLOW },
   freighter: { ...SCALED, size: 0.6562, longer: 1.1, taller: 1.2, alongside: 1.05, wake: 21, jets: 11, step: 0.8, taper: 'mix(0.62, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.85, begins: 'smoothstep(16.0, 2.0, b.x + 12.0 * (roil - 0.5)) * PATCHY', seen: FREIGHTER_SEEN, glow: NO_GLOW },
   longship: { ...SCALED, size: 0.0751, longer: 1.8, taller: 1.5, alongside: 1.2, wake: 19, jets: 13, step: 0.2, taper: 'mix(0.82, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.62, begins: 'smoothstep(105.0, 20.0, b.x + 60.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d) * (1.0 - smoothstep(0.15, 0.6, texture2D(uDrowned, (from_.xz - uSolidSpan.xy) * uSolidSpan.zw).a)); collar *= ashore; foam *= ashore;', seen: LONGSHIP_SEEN, glow: NO_GLOW },
-  landingcraft: { ...SCALED, blunt: true, metAt: 0.12, size: 0.0342, longer: 2.0, taller: 1.6, alongside: 1.5, wake: 44, jets: 24, step: 0.12, taper: 'mix(0.84, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.66, begins: 'smoothstep(6.0, -30.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', screws: { x: 0.2, z: 0, r: 0.62 }, seen: LANDINGCRAFT_SEEN, glow: NO_GLOW },
+  landingcraft: { ...SCALED, lifts: true, blunt: true, metAt: 0.12, size: 0.0342, longer: 2.0, taller: 1.6, alongside: 1.5, wake: 44, jets: 24, step: 0.12, taper: 'mix(0.84, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.66, begins: 'smoothstep(6.0, -30.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', screws: { x: 0.2, z: 0, r: 0.62 }, seen: LANDINGCRAFT_SEEN, glow: NO_GLOW },
   airboat: { skims: true, seen: AIRBOAT_SEEN },
+  jetski: { skims: true, entry: 2.5, seen: JETSKI_SEEN },
   seaplane: { skims: true, twin: APART, seen: SEAPLANE_SEEN },
   galleon: { ...SCALED, size: 0.1186, longer: 1.9, taller: 1.7, alongside: 1.25, wake: 20, jets: 13, step: 0.3, taper: 'mix(0.80, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.60, begins: 'smoothstep(70.0, 8.0, b.x + 44.0 * (roil - 0.5)) * PATCHY', seen: GALLEON_SEEN, glow: NO_GLOW },
   ironclad: { ...SCALED, blunt: true, size: 0.2110, longer: 1.7, taller: 1.7, alongside: 1.25, wake: 44, jets: 25, step: 0.4, taper: 'mix(0.80, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.60, begins: 'smoothstep(4.0, -26.0, b.x - 86.0 * (1.0 - sqrt(max(1.0 - square(nearest / 63.0), 0.0))) + 52.0 * (roil - 0.5)) * PATCHY', seen: IRONCLAD_SEEN, glow: NO_GLOW },
@@ -286,23 +289,24 @@ export const GREAT_SHIPS = {
 }
 const n = v => v.toFixed(5)
 
-export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGlsl(trail, ship.twin) : /* glsl */`
-  uniform float uWay;
+export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGlsl(trail, ship.twin, ship.entry) : /* glsl */`
+  uniform float uWay, uLifted;
   uniform vec2 uRun;
   const float STEM = 317.0, SIZE = ${n(ship.size)};
   #define PATCHY (0.42 + 0.72 * smoothstep(0.30, 0.66, vnoise(still * vec2(0.055, 0.052) + 2.0) * 0.65 + 0.35 * roil))
   #define FROUDE (uWay * ${n(ship.size ** -0.5)})
+  #define FRONT ${ship.lifts ? '(STEM - uLifted / SIZE)' : 'STEM'}
   float square(float v) { return v * v; }
   float besideHull(vec2 b, float y) { return abs(b.y) - halfBreadth(vec3(clamp(b.x, 6.5, STEM + 2.0), y, 0.0) * SIZE) / SIZE; }
-  ${ship.blunt ? `float roundTheBow(vec2 b, float d) {
-    if (b.x < STEM - 46.0) return d;
+  ${ship.blunt ? `float roundTheBow(vec2 b, float d, float y) {
+    if (b.x < FRONT - 46.0) return d;
     float nearest = 1e3;
     for (int i = 0; i < 12; i++) {
-      float x = min(b.x, STEM - 0.5) - 0.36 * float(i * i), off = max(abs(b.y) - halfBreadth(vec3(x, ${n(ship.metAt)} / SIZE, 0.0) * SIZE) / SIZE, 0.0);
+      float x = min(b.x, FRONT - 0.5) - 0.36 * float(i * i), off = max(abs(b.y) - halfBreadth(vec3(x, y, 0.0) * SIZE) / SIZE, 0.0);
       nearest = min(nearest, length(vec2(b.x - x, off)));
     }
-    return mix(d, d < 0.0 && b.x < STEM ? d : nearest, smoothstep(STEM - 46.0, STEM - 34.0, b.x));
-  }` : 'float roundTheBow(vec2 b, float d) { return d; }'}
+    return mix(d, d < 0.0 && b.x < FRONT ? d : nearest, smoothstep(FRONT - 46.0, FRONT - 34.0, b.x));
+  }` : 'float roundTheBow(vec2 b, float d, float y) { return d; }'}
   const float AHEAD = ${ship.blunt ? '20.0' : '0.0'};
   float kelvin(float s, float z) {
     float aft = max(s, 1.0), cusp = 0.31 * aft, wide = 5.0 + 0.055 * aft, deep = max(FROUDE * FROUDE, 9.0) / 9.81;
@@ -318,7 +322,7 @@ export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGl
   }` : ''}
   float heaped(vec2 at) {
     vec2 b = at / SIZE;
-    float s = STEM - b.x, d = max(roundTheBow(b, besideHull(b, 1.0)), 0.0);
+    float s = FRONT - b.x, d = max(roundTheBow(b, besideHull(b, 1.0), ${n(ship.metAt)} / SIZE), 0.0);
     if (s < -14.0 - AHEAD || s > 1100.0 || abs(b.y) > 420.0) return 0.0;
     float long_ = max(5.6 * FROUDE * FROUDE, 12.0), rise = smoothstep(-6.0 - AHEAD, 9.0 - AHEAD, s), aft = max(s - 7.0, 0.0), alongside = 1.0 - smoothstep(300.0, 420.0, s);
     float along = cos(6.2832 * aft / long_) * exp(-aft / 95.0) * rise * exp(-d / (5.0 + 0.08 * aft));
@@ -332,7 +336,7 @@ export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGl
   vec2 heapedGrade(vec2 at, float heap) { return vec2(heaped(at + vec2(${n(ship.step)}, 0.0)) - heap, heaped(at + vec2(0.0, ${n(ship.step)})) - heap) / ${n(ship.step)}; }
   float shipFoam(vec3 from_, vec2 at, float web, vec4 trail_[${trail}], float far, out float milky) {
     vec3 b = from_ / SIZE;
-    float s = STEM - b.x, d = roundTheBow(b.xz, besideHull(b.xz, 1.0)), beside = smoothstep(3.0, 9.0, b.x), way = clamp(FROUDE / 9.0, 0.0, 1.5), foam = 0.0;
+    float s = FRONT - b.x, met = ${ship.lifts ? 'b.y' : '1.0'}, d = roundTheBow(b.xz, besideHull(b.xz, met), ${ship.lifts ? 'b.y' : `${n(ship.metAt)} / SIZE`}), beside = smoothstep(3.0, 9.0, b.x), way = clamp(FROUDE / 9.0, 0.0, 1.5), foam = 0.0;
     vec2 flow = vec2(b.x + uRun.x / SIZE, b.z);
     milky = 0.0;
     float rough_ = vnoise(flow * vec2(0.16, 0.30)) * 0.6 + vnoise(flow * vec2(0.45, 0.9)) * 0.4;

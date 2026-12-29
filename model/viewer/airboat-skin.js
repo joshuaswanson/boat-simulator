@@ -84,13 +84,13 @@ export const LIGHTING = /* glsl */`
   reflectedLight.indirectDiffuse += warm_ * diffuseColor.rgb;
   reflectedLight.indirectSpecular += warm_ * 0.55 * metalnessFactor * diffuseColor.rgb;`
 
-export function skin(name) {
-  const { tone, face, glow = 0, glows = [0, 0, 0], clear, fades, ...look } = LOOKS[name] ?? LOOKS.tube
+export function skin(name, looks = LOOKS, lights = worn) {
+  const { tone, face, glow = 0, glows = [0, 0, 0], clear, fades, ...look } = looks[name] ?? LOOKS.tube
   const material = new THREE.MeshStandardMaterial({ ...look, color: new THREE.Color(...tone), emissive: new THREE.Color(...glows), emissiveIntensity: glow, transparent: Boolean(clear || fades), depthWrite: !clear })
   material.name = name
   material.customProgramCacheKey = () => `airboat ${face ?? ''}${glow ? 'glow' : ''}`
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, worn)
+    Object.assign(shader.uniforms, lights)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);')

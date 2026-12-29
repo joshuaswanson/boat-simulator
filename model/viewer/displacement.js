@@ -117,7 +117,7 @@ export class Displacement {
   }
 
   leaveTrail(dt) {
-    const { stern, step, full } = this.spec.wake, h = this.history, c = Math.cos(this.heading), s = Math.sin(this.heading), power = clamp(Math.abs(this.speed) / full, 0, 1.3)
+    const { stern, step, full } = this.spec.wake, h = this.history, c = Math.cos(this.heading), s = Math.sin(this.heading), power = clamp(Math.abs(this.speed) * (this.showing ?? 1) / full, 0, 1.3)
     for (const p of h) p.z *= Math.exp(-dt / 90)
     const fresh = Math.hypot(origin.x + stern * c - h[0].x, origin.y - stern * s - h[0].y)
     this.run.set(this.run.x + this.speed * dt, this.laid + fresh)

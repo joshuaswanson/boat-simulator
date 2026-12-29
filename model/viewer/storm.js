@@ -221,6 +221,8 @@ async function changeTo(name) {
   lastHeading = ship.heading
   scene.add(vessel.root, sea.mesh)
   frameBoat()
+  leveling = false
+  fitDepthDial()
   camera.position.copy(controls.target).add(seen.multiplyScalar((framing.scale ?? 1) / scale))
   levelTarget()
   if (!aboard) glide.left = 1
@@ -255,7 +257,7 @@ async function changeBoat(name) {
   document.body.classList.remove('changing')
 }
 const again = document.getElementById('again')
-again.addEventListener('click', () => { vessel.renew(); again.blur() })
+again.addEventListener('click', () => { vessel.renew(); fitDepthDial(); again.blur() })
 const lightning = createLightning(sound.thunder)
 const lens = createLens()
 const waterline = createWaterline()
@@ -343,6 +345,40 @@ function turnWithBoat(dt) {
   if (camera.position.distanceTo(astern) < framing.arrived) chasing = false
 }
 
+const depthDial = document.getElementById('depth'), depthInput = depthDial.querySelector('input'), depthLabel = depthDial.querySelector('output')
+const SHALLOWEST_CAMERA = 7
+let leveling = false
+function orderDepth() {
+  const { periscope } = framing.depths, wanted = Number(depthInput.value), order = wanted < periscope * 0.4 ? 0 : wanted < periscope * 1.6 ? periscope : wanted
+  depthLabel.textContent = order === 0 ? 'Surface' : order === periscope ? 'Periscope' : `${Math.round(order)} m`
+  if (order === ship.order) return
+  leveling = !order !== !ship.order
+  ship.order = order
+}
+depthInput.addEventListener('input', orderDepth)
+for (const end of ['pointerup', 'change']) depthInput.addEventListener(end, () => {
+  if (ship.order <= framing.depths.periscope) depthInput.value = ship.order
+  depthInput.blur()
+})
+controls.addEventListener('start', () => { leveling = false })
+function fitDepthDial() {
+  document.body.classList.toggle('dives', Boolean(framing.depths))
+  if (!framing.depths) return
+  depthInput.max = framing.depths.deepest
+  depthInput.value = 0
+  depthLabel.textContent = 'Surface'
+}
+fitDepthDial()
+function levelWithBoat(dt) {
+  if (!leveling || aboard) return
+  const { outside, target } = framing, offset = point.subVectors(camera.position, controls.target), distance = offset.length()
+  const wanted = ship.order ? Math.min(0.16 * distance, ship.order - SHALLOWEST_CAMERA - target.y) : (outside.y - target.y) / outside.distanceTo(target) * distance
+  const tilt = Math.asin(clamp(offset.y / distance, -1, 1)), aim = Math.asin(clamp(wanted / distance, -1, 1)), next = tilt + (aim - tilt) * (1 - Math.exp(-0.9 * dt)), level = Math.hypot(offset.x, offset.z)
+  offset.set(offset.x / level * Math.cos(next), Math.sin(next), offset.z / level * Math.cos(next)).multiplyScalar(distance)
+  camera.position.copy(controls.target).add(offset)
+  leveling = Math.abs(aim - next) > 0.004
+}
+
 let raised = 0
 function seeOver(eye) {
   let wanted = eye.y
@@ -357,14 +393,17 @@ function seeOver(eye) {
 }
 
 function ride() {
+  const { deep = 0 } = ship
   lift.copy(controls.target).applyAxisAngle(UP, -ship.heading).applyMatrix4(boat.matrix).sub(controls.target)
+  lift.y += deep
   if (framing.overTheCrests) lift.y = Math.max(lift.y, seenHeight(0, 0) - 0.3)
   if (ship.foundering) lift.y = Math.max(lift.y, seenHeight(0, 0) - 1.5)
   const distance = camera.position.distanceTo(controls.target)
   lift.multiplyScalar(lerp(1, 0.3, smoothstep(distance, ...framing.riding)))
   const rest = camera.position.clone()
+  lift.y -= deep
   camera.position.add(lift)
-  camera.position.y = Math.max(camera.position.y, framing.lowest)
+  camera.position.y = Math.max(camera.position.y, framing.lowest - deep)
   if (framing.overTheCrests) {
     camera.position.y = seeOver(camera.position)
     camera.lookAt(point.copy(controls.target).add(lift))
@@ -396,7 +435,7 @@ function glideFromLastBoat(dt) {
 let swamped = false
 function dive(aboardWater) {
   const depth = seenHeight(camera.position.x, camera.position.z) - camera.position.y
-  murk.update(depth)
+  murk.update(depth, framing.water)
   immersed.value = depth > 0
   waterline.hide()
   under.style.opacity = clamp(depth * 3, 0, 0.5)
@@ -445,6 +484,7 @@ async function start() {
     changeWeather(t, dt)
     lightning.update(dt, aboard ? helm.camera : camera)
     ship.byHand = !auto
+    ship.aboard = aboard
     vessel.advance(t, dt, auto ? ship.autopilot() : pressed(HELM, -pad.push.x), auto ? ship.cruise ?? 1 : pressed(THROTTLE, pad.push.y))
     if (!framing.makesItsOwnSpray) spindrift()
     if (sailing) {
@@ -456,6 +496,7 @@ async function start() {
     rain.update(dt)
     sea.update(t, vessel.model, vessel.slam, ship.trail)
     turnWithBoat(dt)
+    levelWithBoat(dt)
     if (framing.sunFollows) {
       sun.target.position.y = framing.sunTarget + boat.position.y
       sun.position.copy(LIGHT).multiplyScalar(32).add(sun.target.position)
@@ -496,7 +537,7 @@ async function start() {
     controls.autoRotate = turning
     if (aboard) helm.update(dt, !paused)
     const listener = aboard ? helm.camera : camera, depth = aboard ? aboardWater.depthOver(helm.camera.position, model) : sunk
-    if (!paused) sound.update(t, { ship, slam: vessel.slam, pool: aboardWater.flow, camera: listener, aboard, depth })
+    if (!paused) sound.update(t, { ship, slam: vessel.slam, pool: aboardWater.flow, camera: listener, aboard, depth, enclosed: vessel.enclosed })
     vessel.keepDry?.(shelter)
     shelter.uShelter.value.w = vessel.keepDry ? 1 : 0
     if (aboard) {

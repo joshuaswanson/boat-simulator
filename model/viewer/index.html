@@ -89,6 +89,19 @@
   #boats [role=menu] button { width: 100%; min-height: 42px; padding: 0 14px; border-radius: 13px; background: none; white-space: nowrap; }
   #boats [role=menu] button[aria-checked=true] { color: #1c262b; background: #f7f9f9; }
   @media (hover: hover) { #boats > button:hover { background: #3b474d; } #boats [role=menu] button:not([aria-checked=true]):hover { background: #ffffff1f; } }
+  #depth { --long: min(300px, 100vh - 330px); position: fixed; right: calc(22px + env(safe-area-inset-right)); top: calc(50% - 22px); width: 88px; height: var(--long); transform: translateY(-50%); color: #f2f5f6; font: 500 14px system-ui; text-shadow: 0 1px 5px #0008; text-align: center; opacity: 0; visibility: hidden; transition: opacity .5s, visibility .5s; }
+  .sailing.dives #depth { opacity: 1; visibility: visible; }
+  #depth input { position: absolute; left: 50%; top: 50%; width: var(--long); height: 32px; margin: 0; transform: translate(-50%, -50%) rotate(90deg); appearance: none; background: none; cursor: grab; touch-action: none; }
+  #depth input:active { cursor: grabbing; }
+  #depth input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #a9d4ea, #2b7f98 30%, #06202c); box-shadow: 0 0 0 1px #ffffff40; }
+  #depth input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #a9d4ea, #2b7f98 30%, #06202c); box-shadow: 0 0 0 1px #ffffff40; }
+  #depth input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: #f7f9f9; box-shadow: 0 1px 6px #0009; }
+  #depth input::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #f7f9f9; box-shadow: 0 1px 6px #0009; }
+  #depth output { position: absolute; left: 0; right: 0; top: calc(100% + 12px); white-space: nowrap; }
+  .touch #depth input { height: 44px; }
+  .touch #depth input::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -12px; }
+  .touch #depth input::-moz-range-thumb { width: 28px; height: 28px; }
+  @media (orientation: landscape) and (max-height: 520px) { #depth { --long: min(170px, 100vh - 210px); top: calc(50% - 20px); } }
   #again { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 0; padding: 14px 34px; border-radius: 99px; font: 600 19px system-ui; color: #0b3a49; background: #ffffff; box-shadow: 0 6px 24px #04182440; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity .8s, visibility .8s; touch-action: manipulation; }
   .wrecked #again { opacity: 1; visibility: visible; }
   #error { grid-row: 2; align-self: center; font: 16px system-ui; color: #f8f1dc; }
@@ -97,6 +110,7 @@
 <div id="changing"></div>
 <div id="under"></div>
 <div id="storm"><div role="group" aria-label="Steering" id="steering"><button value="auto">Autopilot</button><button value="keys"><span class="keys">WASD</span><span class="pad">Steer</span></button></div><div role="group" aria-label="View" id="view"><button value="helm">1st person</button><button value="outside">3rd person</button></div><output></output><input type="range" min="1" max="12" step="0.05" value="1" aria-label="Wind force"></div>
+<div id="depth"><input type="range" min="0" max="90" step="1" value="0" aria-label="Depth"><output>Surface</output></div>
 <div id="pad" aria-label="Steer"><svg viewBox="0 0 136 136"><path d="m62 16 6-6 6 6M62 120l6 6 6-6M16 62l-6 6 6 6M120 62l6 6-6 6"/></svg><i></i></div>
 <button id="pause" aria-pressed="false" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="bars" d="M8.5 6v12M15.5 6v12" stroke-width="3.4"/><path class="play" d="M8 5.5v13L18.5 12z" fill="currentColor"/></svg></button>
 <button id="sound" aria-pressed="true" aria-label="Turn sound on"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="waves" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.3a8 8 0 0 1 0 11.4"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button>

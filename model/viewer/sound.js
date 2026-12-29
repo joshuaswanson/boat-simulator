@@ -72,10 +72,11 @@ export function createSound(button) {
   for (const gesture of ['pointerup', 'keydown']) addEventListener(gesture, wake)
   document.addEventListener('visibilitychange', () => document.hidden ? audio?.context.suspend() : resume())
 
+  let hush = 1
   const set = (name, level, rate = 1, pan = 0, ease = 0.25) => {
     const loop = audio.loops[name], now = audio.context.currentTime
     if (!loop) return
-    loop.gain.gain.setTargetAtTime(level, now, ease)
+    loop.gain.gain.setTargetAtTime(level * hush, now, ease)
     loop.source.playbackRate.setTargetAtTime(rate, now, ease)
     loop.pan.pan.setTargetAtTime(pan, now, ease)
   }
@@ -139,6 +140,22 @@ export function createSound(button) {
       }
       thump(strength)
     },
+    groan(strength) {
+      if (audio?.context.state !== 'running') return
+      const { context, air } = audio, now = context.currentTime, lasts = 1.4 + 1.6 * Math.random(), pitch = 70 + 60 * Math.random()
+      for (const [times, level] of [[1, 1], [2.73, 0.5], [4.9, 0.25], [7.1, 0.12]]) {
+        const tone = context.createOscillator(), gain = context.createGain()
+        tone.type = 'triangle'
+        tone.frequency.setValueAtTime(pitch * times, now)
+        tone.frequency.linearRampToValueAtTime(pitch * times * (0.82 + 0.1 * Math.random()), now + lasts)
+        gain.gain.setValueAtTime(0.0001, now)
+        gain.gain.exponentialRampToValueAtTime(strength * level, now + 0.25 * lasts)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + lasts)
+        tone.connect(gain).connect(air)
+        tone.start(now)
+        tone.stop(now + lasts + 0.05)
+      }
+    },
     motor(name, render, level, rate, cutoff) {
       if (!audio) return
       const { context, air, motors } = audio, now = context.currentTime
@@ -160,10 +177,11 @@ export function createSound(button) {
     splash(level, pan = 0) {
       play(Math.random() < 0.5 ? 'splash-1' : 'splash-2', { level, rate: 0.55 + 0.2 * Math.random(), pan })
     },
-    update(t, { ship, slam, pool, camera, aboard, depth }) {
+    update(t, { ship, slam, pool, camera, aboard, depth, enclosed = 0 }) {
       if (!audio) return
       const blow = clamp(weather.wind / 30, 0, 1.16), gust = 0.82 + 0.18 * Math.sin(t * 0.43) + 0.10 * Math.sin(t * 0.91 + 1.3)
       const near = aboard ? 1 : clamp(13 / camera.position.length(), 0.22, 1), sunk = depth > 0 ? 1 : 0
+      hush = 1 - 0.985 * enclosed
       const windward = -0.45 * sideOf(camera, WIND.x, WIND.y), capsized = smoothstep(-Math.cos(ship.roll.value), -0.2, 0.4)
       audio.air.frequency.setTargetAtTime(sunk ? 260 : 20000, audio.context.currentTime, 0.07)
       set('wind', (0.03 + 1.15 * blow ** 1.25) * gust, 0.82 + 0.34 * blow * gust, windward)

@@ -6,6 +6,7 @@ export const beneath = { uBeneath: { value: null }, uSounding: { value: null } }
 const frame = new THREE.Vector2()
 
 export function lookBeneath(renderer) {
+  if (renderer.getRenderTarget()) return
   renderer.getDrawingBufferSize(frame)
   const seen = beneath.uBeneath.value
   if (seen?.image.width !== frame.x || seen.image.height !== frame.y) {

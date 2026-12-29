@@ -1,0 +1,132 @@
+import * as THREE from 'three'
+import { AXIS, SCREW, VENTS } from './submarine-plan.js'
+
+const { clamp, lerp, smoothstep } = THREE.MathUtils
+const FLECKS = 2600, REACH = 46, BUBBLES = 2200, RISES = 1.5
+
+const drawn = (attributes, count, uniforms, vertexShader, fragmentShader) => {
+  const geometry = new THREE.BufferGeometry()
+  for (const [name, size] of Object.entries(attributes)) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * size), size))
+  const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false }))
+  points.frustumCulled = false
+  points.renderOrder = 3
+  return points
+}
+
+function createFlecks(uniforms) {
+  const points = drawn({ position: 3, nature: 3 }, FLECKS, uniforms, /* glsl */`
+    attribute vec3 nature;
+    uniform vec3 uCarried;
+    uniform float uHigh, uDim;
+    varying float vSeen;
+    void main() {
+      vec3 at = cameraPosition + mod(position * ${REACH.toFixed(1)} * 2.0 + uCarried + vec3(sin(uCarried.y + nature.y * 40.0), 0.0, 0.0) * 0.3 - cameraPosition, ${REACH.toFixed(1)} * 2.0) - ${REACH.toFixed(1)};
+      vec4 p = viewMatrix * vec4(at, 1.0);
+      float far = -p.z, pixels = (0.010 + 0.035 * nature.x * nature.x) * projectionMatrix[1][1] * uHigh * 0.5 / max(far, 0.1);
+      vSeen = uDim * smoothstep(0.6, 3.0, far) * exp(-far / 15.0) * min(pixels / 1.5, 1.0) * min(pixels / 1.5, 1.0) * smoothstep(0.0, -1.5, at.y);
+      gl_PointSize = clamp(pixels, 1.5, 9.0);
+      gl_Position = projectionMatrix * p;
+    }`, /* glsl */`
+    varying float vSeen;
+    void main() {
+      float r = length(gl_PointCoord - 0.5) * 2.0;
+      gl_FragColor = vec4(0.42, 0.60, 0.58, 0.42 * vSeen * (1.0 - smoothstep(0.2, 1.0, r)));
+    }`), { position, nature } = points.geometry.attributes
+  for (let i = 0; i < FLECKS; i++) {
+    position.setXYZ(i, Math.random(), Math.random(), Math.random())
+    nature.setXYZ(i, Math.random(), Math.random(), Math.random())
+  }
+  return points
+}
+
+function createBubbles(uniforms) {
+  const points = drawn({ position: 3, nature: 2 }, BUBBLES, uniforms, /* glsl */`
+    attribute vec2 nature;
+    uniform float uHigh, uClear;
+    varying float vSeen, vOwn;
+    void main() {
+      vec4 p = viewMatrix * vec4(position, 1.0);
+      float far = max(-p.z, 0.1), pixels = nature.x * projectionMatrix[1][1] * uHigh * 0.5 / far;
+      vSeen = nature.y * exp(-far * far * uClear * uClear) * min(pixels / 2.0, 1.0) * smoothstep(0.3, -0.6, position.y);
+      vOwn = fract(position.x * 7.13 + nature.x * 91.0);
+      gl_PointSize = clamp(pixels, 2.0, 90.0);
+      gl_Position = nature.y > 0.0 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0);
+    }`, /* glsl */`
+    uniform float uDim;
+    varying float vSeen, vOwn;
+    float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float noise(vec2 p) { vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+    void main() {
+      vec2 at = gl_PointCoord - 0.5;
+      float r = length(at) * 2.0, billow = noise(at * 5.0 + vOwn * 60.0) * 0.6 + noise(at * 13.0 + vOwn * 90.0) * 0.4;
+      gl_FragColor = vec4(mix(vec3(0.20, 0.44, 0.45), vec3(0.50, 0.72, 0.71), billow) * (0.35 + 0.65 * uDim), 0.62 * vSeen * smoothstep(1.0, 0.25, r + 0.9 * (billow - 0.5)));
+    }`), { position, nature } = points.geometry.attributes
+  const bubbles = Array.from({ length: BUBBLES }, () => ({ at: new THREE.Vector3(0, -900, 0), speed: new THREE.Vector3(), age: 1, lasts: 1, size: 0, thick: 0 }))
+  let next = 0
+  return {
+    points,
+    emit(at, speed, size, lasts, thick) {
+      const b = bubbles[next = (next + 1) % BUBBLES]
+      b.at.copy(at)
+      b.speed.copy(speed)
+      Object.assign(b, { age: 0, lasts, size, thick })
+    },
+    clear() { for (const b of bubbles) b.age = b.lasts },
+    advance(dt, drift) {
+      bubbles.forEach((b, i) => {
+        b.age += dt
+        const share = clamp(b.age / b.lasts, 0, 1), slowing = Math.exp(-1.4 * dt)
+        b.speed.x *= slowing
+        b.speed.z *= slowing
+        b.speed.y = lerp(RISES, b.speed.y, slowing)
+        b.at.x += (b.speed.x - drift.x) * dt
+        b.at.y += b.speed.y * dt
+        b.at.z += (b.speed.z - drift.y) * dt
+        position.setXYZ(i, b.at.x, b.at.y, b.at.z)
+        nature.setXY(i, b.size * (1 + 1.8 * Math.sqrt(share)), share < 1 && b.at.y < 0 ? b.thick * smoothstep(share, 0, 0.06) * (1 - share) ** 1.3 : 0)
+      })
+      position.needsUpdate = nature.needsUpdate = true
+    },
+  }
+}
+
+export function createDeepWater(ship, model, drift, clear) {
+  const uniforms = { uCarried: { value: new THREE.Vector3() }, uHigh: { value: 1 }, uDim: { value: 1 }, uClear: { value: clear } }
+  const flecks = createFlecks(uniforms), bubbles = createBubbles(uniforms), group = new THREE.Group(), at = new THREE.Vector3(), speed = new THREE.Vector3()
+  group.add(flecks, bubbles.points)
+  const loose = () => Math.random() - 0.5
+  return {
+    group,
+    clear: bubbles.clear,
+    see(camera, high) {
+      uniforms.uHigh.value = high
+      uniforms.uDim.value = Math.exp(Math.min(camera.position.y, 0) * 0.014)
+      group.visible = camera.position.y < 3
+    },
+    advance(dt) {
+      uniforms.uCarried.value.x -= drift.x * dt
+      uniforms.uCarried.value.z -= drift.y * dt
+      uniforms.uCarried.value.y -= 0.03 * dt
+      const { heading } = ship, c = Math.cos(heading), s = Math.sin(heading), stern = Math.min(ship.speed / 12, 1.1) * (1 - smoothstep(ship.deep, 25, 60))
+      for (let n = 70 * stern * dt + Math.random(); n > 1; n--) {
+        const a = 2 * Math.PI * Math.random(), r = 2.9 * Math.sqrt(0.55 + 0.45 * Math.random())
+        model.localToWorld(at.set(SCREW.x - 0.8, AXIS + r * Math.cos(a), r * Math.sin(a)))
+        speed.set(-2.6 * c + loose(), loose() * 1.5, 2.6 * s + loose())
+        bubbles.emit(at, speed, 0.25 + 0.4 * Math.random(), 4 + 5 * Math.random(), 0.22)
+      }
+      if (ship.venting > 0.1 || ship.ballast > 0.4 && ship.deep > 1 && ship.deep < 14 && ship.sinking > 0) for (let n = 190 * dt + Math.random(); n > 1; n--) {
+        const vent = VENTS[Math.floor(Math.random() * VENTS.length)]
+        model.localToWorld(at.set(vent.x + 1.4 * loose(), Math.abs(vent.x) > 70 ? 1.2 : 1.4, vent.z + 0.5 * loose()))
+        speed.set(loose() * 1.6, 2.5 + 2.5 * Math.random(), loose() * 1.6)
+        bubbles.emit(at, speed, 0.35 + 0.7 * Math.random(), 2.5 + 3 * Math.random(), 0.5)
+      }
+      if (ship.blowing > 0.1) for (let n = 420 * dt + Math.random(); n > 1; n--) {
+        const x = (Math.random() < 0.5 ? 52 + 24 * Math.random() : -46 - 14 * Math.random()), side = Math.random() < 0.5 ? -1 : 1
+        model.localToWorld(at.set(x, AXIS - 5.2 + 1.5 * loose(), side * (1.2 + 2 * Math.random())))
+        speed.set(loose() * 2, 1 + Math.random(), side * (1.8 + 2 * Math.random()) * c)
+        bubbles.emit(at, speed, 0.5 + 1.1 * Math.random(), 4 + 4 * Math.random(), 0.55)
+      }
+      bubbles.advance(dt, drift)
+    },
+  }
+}

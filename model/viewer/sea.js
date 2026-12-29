@@ -140,8 +140,9 @@ export function waterFlow(x, z, flow) {
 
 export const submerged = { value: 0 }
 const MURK = [0.016, 0.056, 0.057], CLARITY = 0.05
+const clearness = { waterSeen: { value: new Float32Array([CLARITY, 1, 1]) } }
 const murkiness = () => MURK.map(c => c * (1 + 0.5 * weather.fair))
-const GLOOM_GLSL = /* glsl */'float gloom(vec3 d) { return d.y > 0.0 ? 1.0 + 1.6 * d.y : 1.0 + 0.9 * max(d.y * 1.8, -1.0); }'
+const GLOOM_GLSL = /* glsl */'uniform vec3 waterSeen;\nfloat gloom(vec3 d) { return waterSeen.z * (d.y > 0.0 ? 1.0 + 1.6 * d.y : 1.0 + 0.9 * max(d.y * 1.8, -1.0)); }'
 const MURK_GLSL = /* glsl */`
   ${GLOOM_GLSL}
   vec3 murk(vec3 d) { return vec3(${MURK.join(', ')}) * (1.0 + 0.5 * uFair) * gloom(d); }`
@@ -155,7 +156,7 @@ const HAZE_GLSL = /* glsl */`
     vec2 at = normalize(d.xz + 1e-5);
     return hazeAir.rgb + vec3(0.34, 0.32, 0.27) * hazeSun.z * pow(max(dot(at, hazeSun.xy), 0.0), 5.0) + vec3(0.50, 0.60, 0.88) * hazeFlash.z * (exp(14.0 * dot(at, hazeFlash.xy) - 14.0) + 0.10);
   }`
-for (const { uniforms } of Object.values(THREE.ShaderLib)) if (uniforms.fogColor) Object.assign(uniforms, haze)
+for (const { uniforms } of Object.values(THREE.ShaderLib)) if (uniforms.fogColor) Object.assign(uniforms, haze, clearness)
 
 const FAINT_AT = 0.62
 function thicken(light, clearing, farthest) {
@@ -201,7 +202,7 @@ Object.assign(THREE.ShaderChunk, {
       #ifdef TONE_MAPPING
         fogAir.rgb = toneMapping(fogAir.rgb);
       #endif
-      gl_FragColor.rgb = mix(linearToOutputTexel(fogAir).rgb, gl_FragColor.rgb, mix(seenThroughHaze(fogReach), 1.0, fogDensity / ${CLARITY}));
+      gl_FragColor.rgb = mix(linearToOutputTexel(fogAir).rgb, gl_FragColor.rgb, mix(seenThroughHaze(fogReach), 1.0, fogDensity / waterSeen.x));
       #ifndef DRY_INSIDE
       if (fogDensity > 0.0) {
         vec4 fogWater = vec4(fogColor * gloom(fogToward), 1.0);
@@ -209,7 +210,7 @@ Object.assign(THREE.ShaderChunk, {
           fogWater.rgb = toneMapping(fogWater.rgb);
         #endif
         fogWater = linearToOutputTexel(fogWater);
-        vec3 fogSeen = gl_FragColor.rgb * mix(vec3(1.0), ${BACKLIT} * exp(-vec3(${LOSS_PER_METRE.join(', ')}) * fogReach), fogDensity / ${CLARITY});
+        vec3 fogSeen = gl_FragColor.rgb * mix(vec3(1.0), ${BACKLIT} * exp(-vec3(${LOSS_PER_METRE.join(', ')}) * fogReach * waterSeen.y), fogDensity / waterSeen.x);
         gl_FragColor.rgb = mix(fogWater.rgb, fogSeen, exp(-pow(fogReach * fogDensity, 2.0)));
       }
       #endif
@@ -220,9 +221,10 @@ export function createMurk() {
   const fog = new THREE.FogExp2(0, 0)
   return {
     fog,
-    update(depth) {
+    update(depth, { clarity = CLARITY, loss = 1, darkening = 0 } = {}) {
+      clearness.waterSeen.value.set([clarity, loss, Math.exp(-darkening * Math.max(depth, 0))])
       submerged.value = THREE.MathUtils.smoothstep(depth, -0.2, -0.05)
-      fog.density = CLARITY * THREE.MathUtils.smoothstep(depth, 0, 0.18)
+      fog.density = clarity * THREE.MathUtils.smoothstep(depth, 0, 0.18)
       fog.color.setRGB(...murkiness(), THREE.SRGBColorSpace)
     },
   }
@@ -511,7 +513,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
   const half = createField(Float32Array.from(hull.half), hull.columns, hull.rows, THREE.RedFormat)
   const sheer = createField(Float32Array.from(hull.sheer), hull.columns, 1, THREE.RedFormat)
   const uniforms = {
-    ...haze,
+    ...haze, ...clearness,
     ...washed, ...beneath, ...(small || ship ? nearby : {}), uImmersed: immersed, uSolid: { value: decks(deck) }, uSolidSpan: { value: new THREE.Vector4(deck.start - deck.cell / 2, -deck.cell * deck.rows / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows)) },
     uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uLight: { value: light }, uRipples: { value: ripples }, uLace: lace, uHalf: { value: half },
     uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
@@ -815,7 +817,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
           vec3 c = mix(murk(reflect(-toEye, -n)) * 1.15, above, smoothstep(0.0, 0.3, escape));
           float bubbles = texture2D(uLace, world / 2.7).r * 0.6 + texture2D(uLace, world.yx / 1.1 + 0.3).r * 0.4;
           c = mix(c, murk(vec3(0.0, 1.0, 0.0)) * 1.5, smoothstep(0.45, 0.95, vFold) * smoothstep(0.35, 0.7, bubbles) * 0.75);
-          c = mix(murk(-toEye), c, exp(-pow(far * ${CLARITY}, 2.0)));
+          c = mix(murk(-toEye), c, exp(-pow(far * waterSeen.x, 2.0)));
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -1027,7 +1029,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
 }
 
 export function createSky(light) {
-  const uniforms = { uFlash: flash, uPour: squall, uLight: { value: light }, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSubmerged: submerged }
+  const uniforms = { uFlash: flash, uPour: squall, uLight: { value: light }, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSubmerged: submerged, ...clearness }
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms,
     vertexShader: `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }`,
@@ -1049,7 +1051,7 @@ export function createSky(light) {
         vec3 stormy = c * shade, broken = mix(c, vec3(0.74, 0.77, 0.80) * mix(0.75, 1.12, lit), body * 0.9);
         c = mix(c, mix(stormy, broken, uFair), smoothstep(0.015, 0.2, h));
         c = mix(c, skyBase(d), uPour * 0.7);
-        c = mix(c, murk(d), uSubmerged * (1.0 - smoothstep(-0.02, 0.03, d.y)));
+        c = mix(c, murk(d), uSubmerged * (1.0 - smoothstep(-0.02, 0.03, d.y - 0.3 * smoothstep(0.8, 3.0, -cameraPosition.y))));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

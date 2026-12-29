@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { seenHeight } from './sea.js'
 import { shelter } from './weather.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
@@ -117,13 +118,24 @@ export function createDeepWater(ship, model, drift, { clear, screw, blades, vent
       if (Math.random() < 90 * dt) bubbles.emit(at, speed, 0.10 + 0.08 * Math.random(), 2.5 + 2 * Math.random(), 0.5, 0.3)
     })
   }
+  function trailBehindMast({ x, z, girth }, waterline, going, dt) {
+    const c = Math.cos(ship.heading), s = Math.sin(ship.heading), drawnDown = Math.min(going * going / 19.6, 2.2)
+    for (let n = 260 * Math.min(going / 4.5, 1.2) * dt + Math.random(); n > 1; n--) {
+      const side = Math.random() < 0.5 ? -1 : 1, down = Math.random() ** 1.6, back = Math.random() ** 2
+      model.localToWorld(at.set(x - girth * (0.3 + 1.6 * back) - going * dt * Math.random(), 0, z + side * girth * (0.35 + 0.65 * Math.random())))
+      at.y = waterline - 0.04 - drawnDown * down
+      const along = 0.16 * going * (1 - 0.6 * down) + 0.25 * loose(), aside = side * (0.10 + 0.07 * going) * (1 - 0.5 * down) + 0.25 * loose()
+      speed.set(along * c + aside * s, -0.10 * going * (1 - down), aside * c - along * s)
+      bubbles.emit(at, speed, girth * (0.16 + 0.50 * Math.random() ** 2), 1.0 + 2.8 * (1 - down) * Math.random(), 0.75 - 0.35 * down, 0.28)
+    }
+  }
   return {
-    group,
+    group, trailBehindMast,
     clear: bubbles.clear,
     see(camera, high) {
       uniforms.uHigh.value = high
       uniforms.uDim.value = Math.exp(Math.min(camera.position.y, 0) * 0.014)
-      group.visible = camera.position.y < 3
+      group.visible = camera.position.y < seenHeight(camera.position.x, camera.position.z) + 0.3
     },
     advance(dt) {
       uniforms.uCarried.value.x -= drift.x * dt

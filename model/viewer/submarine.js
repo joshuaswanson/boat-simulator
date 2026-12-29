@@ -153,6 +153,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       if (ship.deep < 8.5 || raised[name] < 0.8) continue
       const top = outOf(x, SAIL_TOP + tall, z).y, surface = seenHeight(outOf(x, SAIL_TOP + 3, z).x, point.z)
       if (top < surface || outOf(x, SAIL_TOP, z).y > surface) continue
+      deepWater.trailBehindMast({ x, z, girth }, surface, Math.max(ship.speed, 0), dt)
       const pace = clamp(ship.speed / 9, 0, 1.2)
       for (let n = (90 + 260 * girth) * pace * dt + Math.random(); n > 1; n--) {
         const side = Math.random() < 0.5 ? -1 : 1, back = 7 * Math.random() ** 2

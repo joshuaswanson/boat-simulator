@@ -144,9 +144,10 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   function featherTheScopes(dt) {
     if (ship.deep < 5.2 || ship.deep > 9.5) return
     const pace = clamp(ship.speed / 4.5, 0, 1.2)
-    for (const { x, z, girth } of SCOPES) {
-      const top = outOf(x, 8.2, z).y, surface = seenHeight(point.x, point.z)
+    for (const scope of SCOPES) {
+      const { x, z, girth } = scope, top = outOf(x, 8.2, z).y, surface = seenHeight(point.x, point.z)
       if (top < surface || outOf(x, 5.4, z).y > surface) continue
+      deepWater.trailBehindMast(scope, surface, Math.max(ship.speed, 0), dt)
       for (let k = 90 * pace * dt + Math.random(); k > 1; k--) {
         const side = Math.random() < 0.5 ? -1 : 1, back = 2.6 * Math.random() ** 2
         outOf(x + girth - back, 0, z + side * (girth + 0.16 * back))

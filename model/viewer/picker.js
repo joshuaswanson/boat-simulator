@@ -1,4 +1,4 @@
-const CONTROLS = '#storm [role=group], #storm output, #storm input, #depth, #pad, #sound, #pause', APART = 10, FADE = 26, LEAST = 92
+const CONTROLS = '#storm [role=group], #storm output, #storm input, #depth, #pad, #sound, #pause', APART = 10, FEWEST = 1.5
 
 export function createPicker(boats, chosen, choose) {
   const picker = document.getElementById('boats'), opener = picker.querySelector('button'), name = opener.querySelector('span'), list = picker.querySelector('[role=menu]')
@@ -15,20 +15,16 @@ export function createPicker(boats, chosen, choose) {
     const { left, right } = list.getBoundingClientRect(), top = opener.getBoundingClientRect().bottom + 8
     const below = [...document.querySelectorAll(CONTROLS)].filter(control => getComputedStyle(control).visibility === 'visible').map(control => control.getBoundingClientRect())
     const floor = below.filter(box => box.width && box.right > left - APART && box.left < right + APART && box.top > top).reduce((lowest, box) => Math.min(lowest, box.top), innerHeight)
-    list.style.maxHeight = `${Math.max(floor - APART - top, LEAST)}px`
-    fade()
-  }
-  function fade() {
-    const { scrollTop, scrollHeight, clientHeight } = list
-    list.style.setProperty('--above', `${Math.min(scrollTop, FADE)}px`)
-    list.style.setProperty('--below', `${Math.max(Math.min(scrollHeight - clientHeight - scrollTop, FADE), 0)}px`)
+    const room = floor - APART - top
+    if (list.offsetHeight <= room) return
+    const [first] = choices, showing = Math.max(Math.floor((room - first.offsetTop) / first.offsetHeight - 0.5) + 0.5, FEWEST)
+    list.style.maxHeight = `${first.offsetTop + showing * first.offsetHeight}px`
   }
   function open(on) {
     if (on) {
       fit()
       const current = choices.find(choice => choice.getAttribute('aria-checked') === 'true')
-      list.scrollTop = current.offsetTop - (list.clientHeight - current.offsetHeight) / 2
-      fade()
+      list.scrollTop = Math.round((current.offsetTop - list.clientHeight / 2) / current.offsetHeight) * current.offsetHeight
     }
     picker.classList.toggle('open', on)
     opener.setAttribute('aria-expanded', String(on))
@@ -52,7 +48,6 @@ export function createPicker(boats, chosen, choose) {
     e.preventDefault()
     e.stopImmediatePropagation()
   }, true)
-  list.addEventListener('scroll', fade, { passive: true })
   addEventListener('resize', () => { if (isOpen()) fit() })
   show(chosen)
   return { show }

@@ -370,8 +370,9 @@ export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGl
       ${ship.clearBeneath && 'scattered *= smoothstep(-5.0, -0.8, d); sheet *= smoothstep(-5.0, -0.8, d);'}
       foam = max(foam, 0.75 * scattered * smoothstep(0.60, 0.86, web + 0.55 * (rough_ - 0.42)));
     }
-    foam *= mix(1.0, 0.12 + 0.88 * smoothstep(4.0, 11.0, uWay), uStill);
-    milky *= mix(1.0, 0.45, uStill);
+    float upright_ = smoothstep(0.30, 0.75, uToBoat[1].y);
+    foam *= upright_ * mix(1.0, 0.12 + 0.88 * smoothstep(4.0, 11.0, uWay), uStill);
+    milky *= upright_ * mix(1.0, 0.45, uStill);
     if (all(greaterThan(at, uWakeBounds.xy)) && all(lessThan(at, uWakeBounds.zw))) {
       float nearest = 1e4, aft = 0.0, power = 0.0, aside = 0.0, lon = 0.0;
       vec2 still = at + uDrift;

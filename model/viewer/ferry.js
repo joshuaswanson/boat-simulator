@@ -139,13 +139,15 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   }
 
   function boil(dt) {
-    const rising = smoothstep(ship.foundering, 0, 10) * (1 - smoothstep(ship.deep, 14, 40))
-    for (let i = 0; i < rising * 900 * dt; i++) {
-      const along = 130 * (Math.random() - 0.5)
-      boat.localToWorld(point.set(along, 2, (Math.random() * 2 - 1) * breadth(along, 2)))
-      point.y = seenHeight(point.x, point.z)
-      velocity.set((Math.random() - 0.5) * 3 - drift.x, 1 + 4 * Math.random() ** 2, (Math.random() - 0.5) * 3 - drift.y)
-      spray.emit(point, velocity, 1.2, Math.random() < 0.3 ? 'plume' : 'drop', 1 + 1.5 * Math.random())
+    const venting = smoothstep(ship.foundering, 0, 10)
+    for (let i = 0; i < 2600 * venting * dt; i++) {
+      const along = 134 * (Math.random() - 0.5), wide = breadth(along, 2), round = Math.random() < 0.5
+      boat.localToWorld(point.set(along, round ? -5 + 13 * Math.random() : Math.random() < 0.5 ? -5 : CABIN_DECK, round ? wide * Math.sign(Math.random() - 0.5) : wide * (2 * Math.random() - 1)))
+      const sea = seenHeight(point.x, point.z)
+      if (Math.abs(point.y - sea) > 0.7) continue
+      point.y = sea + 0.1
+      velocity.set((Math.random() - 0.5) * 2 - drift.x, 0.6 + 2.6 * Math.random() ** 2, (Math.random() - 0.5) * 2 - drift.y)
+      spray.emit(point, velocity, 0.8, Math.random() < 0.12 ? 'sheet' : 'drop', 0.7 + 0.8 * Math.random())
     }
   }
 
@@ -154,7 +156,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     worn.uLit.value = damp(worn.uLit.value, ship.deep > DECKS_UNDER ? 0 : lerp(0.05, 1, gloom), 1, dt)
     worn.uWet.value = damp(worn.uWet.value, rainfall(), rainfall() > worn.uWet.value ? 0.6 : 0.03, dt)
     worn.uTime.value = t
-    washed.uWay.value = Math.abs(ship.speed) * (1 - smoothstep(ship.deep, 1, 6))
+    washed.uWay.value = Math.abs(ship.speed) * (ship.showing ?? 1)
     washed.uFoundered.value = ship.deep > DECKS_UNDER
     wheel.rotation.x = 2.2 * ship.rudder
     screens.draw(t, ship)

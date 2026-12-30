@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { WIND, weather, hazed } from './sea.js'
+import { WIND, hazed, seenHeight, weather } from './sea.js'
 
 const FEWEST = 420, PER_MOUTH = 100, LASTS = 15, PER_SECOND = 8
 const { smoothstep } = THREE.MathUtils
@@ -50,11 +50,13 @@ export function createFunnelSmoke(mouths, ship, drift, scale = 1) {
   mesh.frustumCulled = false
   mesh.renderOrder = 3.5
   let owed = 0, next = 0
-  const pace = new THREE.Vector3()
+  const pace = new THREE.Vector3(), outlet = new THREE.Vector3()
 
   function puff(mouth) {
+    outlet.copy(mouth).applyMatrix4(ship.group.matrixWorld)
+    if (outlet.y < seenHeight(outlet.x, outlet.z)) return
     const p = puffs[next = (next + 1) % PUFFS]
-    p.at.copy(mouth).applyMatrix4(ship.group.matrixWorld)
+    p.at.copy(outlet)
     p.at.x += 2.4 * scale * (Math.random() - 0.5)
     p.at.z += 2.4 * scale * (Math.random() - 0.5)
     Object.assign(p, { age: 0, lasts: LASTS * (0.55 + 0.45 * Math.random()), size: scale * (2.1 + 0.9 * Math.random()), turn: 6.28 * Math.random(), dense: 0.15 + 0.13 * Math.random(), swirl: Math.random() - 0.5 })

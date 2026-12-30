@@ -5,7 +5,7 @@ import { CABIN_DECK, CAR_DECK, PORTS, STERN, breadth } from './ferry-plan.js'
 import { waterHeight, weather } from './sea.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
-const REACH = 26, SLOPES_AT = [-42, 0, 42], RESPITE = 12, DEEPEST = 70
+const REACH = 26, SLOPES_AT = [-42, 0, 42], RESPITE = 12, DEEPEST = 70, WAY_LOST_PER_SECOND = 0.3
 const TONNES = 6283, WATERPLANE = 2950, STIFF_ACROSS = 3.4, STIFF_ALONG = 165, MOST_LIST = 0.8, MOST_TRIM = 0.10
 const DRAINED_PER_SECOND = 0.022, SECONDS_TO_SETTLE = 4
 const LOST_AT = 2300, SECONDS_LOST = 22, TURNS_OVER_AT = [0.86, 0.50], CAPSIZED = 2.6, SECONDS_TO_CAPSIZE = 16
@@ -35,6 +35,7 @@ export class Ferry extends Displacement {
 
   drive(helm, throttle, dt) {
     const laden = 1 - 0.6 * clamp(this.flood / LOST_AT, 0, 1), beamwind = super.drive(this.foundering ? 0 : helm, this.foundering ? 0 : throttle * laden, dt)
+    if (this.foundering) this.speed *= Math.exp(-WAY_LOST_PER_SECOND * dt)
     this.founder(dt)
     return beamwind
   }
@@ -87,6 +88,7 @@ export class Ferry extends Displacement {
     this.awash = Math.max(this.awash + (this.flood > LOST_AT ? this.flood / LOST_AT : -0.5) * dt, 0)
     if (this.awash > SECONDS_LOST || this.foundering) this.foundering += dt
     const going = this.foundering, side = Math.sign(this.list) || 1
+    this.showing = 1 - smoothstep(going, 0, 8)
     if (this.over) this.over += dt
     this.settled = Math.min(this.flood / WATERPLANE, 1.6) + Math.min(0.012 * going ** 2, DEEPEST)
     this.trim = -this.dip + 0.22 * smoothstep(going, 4, 40)

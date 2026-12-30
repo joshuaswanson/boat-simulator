@@ -62,7 +62,7 @@ function deckLight(x, y, z, out) {
 
 function shadows(count) {
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), hazed(new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4,
     vertexShader: 'attribute vec3 lit;\nvarying vec2 vAt;\nvarying vec3 vLit;\nvoid main() { vAt = position.xz; vLit = lit; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
     fragmentShader: 'varying vec2 vAt;\nvarying vec3 vLit;\nvoid main() { vec2 edge = 1.0 - smoothstep(1.0 - 2.0 * vLit.yz, vec2(1.0), abs(vAt)); float dark = edge.x * edge.y * vLit.x; if (dark < 0.004) discard; gl_FragColor = vec4(0.012, 0.010, 0.008, dark); }',
   })), count)

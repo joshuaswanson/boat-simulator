@@ -68,7 +68,7 @@ function shine(worn, coats, pane) {
 
 function shadows(count) {
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4,
     vertexShader: 'varying vec2 vAt;\nvoid main() { vAt = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
     fragmentShader: 'varying vec2 vAt;\nvoid main() { vec2 e = smoothstep(vec2(1.0), vec2(0.86, 0.70), abs(vAt)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.78 * e.x * e.y); }',
   })

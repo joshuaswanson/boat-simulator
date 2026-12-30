@@ -197,6 +197,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     get model() { return ship.intact < 0.5 ? nowhere : model },
     get aboardWater() { return bilge },
     get wrecked() { return wreckedFor > SECONDS_BEFORE_ANOTHER },
+    get fate() { return ship.sunk ? 'You sank' : 'Your boat broke up' },
     async load() {
       clinker = buildClinker()
       model.add(clinker.group)

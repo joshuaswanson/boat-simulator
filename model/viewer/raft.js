@@ -189,6 +189,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     ship, washed, root, model: fromStern, aboardWater,
     get slam() { return slam },
     get wrecked() { return lostFor > SECONDS_BEFORE_ANOTHER },
+    get fate() { return ship.over ? 'You capsized' : 'You are adrift' },
     async load() {
       const [{ scene: craft }, light] = await Promise.all([new GLTFLoader().setPath('raft/').setMeshoptDecoder(MeshoptDecoder).loadAsync('raft.glb'), new THREE.TextureLoader().loadAsync('raft/day.webp')])
       Object.assign(light, { flipY: false, anisotropy: 4, format: THREE.RedFormat })

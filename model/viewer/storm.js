@@ -257,7 +257,9 @@ async function changeBoat(name) {
   await nextFrame()
   document.body.classList.remove('changing')
 }
-const again = document.getElementById('again')
+const again = document.getElementById('again'), fate = document.querySelector('#lost p'), GONE_UNDER = 2.5
+const wentUnder = () => ship.sunk || ship.deep > GONE_UNDER || ship.levelAt && ship.y < ship.levelAt(0, 0) - GONE_UNDER
+const howSheWasLost = () => vessel.fate ?? (wentUnder() ? 'You sank' : ship.over ? 'You capsized' : 'You were swamped')
 again.addEventListener('click', () => { vessel.renew(); fitDepthDial(); again.blur() })
 const lightning = createLightning(sound.thunder)
 const lens = createLens()
@@ -543,6 +545,7 @@ async function start() {
       sun.position.copy(LIGHT).multiplyScalar(32).add(sun.target.position)
     }
     document.body.classList.toggle('wrecked', Boolean(vessel.wrecked))
+    if (vessel.wrecked) fate.textContent = howSheWasLost()
   }
   if (['127.0.0.1', 'localhost'].includes(location.hostname)) window.storm = {
     boats: BOATS, changeBoat, renderer, weather, camera, controls, waterline, lens, dolphins, whale, setPaused, setAboard,

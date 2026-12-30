@@ -515,10 +515,11 @@ const FROTH_GLSL = /* glsl */`
   }`
 
 export const RAIL_STATIONS = 17
-const HULL_GLSL = /* glsl */`
+const hullGlsl = apart => /* glsl */`
   uniform sampler2D uSheer, uHalf;
   uniform vec3 uHull;
   uniform mat4 uToBoat;
+  float offKeel(float z) { return ${apart ? `abs(abs(z) - ${apart.toFixed(4)})` : 'abs(z)'}; }
   float rail(float x) { return texture2D(uSheer, vec2(x / uHull.x, 0.5)).r - 0.05; }
   float halfBreadth(vec3 b) {
     vec2 uv = vec2(b.x / uHull.x, (b.y - uHull.y) / (uHull.z - uHull.y));
@@ -574,7 +575,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
     return hull.length
   }
   const legs = hull.legs ? { LEGS: hull.legs } : {}, LEGS_GLSL = legsGlsl(hull.legs ?? 1)
-  const greatShip = ship ? greatShipGlsl(TRAIL, ship) : ''
+  const greatShip = ship ? greatShipGlsl(TRAIL, ship) : '', HULL_GLSL = hullGlsl(ship?.apart)
   const water = defines => new THREE.ShaderMaterial({
     uniforms, side: THREE.DoubleSide, transparent: true, defines,
     vertexShader: /* glsl */`
@@ -711,7 +712,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         vec3 b = (uToBoat * vec4(p, 1.0)).xyz;
         if (!uFoundered && uToBoat[1].y > ${UPRIGHT} && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x) {
           float beam = halfBreadth(vec3(b.x, rail(b.x), 0.0)), station = b.x / uHull.x * ${(16).toFixed(1)};
-          if (abs(b.z) < beam) {
+          if (offKeel(b.z) < beam) {
             vec3 head = mix(uOverRail[int(station)], uOverRail[min(int(station) + 1, ${16})], fract(station));
             vec3 from = vec3(beam + b.z, beam - b.z, b.x), falls = vec3(fallen(from.x, head.x), fallen(from.y, head.y), fallen(from.z, uOverRail[0].z));
             vec3 nearness = 1.0 / (falls * falls + 1e-4);
@@ -845,14 +846,14 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         }
         vec3 b = (uToBoat * vec4(vPos, 1.0)).xyz;
         bool upright = uToBoat[1].y > ${UPRIGHT};
-        float over = b.y - rail(b.x), hb = uFoundered || !upright && over > ABOVE_THE_CABIN || uGirth < 0.9 && (!upright || over > 0.12 || b.y < -0.15) ? -1.0 : halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = abs(b.z) - hb;
+        float over = b.y - rail(b.x), hb = uFoundered || !upright && over > ABOVE_THE_CABIN || uGirth < 0.9 && (!upright || over > 0.12 || b.y < -0.15) ? -1.0 : halfBreadth(upright && over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), gap = offKeel(b.z) - hb;
         vec2 deckAt = (b.xz - uSolidSpan.xy) * uSolidSpan.zw;
         float held = 1.0;
         #if defined(VAST)
-        if (upright && b.y > uHull.y && b.y < uHull.z && b.x > 5.7 && abs(b.z) < halfBreadth(b) - 0.35) discard;
+        if (upright && b.y > uHull.y && b.y < uHull.z && b.x > 5.7 && offKeel(b.z) < halfBreadth(b) - 0.35) discard;
         hb = -1.0;
         #elif defined(SHIP)
-        if (upright && b.x < uOpenBow && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x && abs(b.z) < halfBreadth(vec3(b.x, min(b.y, rail(b.x)), 0.0)) + (uOpenBow < 1e5 ? 0.05 : -${(ship?.planking ?? 0.03).toFixed(4)})) {
+        if (upright && b.x < uOpenBow && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x && offKeel(b.z) < halfBreadth(vec3(b.x, min(b.y, rail(b.x)), 0.0)) + (uOpenBow < 1e5 ? 0.05 : -${(ship?.planking ?? 0.03).toFixed(4)})) {
           float floor_ = texture2D(uSolid, deckAt).r;
           #ifdef UNDECKED
           #ifdef DIVES
@@ -872,7 +873,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         if (!upright) clear = 1.0 - smoothstep(0.4 * ABOVE_THE_CABIN, ABOVE_THE_CABIN, over);
         bool fromTheDeep = uImmersed && length(cameraPosition.xz) > ${CLEAR_OF_THE_HULL};
         #ifdef ABOARD
-          float beam = halfBreadth(over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), clearOf = abs(b.z) - beam;
+          float beam = halfBreadth(over > 0.0 ? vec3(b.x, rail(b.x), b.z) : b), clearOf = offKeel(b.z) - beam;
           if (beam < 0.0 ? over < 0.0 : over < 0.0 && clearOf > -0.004) discard;
           if ((!upright || over > 0.0 || beam < 0.0 || clearOf > -0.02 * uGirth) && vBody.z > -0.012) discard;
         #else
@@ -880,7 +881,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         #ifdef SMALL
           float away = -(viewMatrix * vec4(vPos, 1.0)).z;
           holed = soundingAt(gl_FragCoord.xy / vec2(textureSize(uBeneath, 0))) - away > uHull.x;
-          if (upright && over > 0.0 && vPour < 0.0 && !fromTheDeep && abs(b.z) < halfBreadth(vec3(b.x, rail(b.x), b.z)) - 0.01) discard;
+          if (upright && over > 0.0 && vPour < 0.0 && !fromTheDeep && offKeel(b.z) < halfBreadth(vec3(b.x, rail(b.x), b.z)) - 0.01) discard;
         #endif
         if (hb > 0.02 && gap < -0.02 * uGirth && !fromTheDeep && !holed) {
           float drowned = upright ? texture2D(uDrowned, deckAt).a : 1.0;
@@ -1089,7 +1090,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         foam = max(foam, spent * smoothstep(0.34, 0.66, lace) * 0.62);
         foam = max(foam, streak * smoothstep(0.7, 2.0, uGale) * 0.85 + veil * (1.0 - streak));
 
-        float side = abs(b.z);
+        float side = offKeel(b.z);
         #ifdef ABOARD
         const bool aboard = true;
         breaking = spent = 0.0;

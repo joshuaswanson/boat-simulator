@@ -5,6 +5,7 @@ import { REFERENCE, diesel } from './airboat-engine.js'
 import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
 import { createDeckWater } from './deck.js'
+import { createFlotsam } from './flotsam.js'
 import { createFunnelSmoke } from './funnel-smoke.js'
 import { createGulls } from './gulls.js'
 import { createLamps } from './lamps.js'
@@ -24,7 +25,7 @@ import { createWipers, wetGlass } from './wipers.js'
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const UP = new THREE.Vector3(0, 1, 0), COOL = 0xfff0d6, KEEP_OUT = new THREE.Vector3(18.5, 14.5, 7.5), GONE_UNDER = 16, DECKS_UNDER = 3, SECONDS_BEFORE_ANOTHER = 3
 const INSIDE = new THREE.Box3(new THREE.Vector3(...WHEELHOUSE.low), new THREE.Vector3(...WHEELHOUSE.high))
-const GULLS = 16, BETWEEN_CRIES = [1.6, 7], HARD_OVER = 0.6, WHEEL_TURNS = 3.4, CYLINDERS = 6, BOX_AFLOAT = 0.10, BOX_LENGTH = 0.95, SHOVED_LOOSE = 0.5, WASHES_AT = 0.55, OUT_OF_SIGHT = 170
+const GULLS = 16, BETWEEN_CRIES = [1.6, 7], HARD_OVER = 0.6, WHEEL_TURNS = 3.4, CYLINDERS = 6, SHOVED_LOOSE = 0.5, WASHES_AT = 0.55
 
 export const framing = {
   scale: 2.0, makesItsOwnSpray: true, softest: 1.15, indoors: true,
@@ -79,7 +80,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const ship = new Trawler(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), screens = createScreens(), wipers = createWipers(WIPERS), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const running = { uHigh: { value: 1 }, uLit: worn.uLit, uTime: worn.uTime, uWet: worn.uWet }, smoke = createFunnelSmoke([EXHAUST], ship, drift, 0.13), gulls = createGulls(GULLS, PERCHES, ship, drift)
   const hung = Object.fromEntries(Object.entries(PIVOTS).map(([name, at]) => [name, Object.assign(new THREE.Group(), { name }).translateX(at.x).translateY(at.y).translateZ(at.z)]))
-  const boxes = STACKS.flatMap((stack, s) => Array.from({ length: stack.high }, (_, level) => ({ stack: { ...stack, own: s }, level, group: new THREE.Group(), at: new THREE.Vector3(stack.x, BOX.floor + BOX.pitch * level + 0.12, stack.z), speed: new THREE.Vector3(), spin: new THREE.Vector3(), loose: false }))), shoved = STACKS.map(() => 0)
+  const boxes = STACKS.flatMap((stack, s) => Array.from({ length: stack.high }, (_, level) => ({ stack: { ...stack, own: s }, level, group: new THREE.Group(), at: new THREE.Vector3(stack.x, BOX.floor + BOX.pitch * level + 0.12, stack.z) }))), shoved = STACKS.map(() => 0), flotsam = createFlotsam(boxes, { root, model, ship, drift, long: 0.95, afloat: 0.10 })
   const middle = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.negate())
   const soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -2.8, high: 3.4 })
   let sounder, mirror, slam = 0, sinceSplash = 9, goneFor = 0, heard = 0, untilCry = 2, untilCreak = 4
@@ -94,33 +95,12 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   deckWater.meshes.forEach((mesh, i) => { mesh.renderOrder = -0.45 + 0.1 * i })
   fromStern.add(...deckWater.meshes)
 
-  const stow = box => {
-    model.add(box.group)
-    box.group.position.copy(box.at)
-    box.group.quaternion.identity()
-    box.group.visible = true
-    box.loose = false
-  }
+  const { stow } = flotsam
   boxes.forEach(stow)
   const cellAt = ({ x, z }) => Math.round((z / deck.cell) + (deck.rows - 1) / 2) * deck.columns + Math.round((x - STERN - deck.start) / deck.cell)
 
-  function jostle(dt) {
-    const adrift = boxes.filter(({ loose, group }) => loose && group.visible)
-    adrift.forEach((one, i) => {
-      for (const other of adrift.slice(i + 1)) {
-        const x = one.group.position.x - other.group.position.x, z = one.group.position.z - other.group.position.z, apart = Math.hypot(x, z) || 0.01, overlap = BOX_LENGTH - apart
-        if (overlap < 0 || Math.abs(one.group.position.y - other.group.position.y) > 0.5) continue
-        const push = 14 * overlap * dt / apart
-        one.speed.x += x * push
-        one.speed.z += z * push
-        other.speed.x -= x * push
-        other.speed.z -= z * push
-      }
-    })
-  }
-
   /** seas deep enough on deck lift the boxes off their stacks, topmost first, and carry them over the side */
-  function losingBoxes(t, dt) {
+  function losingBoxes(dt) {
     STACKS.forEach((stack, s) => {
       const deep = flow.depth[cellAt(stack)] ?? 0
       shoved[s] = Math.max(shoved[s] + (ship.respite ? 0 : Math.max(deep - WASHES_AT, 0) * 1.6 - 0.05 + (Math.abs(ship.roll.value) > 0.75 ? 2 : 0)) * dt, 0)
@@ -128,33 +108,8 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       const top = boxes.filter(box => box.stack.own === s && !box.loose).at(-1)
       if (!top) return
       shoved[s] = 0
-      top.loose = true
-      root.attach(top.group)
-      const side = Math.sign(stack.z)
-      top.speed.set(ship.speed * 0.9 + (Math.random() - 0.5), 5.2 + 1.4 * Math.random(), side * (1.3 + 0.5 * Math.random())).applyAxisAngle(UP, ship.heading)
-      top.speed.x -= drift.x
-      top.speed.z -= drift.y
-      top.spin.set(3 * (Math.random() - 0.5), 2 * (Math.random() - 0.5), 3 * (Math.random() - 0.5))
+      flotsam.toss(top, Math.sign(stack.z))
     })
-    jostle(dt)
-    for (const { group, speed, spin, loose, level } of boxes) {
-      if (!loose || !group.visible) continue
-      const { position: at } = group, sea = seenHeight(at.x, at.z), afloat = at.y < sea + BOX_AFLOAT
-      speed.y -= 9.81 * dt
-      if (afloat) {
-        const hold = 1 - Math.exp(-2 * dt)
-        speed.x += (0.045 * WIND.x * weather.wind - drift.x - speed.x) * hold
-        speed.z += (0.045 * WIND.y * weather.wind - drift.y - speed.z) * hold
-        speed.y += ((sea + BOX_AFLOAT - at.y) * 42 - speed.y * 5) * dt + 9.81 * dt
-        const slopeX = seenHeight(at.x + 0.6, at.z) - seenHeight(at.x - 0.6, at.z), slopeZ = seenHeight(at.x, at.z + 0.6) - seenHeight(at.x, at.z - 0.6)
-        spin.x += (slopeZ * 2.0 - group.rotation.x * 6 - spin.x * 3) * dt
-        spin.z += (-slopeX * -2.0 - group.rotation.z * 6 - spin.z * 3) * dt
-        spin.y = 0.25 * Math.sin(t * 0.4 + level * 2)
-      }
-      at.addScaledVector(speed, dt)
-      group.rotation.set(group.rotation.x + spin.x * dt, group.rotation.y + spin.y * dt, group.rotation.z + spin.z * dt)
-      if (Math.hypot(at.x, at.z) > OUT_OF_SIGHT) group.visible = false
-    }
   }
 
   function breakOn(spot, dt) {
@@ -345,7 +300,8 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       deckWater.update(t, dt, ship, fromStern)
       ship.carry(flow, dt)
       work(t, dt)
-      losingBoxes(t, dt)
+      losingBoxes(dt)
+      flotsam.advance(t, dt)
       soaking.update(model, dt)
       makeNoise(dt)
       splashAboard(dt)

@@ -28,6 +28,7 @@
     "titanic": "node solid.mjs /tmp/lv1/titanic-raw.glb ../viewer/titanic/titanic.glb && node solid.mjs /tmp/lv1/titanic-bridge-raw.glb ../viewer/titanic/bridge.glb",
     "steamboat": "node solid.mjs /tmp/lv1/steamboat-raw.glb ../viewer/steamboat/steamboat.glb",
     "trawler": "node solid.mjs /tmp/lv1/trawler-raw.glb ../viewer/trawler/trawler.glb",
+    "vaka": "node solid.mjs /tmp/lv1/vaka-raw.glb ../viewer/vaka/vaka.glb",
     "icebreaker": "node solid.mjs /tmp/lv1/icebreaker-raw.glb ../viewer/icebreaker/icebreaker.glb && node solid.mjs /tmp/lv1/icebreaker-bridge-raw.glb ../viewer/icebreaker/bridge.glb",
     "ferry": "node solid.mjs /tmp/lv1/ferry-raw.glb ../viewer/ferry/ferry.glb && node solid.mjs /tmp/lv1/ferry-bridge-raw.glb ../viewer/ferry/bridge.glb && node solid.mjs /tmp/lv1/ferry-cars-raw.glb ../viewer/ferry/cars.glb"
   },

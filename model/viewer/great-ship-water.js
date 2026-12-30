@@ -1,5 +1,6 @@
 import { skimmerGlsl } from './airboat-wake.js'
 import { APART, HEEL } from './seaplane-plan.js'
+import { APART as APART_VAKA } from './vaka-plan.js'
 const CARRIER_SEEN = /* glsl */`
   const float DECK_LOW = 16.4;
   bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
@@ -148,6 +149,8 @@ const SPEEDBOAT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1
 const STEAMBOAT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 6.0').replace('> 0.2) return false', '> 0.4) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(mix(vec3(0.10, 0.098, 0.092), vec3(0.30, 0.29, 0.27), uFair), vec3(0.05, 0.022, 0.016), step(h.y, 0.1))')
 
 const TRAWLER_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 4.1').replace('> 0.2) return false', '> 0.3) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(mix(mix(vec3(0.004, 0.012, 0.035), vec3(0.012, 0.052, 0.17), uFair), mix(vec3(0.20), vec3(0.46), uFair), step(h.y, 0.26)), mix(vec3(0.035, 0.010, 0.008), vec3(0.11, 0.024, 0.016), uFair), step(h.y, 0.12))')
+
+const VAKA_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', `p.z * side - ${(APART_VAKA + 0.65).toFixed(3)}`).replace('h.z * side - max(', `h.z * side - ${APART_VAKA.toFixed(3)} - max(`).replace('h.z * side - breadth', `h.z * side - ${APART_VAKA.toFixed(3)} - breadth`).replace('> 0.2) return false', '> 0.12) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.036, 0.021, 0.013), vec3(0.105, 0.056, 0.030), uFair)')
 
 const LANDINGCRAFT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1.75').replace('> 0.2) return false', '> 0.12) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.010), mix(vec3(0.075, 0.088, 0.096), vec3(0.165, 0.195, 0.212), uFair), step(0.085, h.y))')
 
@@ -309,6 +312,7 @@ export const GREAT_SHIPS = {
   ferry: { ...SCALED, lifts: true, size: 0.4426, longer: 1.3, taller: 1.3, alongside: 1.1, wake: 22, jets: 9, step: 0.7, taper: 'mix(0.58, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.85, begins: 'smoothstep(16.0, 2.0, b.x + 12.0 * (roil - 0.5)) * PATCHY', seen: FERRY_SEEN, glow: NO_GLOW },
   icebreaker: { ...SCALED, size: 0.3836, longer: 1.3, taller: 1.3, alongside: 1.1, wake: 24, jets: 12, step: 0.7, taper: 'mix(0.70, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.95, begins: 'smoothstep(16.0, 2.0, b.x + 12.0 * (roil - 0.5)) * PATCHY', seen: ICEBREAKER_SEEN, glow: NO_GLOW },
   longship: { ...SCALED, size: 0.0751, longer: 1.8, taller: 1.5, alongside: 1.2, wake: 19, jets: 13, step: 0.2, taper: 'mix(0.82, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.62, begins: 'smoothstep(105.0, 20.0, b.x + 60.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d) * (1.0 - smoothstep(0.15, 0.6, texture2D(uDrowned, (from_.xz - uSolidSpan.xy) * uSolidSpan.zw).a)); collar *= ashore; foam *= ashore;', seen: LONGSHIP_SEEN, glow: NO_GLOW },
+  vaka: { ...SCALED, dives: true, apart: APART_VAKA, lifts: true, metAt: 0.12, size: 0.0681, longer: 1.9, taller: 1.3, alongside: 1.1, wake: 13, jets: 4, step: 0.16, taper: 'mix(0.7, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.60, begins: 'smoothstep(70.0, 10.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: VAKA_SEEN, glow: NO_GLOW },
   landingcraft: { ...SCALED, lifts: true, blunt: true, metAt: 0.12, size: 0.0342, longer: 2.0, taller: 1.6, alongside: 1.5, wake: 44, jets: 24, step: 0.12, taper: 'mix(0.84, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.66, begins: 'smoothstep(6.0, -30.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', screws: { x: 0.2, z: 0, r: 0.62 }, seen: LANDINGCRAFT_SEEN, glow: NO_GLOW },
   gondola: { ...SCALED, planking: 0.008, lifts: true, metAt: 0.06, size: 0.0342, longer: 1.7, taller: 1.3, alongside: 1.15, wake: 15, jets: 8, step: 0.12, taper: 'mix(0.6, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.34, begins: 'smoothstep(105.0, 20.0, b.x + 60.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: GONDOLA_SEEN, glow: NO_GLOW },
   submersible: { ...SCALED, dives: true, submerges: true, size: 0.0199, longer: 2.0, taller: 1.5, alongside: 1.1, wake: 21, jets: 12, step: 0.12, taper: 'mix(0.5, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.40, begins: 'smoothstep(80.0, 20.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: SUBMERSIBLE_SEEN, glow: NO_GLOW },
@@ -333,7 +337,7 @@ export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGl
   #define FROUDE (uWay * ${n(ship.size ** -0.5)})
   #define FRONT ${ship.lifts ? '(STEM - uLifted / SIZE)' : 'STEM'}
   float square(float v) { return v * v; }
-  float besideHull(vec2 b, float y) { return abs(b.y) - halfBreadth(vec3(clamp(b.x, 6.5, STEM + 2.0), y, 0.0) * SIZE) / SIZE; }
+  float besideHull(vec2 b, float y) { return offKeel(b.y * SIZE) / SIZE - halfBreadth(vec3(clamp(b.x, 6.5, STEM + 2.0), y, 0.0) * SIZE) / SIZE; }
   ${ship.blunt ? `float roundTheBow(vec2 b, float d, float y) {
     if (b.x < FRONT - 46.0) return d;
     float nearest = 1e3;
@@ -409,6 +413,7 @@ export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGl
       lon = (uRun.y - aft) / SIZE;
       still /= SIZE;
       aft /= ${n(ship.size * ship.longer)};
+      ${ship.apart ? `nearest = mix(abs(nearest - ${n(ship.apart / ship.size)}), nearest, smoothstep(30.0, 170.0, aft));` : ''}
       float roil = vnoise(still * 0.10) * 0.45 + vnoise(still * 0.27 + 5.0) * 0.33 + vnoise(still * 0.71 + 9.0) * 0.22;
       float astern = ${ship.begins} * min(power, 1.15) * (1.0 - smoothstep(420.0, 590.0, aft));
       float bank = aside > 0.0 ? 7.3 : 61.7, wander = vnoise(vec2(lon * 0.036, bank)) * 0.6 + vnoise(vec2(lon * 0.13, bank)) * 0.4 - 0.5;

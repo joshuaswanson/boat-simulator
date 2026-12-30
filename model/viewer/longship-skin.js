@@ -81,18 +81,18 @@ const FACES = {
   wool: 'diffuseColor.rgb *= 0.74 + 0.20 * step(0.5, fract(vHere.x * 7.0)) + 0.22 * drift_(vHere.xy * 160.0 + vHere.z * 90.0);',
 }
 
-export const createSkins = maps => {
+export const dresser = (family, looks, faces, worn) => maps => {
   const made = {}
-  return (name, { loose = false, aloft = false } = {}) => made[`${name}${loose}${aloft}`] ??= skin(name, maps, loose, aloft)
+  return (name, { loose = false, aloft = false } = {}) => made[`${name}${loose}${aloft}`] ??= skin(name, maps, loose, aloft, family, looks, faces, worn)
 }
 
-function skin(name, maps, loose, aloft) {
-  const { wood, across = 1, along = 1, relief = 1, tint, gloss = 1, face, ...look } = LOOKS[name] ?? LOOKS.oak
+function skin(name, maps, loose, aloft, family, looks, faces, worn) {
+  const { wood, across = 1, along = 1, relief = 1, tint, gloss = 1, face, ...look } = looks[name] ?? looks.oak
   const material = new THREE.MeshStandardMaterial({ roughness: 1, ...look, map: wood ? maps[`${wood}-colour`] : null, normalMap: wood ? maps[`${wood}-relief`] : null })
   if (tint) material.color.setRGB(...tint)
   if (relief !== 1) material.normalScale.setScalar(relief)
   material.name = name
-  material.customProgramCacheKey = () => `longship ${name} ${loose} ${aloft}`
+  material.customProgramCacheKey = () => `${family} ${name} ${loose} ${aloft}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, worn)
     shader.vertexShader = shader.vertexShader
@@ -101,7 +101,7 @@ function skin(name, maps, loose, aloft) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLight = ${loose ? 'vec2(lit.x * shade.r, lit.w)' : 'uv1'};\nvHere = position;\nvec4 placed_ = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nplaced_ = instanceMatrix * placed_;\n#endif\nvShip = (uToShip * modelMatrix * placed_).xyz;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform sampler2D uDay;\nuniform float uWet;\nuniform vec4 uFires[4];\nvarying vec2 vLight, vMetres, vTwist;\nvarying vec3 vShip, vHere, vUpright;\n${NOISE}${SOAKING_GLSL}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec2 metres_ = vMetres, leans_ = vec2(0.0);\nfloat open_ = ${loose ? 'vLight.x' : aloft ? OPEN_SKY : 'pow(texture2D(uDay, vLight).r, 3.0)'}, wetted_ = max(uWet * smoothstep(0.2, 0.7, open_), ${loose ? 'vLight.y' : '0.0'});\n${FACES[face] ?? ''}\ndiffuseColor.rgb *= 1.0 - 0.42 * wetted_;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec2 metres_ = vMetres, leans_ = vec2(0.0);\nfloat open_ = ${loose ? 'vLight.x' : aloft ? OPEN_SKY : 'pow(texture2D(uDay, vLight).r, 3.0)'}, wetted_ = max(uWet * smoothstep(0.2, 0.7, open_), ${loose ? 'vLight.y' : '0.0'});\n${faces[face] ?? ''}\ndiffuseColor.rgb *= 1.0 - 0.42 * wetted_;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * ${gloss.toFixed(2)}${wood ? ' * texture2D(normalMap, vNormalMapUv).b' : ''};\nroughnessFactor = mix(roughnessFactor, 0.24, 0.8 * wetted_);`)
       .replace('#include <normal_fragment_maps>', wood ? /* glsl */`
         vec3 mapN = vec3(texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0, 0.0);
@@ -121,3 +121,5 @@ function skin(name, maps, loose, aloft) {
   }
   return material
 }
+
+export const createSkins = dresser('longship', LOOKS, FACES, worn)

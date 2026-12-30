@@ -3,11 +3,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
+import { createDrowningCabin } from './drowning-cabin.js'
 import { createField } from './field.js'
 import { Cargo } from './freighter-cargo.js'
 import { createContainers } from './freighter-containers.js'
+import { createVenting } from './foundering.js'
 import { Freighter } from './freighter-motion.js'
-import { BRIDGE_FLOOR, DECK, FUNNEL_TOP, LINES, STEERING, STERN, WHEELHOUSE } from './freighter-plan.js'
+import { BRIDGE_FLOOR, DECK, FUNNEL_TOP, LINES, STEERING, STERN, WHEELHOUSE, breadth } from './freighter-plan.js'
 import { mountScreens } from './freighter-screens.js'
 import { indoors, skin, worn } from './freighter-skin.js'
 import { createFunnelSmoke } from './funnel-smoke.js'
@@ -23,9 +25,11 @@ const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const KEEP_OUT = new THREE.Vector3(120, 50, 32), WHITE = 0xf4f3ff
 const INSIDE = new THREE.Box3(new THREE.Vector3(...WHEELHOUSE.low), new THREE.Vector3(...WHEELHOUSE.high))
 
+const GONE_UNDER = 52, DECKS_UNDER = 9, SECONDS_BEFORE_ANOTHER = 3
+
 export const framing = {
   scale: 10, makesItsOwnSpray: true, softest: 1.15,
-  outside: new THREE.Vector3(176, 44, 150), target: new THREE.Vector3(0, 16, 0), nearest: 14, indoors: true, farthest: 760, lowest: 1.4,
+  outside: new THREE.Vector3(176, 44, 150), target: new THREE.Vector3(0, 16, 0), nearest: 14, indoors: true, sealed: true, farthest: 760, lowest: 1.4,
   closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25,
   astern: new THREE.Vector3(-215, 62, 78), asternTarget: new THREE.Vector3(0, 16, 0), arrived: 3, riding: [60, 200],
   shadow: { left: -120, right: 120, top: 100, bottom: -66, near: -170, far: 250 }, softness: 0.14, sunTarget: 14, room: 52,
@@ -63,10 +67,11 @@ function dress(scene, material, panes) {
 }
 
 export function createVessel({ renderer, light, drift, spray, sound }) {
-  const ship = new Freighter(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
+  const ship = new Freighter(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), rained = new THREE.Group(), cabin = createDrowningCabin(renderer, { ship, root, model, washed, box: INSIDE }), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const running = { uHigh: { value: 1 }, uLit: worn.uLit, uTime: worn.uTime, uWet: worn.uWet }, smoke = createFunnelSmoke(SMOKING, ship, drift, 0.6), wheel = new THREE.Group()
   const middle = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.negate())
-  let sounder, screens, slam = 0, sinceSplash = 9
+  let sounder, screens, slam = 0, sinceSplash = 9, goneFor = 0
+  const vent = createVenting(ship, { spray, drift, breadth, stern: STERN, length: LINES.length, low: -2, high: 24, rate: 5200 })
   const cargo = new Cargo(ship, { splash: plunge, clang: (strength, [x]) => sound.crack(strength * (heardFrom.distanceTo(point.set(x, 20, 0)) < 60 ? 1 : 0.6)) }), containers = createContainers(cargo, worn), heardFrom = new THREE.Vector3()
   fromStern.position.x = STERN
   wheel.position.copy(STEERING)
@@ -91,11 +96,11 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   }
 
   function breakOn(spot, dt) {
-    const { x, z, rise, nx, nz, flare, isBow } = spot, c = Math.cos(ship.heading), s = Math.sin(ship.heading), outX = nx * c + nz * s, outZ = nz * c - nx * s
+    const { x, z, rise, nx, nz, flare, isBow } = spot, c = Math.cos(ship.heading), s = Math.sin(ship.heading), outX = nx * c + nz * s, outZ = nz * c - nx * s, afloat = 1 - smoothstep(ship.deep, 5, 12)
     const facing = clamp(-(outX * WIND.x + outZ * WIND.y), 0, 1), curling = smoothstep(breaker.height * Math.exp(-((breaker.x - x) ** 2 + (breaker.z - z) ** 2) / 160), 1.5, 6), ploughing = isBow ? smoothstep(ship.speed, 3, 11) : 0
-    const storm = smoothstep(weather.force, 5, 9.5), hit = Math.min(smoothstep(rise, 1.6, 5.5) * storm * (isBow ? 1 : 0.12 + 0.4 * facing) + (isBow ? 0.9 : 0.5) * curling * (0.3 + 0.7 * facing), 1.35)
+    const storm = smoothstep(weather.force, 5, 9.5), hit = afloat * Math.min(smoothstep(rise, 1.6, 5.5) * storm * (isBow ? 1 : 0.12 + 0.4 * facing) + (isBow ? 0.9 : 0.5) * curling * (0.3 + 0.7 * facing), 1.35)
     spot.burst = Math.max(spot.burst - 1.9 * dt, hit)
-    const strength = Math.max(spot.burst, 0.10 * ploughing * smoothstep(spot.x0, 76, 94))
+    const strength = Math.max(spot.burst, 0.10 * ploughing * afloat * smoothstep(spot.x0, 76, 94))
     if (strength < 0.05) return 0
     const huge = 1 + 1.3 * smoothstep(weather.force, 8.5, 12) * Math.min(spot.burst, 1)
     for (let i = 0; i < (isBow ? 190 : 80) * strength * dt + Math.random() - 0.4; i++) {
@@ -121,19 +126,24 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   }
 
   function work(t, dt) {
-    const gloom = Math.max(1 - weather.fair, squall.value)
-    worn.uLit.value = damp(worn.uLit.value, lerp(0.05, 1, gloom), 1, dt)
+    const gloom = Math.max(1 - weather.fair, squall.value), drowned = ship.deep > DECKS_UNDER || ship.over > 12
+    worn.uLit.value = damp(worn.uLit.value, drowned ? 0 : lerp(0.05, 1, gloom), drowned ? 4 : 1, dt)
     worn.uWet.value = damp(worn.uWet.value, rainfall(), rainfall() > worn.uWet.value ? 0.6 : 0.03, dt)
     worn.uTime.value = t
-    washed.uWay.value = Math.abs(ship.speed)
+    washed.uWay.value = Math.abs(ship.speed) * ship.showing
+    washed.uFoundered.value = drowned
+    rained.visible = !washed.uFoundered.value
+    smoke.mesh.visible = !drowned
     wheel.rotation.x = 2.2 * ship.rudder
     screens.draw(t, ship)
     smoke.advance(dt)
   }
 
   return {
-    ship, cargo, washed, root, model: fromStern, aboardWater,
+    ship, cargo, washed, root, model: fromStern, aboardWater: cabin.within(aboardWater),
+    get covered() { return cabin.covered },
     get slam() { return slam },
+    get wrecked() { return goneFor > SECONDS_BEFORE_ANOTHER && cabin.closedOver },
     keepDry({ uToShelter, uShelter }) {
       model.updateWorldMatrix(true, false)
       uToShelter.value.copy(model.matrixWorld).invert().premultiply(aside)
@@ -154,7 +164,9 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       facing.removeFromParent()
       for (const part of turning) wheel.attach(part)
       const { roofs, glass } = createWalls(whole, panes), wet = wetGlass(glass, worn.uWet, worn.uTime, { front: 1000, floor: 0, middle: 0 }, UNWIPED)
-      model.add(whole, ...screens.parts, containers.group, wet, createLamps(LAMPS, running), createSplashes(roofs, running, { count: 9000, above: DECK - 0.4, dry: INSIDE, smallest: 0 }))
+      cabin.glaze(glass)
+      rained.add(wet, createSplashes(roofs, running, { count: 9000, above: DECK - 0.4, dry: INSIDE, smallest: 0 }))
+      model.add(whole, ...screens.parts, containers.group, createLamps(LAMPS, running), rained)
       sounder = createSounder(renderer, boat, model)
       return { hull: { ...LINES, kind: 'freighter' }, deck: { cell: 1, start: 0, columns: 2, rows: 2, top: flat, below: flat, hooded: flat } }
     },
@@ -167,8 +179,12 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       ship.renew()
       cargo.restock()
       smoke.clear()
+      slam = goneFor = 0
+      cabin.empty()
+      washed.uFoundered.value = false
     },
     sound(camera) {
+      cabin.look(worn.uTime.value, camera)
       running.uHigh.value = renderer.domElement.height
       worn.uToShip.value.copy(model.matrixWorld).invert()
       sounder(camera)
@@ -176,10 +192,13 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     },
     advance(t, dt, helm, throttle) {
       ship.step(t, dt, helm, throttle)
+      cabin.update(dt)
       cargo.advance(dt)
       containers.update()
       work(t, dt)
       blowOffTheCrests(dt)
+      if (ship.foundering) vent(dt)
+      goneFor = ship.deep > GONE_UNDER ? goneFor + dt : 0
       let hardest = 0
       for (const spot of ship.spots) hardest = Math.max(hardest, breakOn(spot, dt))
       slam = Math.max(slam * Math.exp(-1.2 * dt), hardest * 0.8)

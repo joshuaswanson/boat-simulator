@@ -475,7 +475,8 @@ export function createDeckWater(deck, hull, light, midships, washed) {
       flow.update(dt, up, sea, stream, model.matrixWorld.elements[13])
       flow.ease(up, sea)
       if (up.y >= UPRIGHT) covering.update(sea, up, dt)
-      for (const mesh of meshes) mesh.visible = up.y >= UPRIGHT
+      const swallowed = washed.uFoundered.value && ship.deep > 1
+      for (const mesh of meshes) mesh.visible = up.y >= UPRIGHT && !swallowed
       if (!wash) return
       updateField(swell, wash.height)
       washed.uSwellAt.value.set(wash.corner.x - SPREAD / 2, wash.corner.y - SPREAD / 2, 1 / (ACROSS * SPREAD), SPREAD)

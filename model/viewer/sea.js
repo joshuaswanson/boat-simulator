@@ -874,10 +874,10 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         vec2 deckAt = (b.xz - uSolidSpan.xy) * uSolidSpan.zw;
         float held = 1.0;
         #if defined(VAST)
-        if (upright && b.y > uHull.y && b.y < uHull.z && b.x > 5.7 && offKeel(b.z) < halfBreadth(b) - 0.35) discard;
+        if (!uFoundered && upright && b.y > uHull.y && b.y < uHull.z && b.x > 5.7 && offKeel(b.z) < halfBreadth(b) - 0.35) discard;
         hb = -1.0;
         #elif defined(SHIP)
-        if (upright && b.x < uOpenBow && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x && offKeel(b.z) < halfBreadth(vec3(b.x, min(b.y, rail(b.x)), 0.0)) + (uOpenBow < 1e5 ? 0.05 : -${(ship?.planking ?? 0.03).toFixed(4)})) {
+        if (!uFoundered && upright && b.x < uOpenBow && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x && offKeel(b.z) < halfBreadth(vec3(b.x, min(b.y, rail(b.x)), 0.0)) + (uOpenBow < 1e5 ? 0.05 : -${(ship?.planking ?? 0.03).toFixed(4)})) {
           float floor_ = texture2D(uSolid, deckAt).r;
           #ifdef UNDECKED
           #ifdef DIVES

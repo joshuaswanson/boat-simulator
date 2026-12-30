@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
 import { createDeckWater } from './deck.js'
+import { createDrowningCabin } from './drowning-cabin.js'
 import { createFunnelSmoke } from './funnel-smoke.js'
 import { createLamps } from './lamps.js'
 import { createMirror } from './mirror.js'
@@ -26,7 +27,7 @@ const FIRST_CALL = 7, BETWEEN_CALLS = [70, 130], TOO_ROUGH_FOR_MUSIC = 6
 
 export const framing = {
   scale: 3.4, makesItsOwnSpray: true, softest: 1.15,
-  outside: new THREE.Vector3(-46, 13, 45), target: new THREE.Vector3(-2, 6.5, 0), nearest: 9, indoors: true, farthest: 300, lowest: 1.1,
+  outside: new THREE.Vector3(-46, 13, 45), target: new THREE.Vector3(-2, 6.5, 0), nearest: 9, indoors: true, sealed: true, farthest: 300, lowest: 1.1,
   closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25,
   astern: new THREE.Vector3(-62, 17, 27), asternTarget: new THREE.Vector3(0, 7, 0), arrived: 1, riding: [16, 80],
   shadow: { left: -32, right: 32, top: 24, bottom: -18, near: -45, far: 110 }, softness: 0.05, sunTarget: 6, room: 20,
@@ -73,7 +74,7 @@ function parted(mesh, groups) {
 }
 
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {
-  const ship = new Steamboat(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
+  const ship = new Steamboat(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), rained = new THREE.Group(), cabin = createDrowningCabin(renderer, { ship, root, model, washed, box: INSIDE }), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const running = { uHigh: { value: 1 }, uLit: worn.uLit, uTime: worn.uTime, uWet: worn.uWet }, mouths = STANDING.map(mouth => mouth.clone()), smoke = createFunnelSmoke(mouths, ship, drift, 0.34)
   const wheel = new THREE.Group(), helm = new THREE.Group(), rods = SIDES.map(() => new THREE.Group()), stacks = [-STACKS.aside, STACKS.aside, 0].map(z => Object.assign(new THREE.Group(), { name: 'stack', userData: { z } })), guys = []
   const middle = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.negate())
@@ -249,6 +250,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     worn.uTime.value = t
     washed.uWay.value = Math.abs(ship.speed) * (ship.showing ?? 1)
     washed.uFoundered.value = drowned
+    rained.visible = !washed.uFoundered.value
     helm.rotation.x = steered.value = 2.6 * ship.rudder
     turnTheWheel()
     lowerTheStacks()
@@ -260,10 +262,11 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   }
 
   return {
-    ship, washed, root, model: fromStern, aboardWater: deckWater,
+    ship, washed, root, model: fromStern, aboardWater: cabin.within(deckWater),
+    get covered() { return cabin.covered },
     get slam() { return slam },
     get cargo() { return cargo.items },
-    get wrecked() { return goneFor > SECONDS_BEFORE_ANOTHER },
+    get wrecked() { return goneFor > SECONDS_BEFORE_ANOTHER && cabin.closedOver },
     keepDry({ uToShelter, uShelter }) {
       model.updateWorldMatrix(true, false)
       uToShelter.value.copy(model.matrixWorld).invert().premultiply(aside)
@@ -300,7 +303,9 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
         else if (name.startsWith('stack')) parted(part, stacks)
       }
       cargo.take(parts)
-      model.add(whole, wet, createLamps(LAMPS, running), createSplashes(roofs, running, { count: 6000, above: ROOF - 0.2, dry: INSIDE, smallest: 0 }))
+      cabin.glaze(glass)
+      rained.add(wet, createSplashes(roofs, running, { count: 6000, above: ROOF - 0.2, dry: INSIDE, smallest: 0 }))
+      model.add(whole, createLamps(LAMPS, running), rained)
       sounder = createSounder(renderer, boat, model)
       mirror = createMirror(renderer, scene, root, [...deckWater.meshes, smoke.mesh], { sunlit: true })
       return { hull, deck }
@@ -318,6 +323,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       cargo.restow()
       tune = undefined
       slam = goneFor = 0
+      cabin.empty()
       washed.uFoundered.value = false
     },
     release: () => {
@@ -325,6 +331,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       sound.motor('paddlewheel', paddling, 0, 1, 600)
     },
     sound(camera) {
+      cabin.look(worn.uTime.value, camera)
       running.uHigh.value = renderer.domElement.height
       model.updateWorldMatrix(true, false)
       worn.uToShip.value.copy(model.matrixWorld).invert()
@@ -334,6 +341,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     },
     advance(t, dt, helm, throttle) {
       ship.step(t, dt, helm, throttle)
+      cabin.update(dt)
       model.updateWorldMatrix(true, false)
       deckWater.update(t, dt, ship, fromStern)
       ship.carry(flow, dt)

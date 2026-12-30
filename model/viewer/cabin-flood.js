@@ -28,7 +28,7 @@ export class FloodingCabin {
   }
 
   empty() {
-    this.fill = this.rushing = this.level = 0
+    this.fill = this.rushing = this.churned = this.level = 0
     this.surface.copy(UP)
     this.sway.set(0, 0, 0)
     this.push.set(0, 0, 0)
@@ -80,6 +80,7 @@ export class FloodingCabin {
     }
     this.fill = clamp(this.fill + water * dt / this.room, 0, 1)
     this.rushing = damp(this.rushing, smoothstep(water, 0, 0.06), 3, dt)
+    this.churned = Math.max(this.churned * Math.exp(-0.12 * dt), this.rushing)
   }
 
   update(dt, model, motion, leaky) {
@@ -159,7 +160,7 @@ function createJets(cabin, uTime) {
 }
 
 /** what is seen from a seat inside: the cabin's own water, and the sea only beyond its walls and windows */
-export function createFloodedView(renderer, cabin) {
+export function createFloodedView(renderer, cabin, churn = 0) {
   const glazing = new THREE.Mesh(undefined, new THREE.MeshDepthMaterial({ side: THREE.DoubleSide })), frame = new THREE.Vector2()
   Object.assign(glazing, { matrixAutoUpdate: false, matrixWorldAutoUpdate: false, frustumCulled: false })
   const target = new THREE.WebGLRenderTarget(1, 1, { depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
@@ -176,7 +177,7 @@ export function createFloodedView(renderer, cabin) {
   const uTime = { value: 0 }, jets = createJets(cabin, uTime), group = new THREE.Group(), eye = new THREE.Vector3()
   const uniforms = {
     ...beneath, uTime, uGale: weather.uniforms.uGale, uNear: { value: 0.04 }, uAspect: { value: 1 }, uSea: { value: new THREE.Vector4(0, -1, 0, -9) }, uInner: { value: new THREE.Vector4(0, -1, 0, -9) },
-    uEye: { value: new THREE.Vector3() }, uTurn: { value: new THREE.Matrix3() }, uReach: { value: cabin.reach }, uRushing: { value: 0 }, uPanes: { value: target.depthTexture }, uFrom: { value: new THREE.Vector2() }, uSplash: { value: jets.landing },
+    uEye: { value: new THREE.Vector3() }, uTurn: { value: new THREE.Matrix3() }, uReach: { value: cabin.reach }, uRushing: { value: 0 }, uChurn: { value: 0 }, uPanes: { value: target.depthTexture }, uFrom: { value: new THREE.Vector2() }, uSplash: { value: jets.landing },
   }
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false, uniforms,
@@ -193,7 +194,7 @@ export function createFloodedView(renderer, cabin) {
       uniform vec4 uSea, uInner, uSplash[${SPLASHES}];
       uniform vec3 uEye, uReach;
       uniform mat3 uTurn;
-      uniform float uNear, uTime, uGale, uAspect, uRushing;
+      uniform float uNear, uTime, uGale, uAspect, uRushing, uChurn;
       uniform highp sampler2D uPanes;
       uniform vec2 uFrom;
       varying vec3 vRay;
@@ -257,7 +258,10 @@ export function createFloodedView(renderer, cabin) {
         path *= length(vRay);
         if (path > 0.0) {
           vec3 silt = vec3(0.16, 0.29, 0.27) * light * (1.0 + 0.5 * uRushing);
-          if (lookingUp) c = mix(c, silt * 2.2, 0.35 + 0.4 * smoothstep(0.35, 0.05, abs(normalize(vRay).y)));
+          if (lookingUp) {
+            float steep = abs(dot(normalize(vRay), normalize(uInner.xyz)));
+            c = mix(c, silt * mix(1.0, 1.8, smoothstep(0.45, 0.85, steep)), 0.35 + 0.65 * smoothstep(0.75, 0.45, steep));
+          }
           c = mix(silt, c * vec3(0.86, 0.97, 0.95), exp(-vec3(1.25, 0.62, 0.66) * (1.0 + 0.9 * uRushing) * path));
         }
         if (lookingDown) {
@@ -275,6 +279,12 @@ export function createFloodedView(renderer, cabin) {
           float lace = noise(spot * 38.0 + uTime * vec2(1.1, -0.8)) * 0.55 + noise(spot * 83.0 - uTime * 1.7) * 0.45, brink = (1.0 - smoothstep(0.0, 0.035, path)) * 0.35 * (0.3 + uRushing);
           froth = min(froth, 1.0) + 0.16 * uRushing;
           c = mix(c, vec3(0.80, 0.86, 0.85) * light, clamp(smoothstep(0.85 - 0.62 * froth, 1.10 - 0.45 * froth, lace) * 0.85 + brink * lace, 0.0, 0.9));
+          if (uChurn > 0.0) {
+            vec2 roll = spot + 0.12 * vec2(cloud(spot * 3.0 + uTime * 0.35), cloud(spot.yx * 3.0 - uTime * 0.3));
+            float clots = cloud(roll * 2.3 + uTime * vec2(0.16, -0.11)) * 0.65 + cloud(roll * 8.0 - uTime * vec2(0.2, 0.27)) * 0.35, ashore = 1.0 - smoothstep(0.0, 0.16, path);
+            float suds = smoothstep(0.62 - 0.30 * uChurn - 0.22 * ashore, 0.90 - 0.22 * uChurn - 0.22 * ashore, clots + 0.10 * (lace - 0.5));
+            c = mix(c, vec3(0.70, 0.79, 0.78) * light, suds * (0.35 + 0.45 * uChurn) * (0.75 + 0.35 * lace));
+          }
         }
         if (here > 0.0) c += bubbles(wide * 26.0 + drift * 5.0 + vec2(uTime * 0.7, -uTime * 3.1)) * 0.14 * uRushing * light * smoothstep(0.35, 0.7, cloud(wide * 2.0 + uTime * 0.4));
         gl_FragColor = vec4(mix(c, c * 0.62 + vec3(0.03, 0.07, 0.07) * light, rim * (1.0 - soaked)), 1.0);
@@ -302,6 +312,7 @@ export function createFloodedView(renderer, cabin) {
       uniforms.uNear.value = camera.near
       uniforms.uAspect.value = camera.aspect
       uniforms.uRushing.value = cabin.rushing
+      uniforms.uChurn.value = churn * (0.3 + 0.7 * cabin.churned)
       mesh.visible = cabin.fill > NEGLIGIBLE || sea > top
       if (mesh.visible) soundTheGlass(camera, model)
       jets.update(model, eye)

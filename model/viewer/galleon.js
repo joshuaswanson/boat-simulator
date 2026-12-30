@@ -6,6 +6,7 @@ import { breaker } from './breaker.js'
 import { createDeckWater } from './deck.js'
 import { createPennants } from './dreadnought-colours.js'
 import { createFlag } from './galleon-colours.js'
+import { createVenting } from './foundering.js'
 import { Galleon } from './galleon-motion.js'
 import { LINES, STERN, WHEEL, breadth, deckAt, deckHeights } from './galleon-plan.js'
 import { createRig } from './galleon-rig.js'
@@ -19,6 +20,7 @@ import { rainfall } from './weather.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const UP = new THREE.Vector3(0, 1, 0), WARM = 0xffb45c, KEEP_OUT = new THREE.Vector3(27, 34, 11)
+const GONE_UNDER = 24, DECKS_UNDER = 4, SECONDS_BEFORE_ANOTHER = 3
 
 export const framing = {
   scale: 3.1, makesItsOwnSpray: true, softest: 1.15,
@@ -46,7 +48,8 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const ship = new Galleon(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   const wheel = new THREE.Group(), rig = createRig(light), pennants = createPennants(STREAMERS, worn.uTime), { flag, blow } = createFlag([0.86, 32.2, 0], worn.uTime), running = { uHigh: { value: 1 }, uLit: worn.uLit }
   const soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -4.5, high: 7 })
-  let sounder, mirror, ropes, slam = 0, sinceSplash = 9
+  let sounder, mirror, ropes, slam = 0, sinceSplash = 9, goneFor = 0
+  const vent = createVenting(ship, { spray, drift, breadth, stern: STERN, length: LINES.length, low: 0, high: 9, rate: 1700 })
   fromStern.position.x = STERN
   model.position.x = -STERN
   wheel.position.copy(WHEEL)
@@ -60,11 +63,11 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   fromStern.add(...deckWater.meshes)
 
   function breakOn(spot, dt) {
-    const { x, z, rise, nx, nz, flare, isBow } = spot, c = Math.cos(ship.heading), s = Math.sin(ship.heading), outX = nx * c + nz * s, outZ = nz * c - nx * s
+    const { x, z, rise, nx, nz, flare, isBow } = spot, c = Math.cos(ship.heading), s = Math.sin(ship.heading), outX = nx * c + nz * s, outZ = nz * c - nx * s, afloat = 1 - smoothstep(ship.deep, 1.5, 5)
     const facing = clamp(-(outX * WIND.x + outZ * WIND.y), 0, 1), curling = smoothstep(breaker.height * Math.exp(-((breaker.x - x) ** 2 + (breaker.z - z) ** 2) / 80), 1.3, 5), ploughing = isBow ? smoothstep(ship.speed, 1.8, 5.5) : 0
-    const storm = smoothstep(weather.force, 4, 8.5), hit = Math.min(smoothstep(rise, 1.3, 4.8) * storm * (isBow ? 1 : 0.10 + 0.4 * facing) + (isBow ? 0.85 : 0.5) * curling * (0.3 + 0.7 * facing), 1.3)
+    const storm = smoothstep(weather.force, 4, 8.5), hit = afloat * Math.min(smoothstep(rise, 1.3, 4.8) * storm * (isBow ? 1 : 0.10 + 0.4 * facing) + (isBow ? 0.85 : 0.5) * curling * (0.3 + 0.7 * facing), 1.3)
     spot.burst = Math.max(spot.burst - 2.3 * dt, hit)
-    const strength = Math.max(spot.burst, 0.16 * ploughing * smoothstep(weather.force, 1.5, 6) * smoothstep(spot.x0, 10, 15))
+    const strength = Math.max(spot.burst, 0.16 * ploughing * afloat * smoothstep(weather.force, 1.5, 6) * smoothstep(spot.x0, 10, 15))
     if (strength < 0.05) return 0
     const huge = 1 + 0.9 * smoothstep(weather.force, 8.5, 12) * Math.min(spot.burst, 1)
     for (let i = 0; i < (isBow ? 220 : 80) * strength * dt + Math.random() - 0.4; i++) {
@@ -101,11 +104,12 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   }
 
   function work(t, dt) {
-    const gloom = Math.max(1 - weather.fair, squall.value), soaking = Math.max(rainfall(), 0.7 * slam)
-    worn.uLit.value = damp(worn.uLit.value, lerp(0.12, 1, gloom), 1, dt)
+    const gloom = Math.max(1 - weather.fair, squall.value), soaking = Math.max(rainfall(), 0.7 * slam), drowned = ship.deep > DECKS_UNDER || ship.over > 7
+    worn.uLit.value = damp(worn.uLit.value, drowned ? 0 : lerp(0.12, 1, gloom), drowned ? 4 : 1, dt)
     worn.uWet.value = damp(worn.uWet.value, soaking, soaking > worn.uWet.value ? 0.6 : 0.03, dt)
     worn.uTime.value = t
-    washed.uWay.value = Math.abs(ship.speed)
+    washed.uWay.value = Math.abs(ship.speed) * ship.showing
+    washed.uFoundered.value = drowned
     wheel.rotation.x = worn.uTurned.value = 4.2 * ship.rudder
     const x = WIND.x * weather.wind - drift.x, z = WIND.y * weather.wind - drift.y, breeze = smoothstep(Math.hypot(x, z), 0, 13)
     blow.value = breeze
@@ -118,6 +122,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   return {
     ship, washed, root, model: fromStern, aboardWater: deckWater,
     get slam() { return slam },
+    get wrecked() { return goneFor > SECONDS_BEFORE_ANOTHER },
     get ropes() { return ropes },
     async load() {
       const cordage = []
@@ -154,6 +159,8 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       ropes.stow()
       soaking.forget()
       flow.depth.fill(0)
+      slam = goneFor = 0
+      washed.uFoundered.value = false
     },
     sound(camera) {
       running.uHigh.value = renderer.domElement.height
@@ -170,6 +177,8 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       soaking.update(model, dt)
       splashAboard(dt)
       blowOffTheCrests(dt)
+      if (ship.foundering) vent(dt)
+      goneFor = ship.deep > GONE_UNDER ? goneFor + dt : 0
       let hardest = 0
       for (const spot of ship.spots) hardest = Math.max(hardest, breakOn(spot, dt))
       slam = Math.max(slam * Math.exp(-1.4 * dt), hardest * 0.8)

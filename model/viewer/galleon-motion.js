@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { advanceBreaker } from './breaker.js'
-import { Displacement } from './displacement.js'
-import { breadth } from './galleon-plan.js'
+import { Vulnerable } from './foundering.js'
+import { breadth, deckAt } from './galleon-plan.js'
 import { WIND, advanceSea, weather } from './sea.js'
 
 const { clamp, damp, degToRad, lerp, radToDeg, smoothstep } = THREE.MathUtils
@@ -16,6 +16,10 @@ const GALLEON = {
   speed: { full: 5.7, seconds: 10, lost: 0, cruise: 1, settled: 3, under: 1.5 }, turn: { sharpest: 0.095, at: 3.6, seconds: 2.6, rudder: 1.8, steadying: 14 }, blown: { back: 0.02, aside: 0.022 },
   heave: { stiffness: 2.6, damping: 1.9, felt: 0.96 }, pitch: { stiffness: 2.5, damping: 1.6, felt: 0.93 }, roll: { stiffness: 0.80, damping: 0.42, felt: 0.80 }, lean: { outward: 0.09, wind: HULL_LEAN },
   wake: { stern: -12.5, step: 3.9, full: 5 },
+  loss: {
+    rail: x => deckAt(x) + 1.05, finds: 0.10, mostHead: 2.5, strained: [8.6, 12], working: 1.8, pumped: 0.5, drowns: [0.7, 1.2], shoved: 0.10,
+    tonnes: 690, waterplane: 249, stiffAcross: 1.1, stiffAlong: 30, mostList: 0.42, mostTrim: 0.12, lostAt: 270, turnsOver: [1.08, 0.72], capsized: 2.5, secondsToCapsize: 11, sinks: 0.013, plunge: 0.42, deepest: 60,
+  },
 }
 
 function polarSpeed(degrees) {
@@ -29,7 +33,7 @@ export function canvasFor(blow) {
   return { course: kept(blow, 7.7, 8.7), topsail, topgallant: kept(blow, 4.9, 5.7), mizzenTopsail: kept(blow, 6.6, 7.5), spanker: kept(blow, 7.4, 8.3), jib: kept(blow, 6.1, 6.9), staysail: kept(blow, 9.6, 10.5) }
 }
 
-export class Galleon extends Displacement {
+export class Galleon extends Vulnerable {
   constructor(velocity) { super(velocity, { ...GALLEON, lean: { ...GALLEON.lean } }) }
 
   renew() {

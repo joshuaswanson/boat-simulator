@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { FREEBOARD, NOISE_GLSL, wavesGlsl } from './ice-sheet.js'
+import { CELLS, ICE_GLSL, ice } from './ice-field.js'
+import { BORNE_GLSL, FREEBOARD, NOISE_GLSL, wavesGlsl } from './ice-sheet.js'
 import { STEM, breadth } from './icebreaker-plan.js'
 import { origin } from './sea.js'
 
@@ -57,7 +58,7 @@ export function createIceMound(ship) {
 
   function finish(sea) {
     const heap = (shader, onlyDepth) => {
-      Object.assign(shader.uniforms, uniforms)
+      Object.assign(shader.uniforms, ice, uniforms)
       for (const name of ['uWave', 'uPhase', 'uSteepness', 'uRolling', 'uBreaker', 'uBreakerSize', 'uDrift']) shader.uniforms[name] = sea[name]
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', /* glsl */`#include <common>
@@ -67,6 +68,7 @@ export function createIceMound(ship) {
           attribute float full;
           uniform vec2 uDrift, uHeap;
           uniform vec4 uMoored;
+          ${ICE_GLSL}${BORNE_GLSL}
           varying vec2 vLying;
           vec2 turned(vec2 v) { return vec2(v.x * uMoored.z + v.y * uMoored.w, v.y * uMoored.z - v.x * uMoored.w); }
           float heaped(vec2 at, float out_) {
@@ -82,7 +84,7 @@ export function createIceMound(ship) {
         .replace('#include <begin_vertex>', /* glsl */`${onlyDepth ? LAID : ''}
           vec2 leaning;
           vLying = lying;
-          vec3 transformed = ride(lying - uDrift, leaning);
+          vec3 transformed = borne(lying - uDrift, cellAt(lying) & ${CELLS - 1}, true, leaning);
           transformed.y += mix(-0.9, ${FREEBOARD.toFixed(2)}, smoothstep(0.0, 1.2, uHeap.x)) + tall;`)
     }
     mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide })

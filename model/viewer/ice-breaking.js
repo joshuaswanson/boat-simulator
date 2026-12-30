@@ -113,7 +113,8 @@ export function createIceBreaking(ship) {
         const thick = 0.30 + 0.55 * own(o + 9), up = 1 / Math.hypot(1, lean)
         Object.assign(blocks[used], { alive: true, i, j, x: px, z: pz })
         rubble.pose.setXYZW(used, up * lean * Math.cos(turn), up, up * lean * Math.sin(turn), 6.28 * own(o + 0.5))
-        rubble.nature.setXY(used, own(o + 0.7), -1)
+        rubble.nature.setX(used, own(o + 0.7))
+        rubble.rest(used, blocks[used])
         blocks[used].y = FREEBOARD + 0.55 * RIDGE_HEIGHT * ridgeAt(px, pz) + 0.10 * size + 0.20 * size * lean
         blocks[used++].thick = thick
       }

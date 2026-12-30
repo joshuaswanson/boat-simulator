@@ -7,7 +7,8 @@ import { createField } from './field.js'
 import { mountScreens } from './freighter-screens.js'
 import { createFunnelSmoke } from './funnel-smoke.js'
 import { createIceBreaking } from './ice-breaking.js'
-import { createIceSheet } from './ice-sheet.js'
+import { ICE_GLSL, ice as iceUniforms } from './ice-field.js'
+import { UNDER_THE_ICE_GLSL, createIceSheet } from './ice-sheet.js'
 import { Icebreaker } from './icebreaker-motion.js'
 import { BRIDGE_FLOOR, FUNNELS, HOUSE_DECK, LINES, STEERING, STERN, WHEELHOUSE, breadth } from './icebreaker-plan.js'
 import { indoors, skin, worn } from './icebreaker-skin.js'
@@ -148,6 +149,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     breaking.finish(sea)
     return [createIceSheet(sea, geometry)]
   }
+  const ice = { uniforms: iceUniforms, glsl: `${ICE_GLSL}${UNDER_THE_ICE_GLSL}`, lay: frozen }
 
   function work(t, dt) {
     const gloom = Math.max(1 - weather.fair, squall.value)
@@ -184,7 +186,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       for (const part of turning) wheel.attach(part)
       const { roofs, glass } = createWalls(whole, panes), wet = wetGlass(glass, worn.uWet, worn.uTime, { front: 1000, floor: 0, middle: 0 }, UNWIPED)
       model.add(whole, ...screens.parts, wet, createLamps(LAMPS, running), createSplashes(roofs, running, { count: 9000, above: 7.0, dry: INSIDE, smallest: 0 }))
-      return { hull: { ...LINES, kind: 'icebreaker', frozen }, deck: { cell: 1, start: 0, columns: 2, rows: 2, top: flat, below: flat, hooded: flat } }
+      return { hull: { ...LINES, kind: 'icebreaker', frozen: ice }, deck: { cell: 1, start: 0, columns: 2, rows: 2, top: flat, below: flat, hooded: flat } }
     },
     embark(heading) {
       breaker.curls = true

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { NOISE_GLSL, wavesGlsl } from './ice-sheet.js'
+import { CELLS, ICE_GLSL, ice, indexOf } from './ice-field.js'
+import { BORNE_GLSL, NOISE_GLSL, wavesGlsl } from './ice-sheet.js'
 
 export const CORNERS = 12
 const RINGS = [[0, 0.5], [0.93, 0.5], [1, 0.40], [1.02, 0.02], [0.97, -0.5], [0, -0.5]]
@@ -39,26 +40,36 @@ export function createSlabs(count) {
     }
   }
 
+  /** lays a slab on a cell of the ice, to move with the floe that cell belongs to */
+  const rest = (i, on) => { nature.array[2 * i + 1] = -1 - indexOf(on.i, on.j) }
+
   function finish(sea) {
     const common = /* glsl */`
       ${wavesGlsl(sea)}
       attribute vec4 ${outlines.map((_, i) => `outline${i}`).join(', ')}, place, pose;
       attribute vec2 nature;
       uniform vec2 uDrift;
+      ${ICE_GLSL}${BORNE_GLSL}
+      vec3 leant(vec3 v, vec3 up) { vec3 axis = vec3(up.z, 0.0, -up.x); return v * up.y + cross(axis, v) + axis * dot(axis, v) / (1.0 + max(up.y, -0.95)); }
       vec3 lay(vec3 corner, out vec2 flat_) {
+        flat_ = vec2(0.0);
+        if (place.y < -300.0) return vec3(0.0, -400.0, 0.0);
         vec4 packed_[${PACKED}] = vec4[${PACKED}](${outlines.map((_, i) => `outline${i}`).join(', ')});
         int k = int(corner.x + 0.5);
         vec4 pair = packed_[k / 2];
         flat_ = (k % 2 == 0 ? pair.xy : pair.zw) * corner.y;
         float c = cos(pose.w), s = sin(pose.w);
-        vec3 own = vec3(c * flat_.x - s * flat_.y, corner.z * place.w, s * flat_.x + c * flat_.y), up = pose.xyz, axis = vec3(up.z, 0.0, -up.x);
-        own = own * up.y + cross(axis, own) + axis * dot(axis, own) / (1.0 + max(up.y, -0.95));
-        vec3 at = vec3(place.x - uDrift.x, place.y, place.z - uDrift.y) + own;
+        vec3 own = vec3(c * flat_.x - s * flat_.y, corner.z * place.w, s * flat_.x + c * flat_.y);
+        int cell_ = int(-nature.y - 0.5);
+        ivec2 bed_ = nature.y < -0.5 ? ivec2(cell_ % ${CELLS}, cell_ / ${CELLS}) : ivec2(-1);
         vec2 lean;
-        vec3 water = ride(at.xz, lean);
-        return vec3(water.x, water.y + at.y, water.z);
+        vec3 bed = borne(place.xz - uDrift, bed_, place.y > 0.3, lean);
+        return bed + leant(leant(own, pose.xyz) + vec3(0.0, place.y, 0.0), normalize(vec3(lean.x, 1.0, lean.y)));
       }`
-    const uniforms = shader => { for (const name of ['uWave', 'uPhase', 'uSteepness', 'uRolling', 'uBreaker', 'uBreakerSize', 'uDrift']) shader.uniforms[name] = sea[name] }
+    const uniforms = shader => {
+      Object.assign(shader.uniforms, ice)
+      for (const name of ['uWave', 'uPhase', 'uSteepness', 'uRolling', 'uBreaker', 'uBreakerSize', 'uDrift']) shader.uniforms[name] = sea[name]
+    }
     const material = new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true })
     material.onBeforeCompile = shader => {
       uniforms(shader)
@@ -88,5 +99,5 @@ export function createSlabs(count) {
     }
   }
 
-  return { mesh, place, pose, nature, shape, finish }
+  return { mesh, place, pose, nature, shape, rest, finish }
 }

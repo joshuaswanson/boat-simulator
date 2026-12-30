@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { addFloe, floatFloes, floeGlsl, floes } from './ice-floes.js'
 import { iced, origin, weather } from './sea.js'
 
 const { clamp, smoothstep } = THREE.MathUtils
@@ -15,14 +16,14 @@ const chance = () => {
 }
 
 const map = (data, size, more) => Object.assign(new THREE.DataTexture(data, size, size, THREE.RGBAFormat), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, needsUpdate: true, ...more })
-const sites = Uint8Array.from({ length: 4 * COUNT }, () => Math.floor(256 * chance())), state = new Uint8Array(4 * COUNT), whole = new Uint8Array(COUNT), cut = new Uint8Array(COUNT)
+const sites = Uint8Array.from({ length: 4 * COUNT }, () => Math.floor(256 * chance())), state = new Uint8Array(4 * COUNT), floeOf = new Uint8Array(4 * COUNT), whole = new Uint8Array(COUNT), cut = new Uint8Array(COUNT)
 export const siteX = (i, j) => CELL * (i + 0.1 + 0.8 * sites[4 * ((j & WRAP) * CELLS + (i & WRAP))] / 255)
 export const siteZ = (i, j) => CELL * (j + 0.1 + 0.8 * sites[4 * ((j & WRAP) * CELLS + (i & WRAP)) + 1] / 255)
-const indexOf = (i, j) => (j & WRAP) * CELLS + (i & WRAP)
+export const indexOf = (i, j) => (j & WRAP) * CELLS + (i & WRAP)
 
 /** the coarse pattern of floes at one scale: which floe each place belongs to and how far it lies from that floe's edge */
 function pattern(across, twist = 0) {
-  const size = PERIOD / across, points = Array.from({ length: across ** 2 }, () => ({ x: chance(), z: chance(), rank: chance() }))
+  const size = PERIOD / across, points = Array.from({ length: across ** 2 }, (_, index) => ({ x: chance(), z: chance(), rank: chance(), index }))
   return (x, z, out) => {
     x += twist * (Math.sin(z * 2 * Math.PI * 11 / PERIOD) + 0.6 * Math.sin(z * 2 * Math.PI * 29 / PERIOD + 2))
     z += twist * (Math.sin(x * 2 * Math.PI * 13 / PERIOD + 1) + 0.6 * Math.sin(x * 2 * Math.PI * 31 / PERIOD))
@@ -33,14 +34,16 @@ function pattern(across, twist = 0) {
       if (d < nearest) { second = nearest; other = own; nearest = d; own = p } else if (d < second) { second = d; other = p }
     }
     out.rank = own.rank
+    out.index = own.index
     out.pair = (own.rank + other.rank) * 7.13 % 1
     out.edge = (second - nearest) / 2
   }
 }
 
-const found = { rank: 0, pair: 0, edge: 0 }, LEVELS = [16, 40, 88].map(across => ({ sample: pattern(across), rank: new Float32Array(COUNT), edge: new Float32Array(COUNT) }))
+const found = { index: 0, rank: 0, pair: 0, edge: 0 }, LEVELS = [16, 40, 88].map(across => ({ sample: pattern(across), floe: new Uint16Array(COUNT), rank: new Float32Array(COUNT), edge: new Float32Array(COUNT) }))
 for (const level of LEVELS) for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
   level.sample((siteX(i, j) + PERIOD) % PERIOD, (siteZ(i, j) + PERIOD) % PERIOD, found)
+  level.floe[j * CELLS + i] = found.index
   level.rank[j * CELLS + i] = found.rank
   level.edge[j * CELLS + i] = found.edge
 }
@@ -60,8 +63,32 @@ const relief = new Uint8Array(4 * RELIEF ** 2)
 }
 
 export const ice = {
-  uSites: { value: map(sites, CELLS) }, uIce: { value: map(state, CELLS) }, uRelief: { value: map(relief, RELIEF, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }) },
+  uSites: { value: map(sites, CELLS) }, uIce: { value: map(state, CELLS) }, uFloe: { value: map(floeOf, CELLS) }, uPlanes: floes.uPlanes, uRelief: { value: map(relief, RELIEF, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }) },
 }
+
+/** where every cell of ice lies and which stiff floe it belongs to */
+export const ICE_GLSL = /* glsl */`
+  uniform sampler2D uSites, uIce, uFloe;
+  ${floeGlsl(PERIOD)}
+  vec2 siteOf(ivec2 c) { return (vec2(c) + 0.1 + 0.8 * texelFetch(uSites, c & ${WRAP}, 0).rg) * ${CELL.toFixed(1)}; }
+  vec4 stateOf(ivec2 c) { return texelFetch(uIce, c & ${WRAP}, 0); }
+  bool isIce(ivec2 c) { return stateOf(c).r > 0.5; }
+  int floeAt(ivec2 c) { vec2 id = texelFetch(uFloe, c & ${WRAP}, 0).rg * 255.0; return int(id.x + 0.5) + 256 * int(id.y + 0.5); }
+  ivec2 cellAt(vec2 w) {
+    ivec2 at = ivec2(floor(w / ${CELL.toFixed(1)})), own = at;
+    float nearest = 1e9;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      ivec2 c = at + ivec2(i, j);
+      vec2 d = siteOf(c) - w;
+      float far = dot(d, d);
+      if (far < nearest) { nearest = far; own = c; }
+    }
+    return own;
+  }
+  int floeNear(vec2 w) {
+    ivec2 own = cellAt(w);
+    return texelFetch(uFloe, own & ${WRAP}, 0).b > 0.5 ? floeAt(own) : -1;
+  }`
 
 const row = (table, x) => {
   const i = Math.max(1, table.findIndex(([at]) => at >= x)), [a, u] = table[i - 1], [b, v] = table[i]
@@ -81,6 +108,7 @@ function lay(loose) {
   const gaps = [LEADS, CRACKS, SPLITS].map(t => row(t, loose)), losses = [LOST, ASTRAY, MELTED].map(t => row(t, loose))
   for (let c = 0; c < COUNT; c++) whole[c] = LEVELS.every((level, k) => level.edge[c] > gaps[k] && level.rank[c] >= losses[k]) ? 1 : 0
   tidy()
+  part(loose, gaps[0] > 0)
   for (let c = 0; c < COUNT; c++) write(c)
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) blend(i, j)
   stale = true
@@ -101,19 +129,62 @@ function tidy() {
   }
 }
 
+const AROUND = [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]], PARTS_AT = [4.2, 6.45, 7.65], ENDLESS = 2000
+const piece = new Float64Array(COUNT), label = new Int32Array(COUNT)
+const WITHIN_REACH = Array.from({ length: 25 }, (_, k) => [k % 5 - 2, Math.floor(k / 5) - 2]).sort((p, q) => Math.hypot(...p) - Math.hypot(...q))
+function closestFloe(i, j) {
+  const near = WITHIN_REACH.find(([a, b]) => whole[indexOf(i + a, j + b)])
+  return near ? label[indexOf(i + near[0], j + near[1])] : -1
+}
+
+/** tells the floes apart and, once the ice works loose, opens water between those that touch */
+function part(loose, opens) {
+  piece.fill(0)
+  LEVELS.forEach((level, k) => { if (loose > PARTS_AT[k]) for (let c = 0; c < COUNT; c++) piece[c] = piece[c] * 8192 + level.floe[c] })
+  if (opens) for (let c = 0; c < COUNT; c++) if (whole[c] && AROUND.some(([a, b]) => { const n = indexOf(c % CELLS + a, Math.floor(c / CELLS) + b); return whole[n] && piece[n] !== piece[c] })) whole[c] = 0
+  label.fill(-1)
+  floes.count = 0
+  for (let first = 0; first < COUNT; first++) if (whole[first] && label[first] < 0) {
+    const reached = [[first % CELLS, Math.floor(first / CELLS)]], id = floes.count
+    label[first] = id
+    let x = 0, z = 0
+    for (let k = 0; k < reached.length; k++) {
+      const [i, j] = reached[k]
+      x += siteX(i, j)
+      z += siteZ(i, j)
+      for (const [a, b] of AROUND) {
+        const n = indexOf(i + a, j + b)
+        if (!whole[n] || label[n] >= 0 || piece[n] !== piece[first]) continue
+        label[n] = id
+        reached.push([i + a, j + b])
+      }
+    }
+    addFloe(x / reached.length, z / reached.length, reached.length * CELL ** 2, reached.length > ENDLESS)
+  }
+  for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
+    const c = j * CELLS + i, id = whole[c] ? label[c] : closestFloe(i, j)
+    floeOf[4 * c] = id & 255
+    floeOf[4 * c + 1] = id >> 8 & 255
+    floeOf[4 * c + 2] = id < 0 ? 0 : 255
+  }
+  ice.uFloe.value.needsUpdate = true
+}
+
 function write(c) {
   state[4 * c] = 255 * whole[c]
   state[4 * c + 1] = 255 * cut[c]
 }
 
 function blend(i, j) {
-  let some = 0, all = 1
+  let some = 0, all = 1, inside = 1
   for (let b = j - 2; b <= j + 2; b++) for (let a = i - 2; a <= i + 2; a++) {
     const c = indexOf(a, b), here = whole[c] && !cut[c]
     some |= here
     all &= here
+    if (Math.abs(a - i) < 2 && Math.abs(b - j) < 2) inside &= here
   }
   state[4 * indexOf(i, j) + 2] = some && !all ? 255 : 0
+  state[4 * indexOf(i, j) + 3] = 255 * inside
 }
 
 function mend(i, j) {
@@ -134,6 +205,7 @@ export function followShip() {
   for (; shipJ !== j; shipJ += Math.sign(j - shipJ)) for (let k = 0; k < CELLS; k++) mend(k, shipJ + CELLS / 2)
   if (stale) ice.uIce.value.needsUpdate = true
   stale = false
+  floatFloes(PERIOD)
 }
 
 export function refreeze() {

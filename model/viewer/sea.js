@@ -138,6 +138,30 @@ export function crestSurge(x, z, surge) {
   return breaking
 }
 
+/** how the sea bears a stiff round plate: its height, slope and drift averaged over the whole plate */
+export function carried(x, z, radius, out) {
+  let y = 0, slopeX = 0, slopeZ = 0, dx = 0, dz = 0
+  const bear = (w, thrown) => {
+    const wide = (w.k * radius) ** 2
+    if (wide > 60) return
+    const p = w.k * (w.x * x + w.z * z) + w.phase, lift = w.amplitude * Math.exp(-wide / 8), tilt = -w.k * w.amplitude * Math.exp(-wide / 12) * Math.sin(p), shift = thrown * lift * Math.sin(p)
+    y += lift * Math.cos(p)
+    slopeX += w.x * tilt
+    slopeZ += w.z * tilt
+    dx -= w.x * shift
+    dz -= w.z * shift
+  }
+  for (const w of WAVES) bear(w, weather.steepness)
+  if (swell.runs) for (const w of SWELL) bear(w, 0)
+  if (breaker.height > 0.01 && radius < 100) {
+    const r = 0.6 * radius, east = breakerAt(x + r, z), west = breakerAt(x - r, z), south = breakerAt(x, z + r), north = breakerAt(x, z - r)
+    y += (east + west + south + north) / 4
+    slopeX += (east - west) / (2 * r)
+    slopeZ += (south - north) / (2 * r)
+  }
+  Object.assign(out, { y, slopeX, slopeZ, dx, dz })
+}
+
 export function waterFlow(x, z, flow) {
   flow.set(0, 0, 0)
   for (const w of WAVES) {
@@ -577,7 +601,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
   const half = createField(Float32Array.from(hull.half), hull.columns, hull.rows, THREE.RedFormat)
   const sheer = createField(Float32Array.from(hull.sheer), hull.columns, 1, THREE.RedFormat)
   const uniforms = {
-    ...haze, ...clearness,
+    ...haze, ...clearness, ...hull.frozen?.uniforms,
     ...washed, ...beneath, ...(small || ship ? nearby : {}), uImmersed: immersed, uSolid: { value: decks(deck) }, uSolidSpan: { value: new THREE.Vector4(deck.start - deck.cell / 2, -deck.cell * deck.rows / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows)) },
     uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uStill: weather.uniforms.uStill, uCalm: weather.uniforms.uCalm, uLight: { value: light }, uRipples: ripples, uLace: lace, uHalf: { value: half },
     uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uLifted: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
@@ -647,6 +671,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       float vnoise(vec2 p) { return 0.5; }
       ${greatShip}
       #endif
+      ${hull.frozen?.glsl ?? ''}
       #ifdef ABOARD
       attribute vec3 body;
       varying vec3 vBody;
@@ -750,6 +775,9 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
             } else vPour = -1.0;
           }
         }
+        #endif
+        #ifdef SNOWED_ON
+        p.y = heldDown(vRest, p.y);
         #endif
         vPos = p;
         vSlope = slope;
@@ -1197,7 +1225,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
   surface.frustumCulled = false
   surface.renderOrder = -1
   surface.onBeforeRender = lookBeneath
-  if (hull.frozen) surface.add(...hull.frozen(uniforms, surface.geometry))
+  if (hull.frozen) surface.add(...hull.frozen.lay(uniforms, surface.geometry))
   return {
     mesh: surface,
     update(t, boat, slam, trail, speed = 0) {

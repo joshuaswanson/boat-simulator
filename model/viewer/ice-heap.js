@@ -32,7 +32,7 @@ export function createIceHeap(ship) {
     slabs.shape(i, jagged(size), false)
     slabs.nature.setXY(i, Math.random(), -1)
     slabs.place.setXYZW(i, 0, OUT_OF_SIGHT, 0, thick)
-    return { alive: false, size, thick, shown: true }
+    return { alive: false, i: 0, j: 0, size, thick, shown: true }
   })
   let next = 0, height = THIN[1], bank = 0, tick = 0
 
@@ -75,7 +75,10 @@ export function createIceHeap(ship) {
   function settle(chunk, i, c, s, dt) {
     if ((chunk.x - origin.x) ** 2 + (chunk.z - origin.y) ** 2 > 500 ** 2) return void Object.assign(chunk, { alive: false, shown: false })
     const touched = shoved(chunk, c, s)
-    if (touched || (i + tick) % 16 === 0) chunk.afloat = !cellAt(chunk.x, chunk.z, cell).ice
+    if (touched || (i + tick) % 16 === 0) {
+      chunk.afloat = !cellAt(chunk.x, chunk.z, cell).ice
+      if (chunk.i !== cell.i || chunk.j !== cell.j) Object.assign(chunk, { i: cell.i, j: cell.j, shown: false })
+    }
     if (!touched && (chunk.afloat || chunk.lift > 0.5 * chunk.size)) chunk.lift *= Math.exp(-(chunk.afloat ? 0.5 : 0.16) * dt)
     const level = chunk.afloat ? FLOATS_AT * chunk.thick : FREEBOARD + 0.25 * chunk.size, wanted = level + chunk.lift
     if (!touched && Math.abs(wanted - chunk.y) < 0.004) return
@@ -99,9 +102,10 @@ export function createIceHeap(ship) {
       const up = 1 / Math.hypot(1, chunk.ux, chunk.uz)
       slabs.place.setXYZW(i, chunk.x, chunk.alive ? chunk.y : OUT_OF_SIGHT, chunk.z, chunk.thick)
       slabs.pose.setXYZW(i, chunk.ux * up, up, chunk.uz * up, chunk.turn)
+      slabs.rest(i, chunk)
       chunk.shown = changed = true
     })
-    if (changed) slabs.place.needsUpdate = slabs.pose.needsUpdate = true
+    if (changed) slabs.place.needsUpdate = slabs.pose.needsUpdate = slabs.nature.needsUpdate = true
   }
 
   return {

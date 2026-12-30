@@ -108,7 +108,7 @@ function lay(loose) {
   const gaps = [LEADS, CRACKS, SPLITS].map(t => row(t, loose)), losses = [LOST, ASTRAY, MELTED].map(t => row(t, loose))
   for (let c = 0; c < COUNT; c++) whole[c] = LEVELS.every((level, k) => level.edge[c] > gaps[k] && level.rank[c] >= losses[k]) ? 1 : 0
   tidy()
-  part(loose, gaps[0] > 0)
+  part(gaps)
   for (let c = 0; c < COUNT; c++) write(c)
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) blend(i, j)
   stale = true
@@ -129,7 +129,7 @@ function tidy() {
   }
 }
 
-const AROUND = [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]], PARTS_AT = [4.2, 6.45, 7.65], ENDLESS = 2000
+const AROUND = [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]], ENDLESS = 2000
 const piece = new Float64Array(COUNT), label = new Int32Array(COUNT)
 const WITHIN_REACH = Array.from({ length: 25 }, (_, k) => [k % 5 - 2, Math.floor(k / 5) - 2]).sort((p, q) => Math.hypot(...p) - Math.hypot(...q))
 function closestFloe(i, j) {
@@ -138,10 +138,10 @@ function closestFloe(i, j) {
 }
 
 /** tells the floes apart and, once the ice works loose, opens water between those that touch */
-function part(loose, opens) {
+function part(gaps) {
   piece.fill(0)
-  LEVELS.forEach((level, k) => { if (loose > PARTS_AT[k]) for (let c = 0; c < COUNT; c++) piece[c] = piece[c] * 8192 + level.floe[c] })
-  if (opens) for (let c = 0; c < COUNT; c++) if (whole[c] && AROUND.some(([a, b]) => { const n = indexOf(c % CELLS + a, Math.floor(c / CELLS) + b); return whole[n] && piece[n] !== piece[c] })) whole[c] = 0
+  LEVELS.forEach((level, k) => { if (gaps[k] > 0) for (let c = 0; c < COUNT; c++) piece[c] = piece[c] * 8192 + level.floe[c] })
+  if (gaps[0] > 0) for (let c = 0; c < COUNT; c++) if (whole[c] && AROUND.some(([a, b]) => { const n = indexOf(c % CELLS + a, Math.floor(c / CELLS) + b); return whole[n] && piece[n] !== piece[c] })) whole[c] = 0
   label.fill(-1)
   floes.count = 0
   for (let first = 0; first < COUNT; first++) if (whole[first] && label[first] < 0) {

@@ -4,7 +4,8 @@ import { Submarine } from './submarine-motion.js'
 
 const { clamp, damp, smoothstep } = THREE.MathUtils
 const STILL = 1e-4, GATHERS = 0.16, FASTEST_FALL = 75, SLOWS_WITHIN = 0.30, TOUCHES_AT = 0.22, FLIES_AT = 0.85
-const BODY = [{ x: 3.35, r: 1.35 }, { x: 2.3, r: 1.55 }, { x: -0.4, r: 1.6 }, { x: -2.6, r: 1.3 }], STANDS_OFF = 3.8
+const BODY = [{ x: 3.35, r: 1.35 }, { x: 2.3, r: 1.55 }, { x: -0.4, r: 1.6 }, { x: -2.6, r: 1.3 }], STANDS_OFF = 3.8, TOURS_WITHIN = 12
+const UNHURRIED = 0.22, BACKS_AWAY = -0.35
 
 const afloat = {
   speed: { full: 1.15, lost: 0.5 }, blown: { back: 0.012, aside: 0.02 }, lean: { outward: 0.05, wind: 0.02 }, turn: { sharpest: 0.22 },
@@ -29,13 +30,31 @@ export class Submersible extends Submarine {
   }
 
   renew() {
-    Object.assign(this, { landed: false, touched: 0, bumped: 0, above: Infinity })
+    Object.assign(this, { landed: false, touched: 0, bumped: 0, above: Infinity, bend: 0 })
     super.renew()
   }
 
   get nearFloor() { return this.deep > DEEPEST - 60 }
 
-  get cruise() { return this.nearFloor && this.floor.ahead(this.heading, BODY[0].x + BODY[0].r) < STANDS_OFF ? 0 : this.spec.speed.cruise }
+  get touring() { return this.floor.arrived && !this.byHand && this.order >= DEEPEST - TOURS_WITHIN }
+
+  get cruise() {
+    const { floor, spec: { speed: { cruise } } } = this
+    if (this.touring) return floor.tour.blocked ? BACKS_AWAY : cruise - UNHURRIED * floor.tour.interest(...floor.whereabouts)
+    return this.nearFloor && floor.ahead(this.heading, BODY[0].x + BODY[0].r) < STANDS_OFF ? 0 : cruise
+  }
+
+  autopilot() { return this.touring ? clamp(this.bend * Math.abs(this.speed) / this.spec.turn.sharpest, -1, 1) : super.autopilot() }
+
+  lookAround(dt) {
+    const { floor, touring } = this
+    if (touring) this.bend = floor.tour.steer(dt, ...floor.whereabouts, this.heading)
+    else if (this.toured) {
+      floor.tour.leave()
+      this.holdCourse()
+    }
+    this.toured = touring
+  }
 
   drive(helm, throttle, dt) {
     if (Math.abs(this.speed) < STILL) this.speed = STILL
@@ -64,6 +83,7 @@ export class Submersible extends Submarine {
 
   step(t, dt, helm, throttle) {
     super.step(t, dt, helm, throttle)
+    this.lookAround(dt)
     this.bumped = 0
     if (!this.nearFloor) return
     const c = Math.cos(this.heading), s = Math.sin(this.heading)

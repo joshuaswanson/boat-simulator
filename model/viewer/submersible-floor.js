@@ -4,11 +4,12 @@ import { measureClearance } from './submersible-clearance.js'
 import { createLife } from './submersible-life.js'
 import { CRUST_GLSL, ENDING, OF_THE_DEEP, random, solid } from './submersible-matter.js'
 import { DEEPEST, SKIDS } from './submersible-plan.js'
+import { createTour } from './submersible-tour.js'
 import { origin } from './sea.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 const ACROSS = 192, CELLS = 960, CELL = ACROSS / CELLS, PATCH = 80, WIDE = PATCH * CELL, NEAR = 34, SEABED = DEEPEST - SKIDS, SHOWS_WITHIN = 90, ARRIVES_WITHIN = 260
-const SMOKE_LASTS = 11, PUFFS = 170, SILT = 900
+const SEEN_PAST = 0.8, SMOKE_LASTS = 11, PUFFS = 170, SILT = 900
 const FIELDS = [
   { x: 30, z: 34, spires: [[0, 0, 7.4, 1.15], [2.1, 1.5, 4.3, 0.8], [-1.6, 2.2, 5.4, 0.85], [0.9, -2.3, 2.7, 0.6]] },
   { x: 112, z: 46, spires: [[0, 0, 5.2, 1.0], [-2.2, -1.1, 6.6, 0.95], [1.9, -1.6, 3.1, 0.7]] },
@@ -18,6 +19,8 @@ const RELICS = [
   { kind: 'skeleton', x: 74, z: 88, middle: -2.5, turn: 0.7, sunk: 0.05, flat: 7, ahead: 24, solid: [[1.6, 0, 0.55, 0.45], [0.5, 0, 0.85, 0.8], ...[-0.8, -2, -3.2, -4.4].map(x => [x, 0, 0.95, 1.1]), ...[-5.4, -6.3, -7.2].map(x => [x, 0.3, 0.4, 0.5])] },
   { kind: 'wreck', x: 152, z: 122, middle: 5, turn: -0.5, sunk: 0.75, flat: 15, ahead: 30, solid: [...[3, 5, 7, 9, 11].map(x => [x, 0, 3.3, 6.2]), [13, 0, 2.7, 6.6], [14.6, 0, 1.9, 6.8], [16, 0, 1.1, 6.9], [-5.5, 1.85, 1.9, 2.0], [7.6, -6.9, 0.7, 1.9], [8.0, -5.2, 0.6, 3.8]] },
 ]
+const spiresOf = ({ spires }) => spires.map(([u, v, high, girth]) => [u, v, high, girth * 1.2])
+const bulkOf = ({ solid, middle, turn }) => solid.map(([u, v, r, high]) => [(u - middle) * Math.cos(turn) + v * Math.sin(turn), v * Math.cos(turn) - (u - middle) * Math.sin(turn), high, r])
 const wrap = (v, n) => ((v % n) + n) % n, nearest = v => wrap(v + ACROSS / 2, ACROSS) - ACROSS / 2
 
 function lattice(n, seed) {
@@ -461,6 +464,7 @@ function createSilt(clock) {
 
 export function createSeaFloor() {
   const group = new THREE.Group(), clock = { uTime: { value: 0 }, uHigh: { value: 1 } }, anchor = new THREE.Vector2(), silt = createSilt(clock), pushed = new THREE.Vector2()
+  const tour = createTour([...FIELDS, ...RELICS], [...FIELDS.map(field => [field, spiresOf(field)]), ...RELICS.map(relic => [relic, bulkOf(relic)])].flatMap(([{ x, z }, bulk]) => bulk.map(([u, v, , r]) => ({ x: x + u, z: z + v, r }))), ACROSS)
   let heights, ground, life, fields = [], relics = [], arrived = false, visits = 0, first = Math.floor(Math.random() * FIELDS.length)
   group.visible = false
 
@@ -470,7 +474,7 @@ export function createSeaFloor() {
   }
   const under = (x, z) => heights ? SEABED - heightAt(x + origin.x - anchor.x, z + origin.y - anchor.y) : SEABED
   const each = visit => {
-    for (const { x, z, bulk } of [...fields, ...relics]) for (const [u, v, high, girth] of bulk) visit(nearest(x + u + anchor.x - origin.x), nearest(z + v + anchor.y - origin.y), high, girth)
+    for (const { x, z, bulk, spires } of [...fields, ...relics]) for (const [u, v, high, girth] of bulk) visit(nearest(x + u + anchor.x - origin.x), nearest(z + v + anchor.y - origin.y), high, girth, Boolean(spires))
   }
 
   return {
@@ -487,13 +491,13 @@ export function createSeaFloor() {
         const clearance = measureClearance(solidRock(geometry, walks, field.x, root, field.z))
         whole.add(standing, ...settleLife(field, heightAt, 5 + i, skins, clearance))
         group.add(whole)
-        return { ...field, root, whole, geometry, walks, clearance, bulk: field.spires.map(([u, v, high, girth]) => [u, v, high + root, girth * 1.2]) }
+        return { ...field, root, whole, geometry, walks, clearance, bulk: spiresOf(field).map(([u, v, high, girth]) => [u, v, high + root, girth]) }
       })
       life = createLife({ models, crust, clock, heightAt, fields, relics: RELICS.map(relic => ({ ...relic, root: heightAt(relic.x, relic.z) })), across: ACROSS })
       relics = RELICS.map((relic, i) => {
-        const root = heightAt(relic.x, relic.z), whole = life.relics[i], c = Math.cos(relic.turn), s = Math.sin(relic.turn)
+        const root = heightAt(relic.x, relic.z), whole = life.relics[i]
         group.add(whole)
-        return { ...relic, root, whole, bulk: relic.solid.map(([u, v, r, high]) => [(u - relic.middle) * c + v * s, v * c - (u - relic.middle) * s, high + root, r]) }
+        return { ...relic, root, whole, bulk: bulkOf(relic).map(([u, v, high, r]) => [u, v, high + root, r]) }
       })
       group.add(life.group)
       group.add(ground.mesh, silt.points)
@@ -502,6 +506,9 @@ export function createSeaFloor() {
       arrived = false
       silt.clear()
     },
+    tour,
+    get arrived() { return arrived },
+    get whereabouts() { return [origin.x - anchor.x, origin.y - anchor.y] },
     levelUnder: (x, z) => -under(x, z),
     nearestSpire() {
       let least = Infinity
@@ -523,6 +530,16 @@ export function createSeaFloor() {
     slopeUnder(heading) {
       const c = Math.cos(heading), s = Math.sin(heading)
       return clamp(Math.atan2(under(-1.7 * c, 1.7 * s) - under(2 * c, -2 * s), 3.7) * 0.5, -0.05, 0.05)
+    },
+    /** whether anything standing on the floor, or the smoke above it, comes between two places */
+    hides(from, to) {
+      const dx = to.x - from.x, dz = to.z - from.z, far = Math.max(dx * dx + dz * dz, 1e-3)
+      let hidden = false
+      if (group.visible) each((x, z, high, girth, smokes) => {
+        const share = clamp(((x - from.x) * dx + (z - from.z) * dz) / far, 0, 1)
+        hidden ||= Math.hypot(from.x + share * dx - x, from.z + share * dz - z) < girth + SEEN_PAST * (smokes ? 2 : 1) && (smokes || lerp(from.y, to.y, share) < high - SEABED + SEEN_PAST)
+      })
+      return hidden
     },
     ahead(heading, from) {
       const c = Math.cos(heading), s = Math.sin(heading)
@@ -551,7 +568,7 @@ export function createSeaFloor() {
       if (left > ARRIVES_WITHIN) arrived = false
       else if (!arrived) {
         arrived = true
-        const vent = FIELDS[(first + visits) % FIELDS.length], place = visits % 2 ? RELICS[(visits >> 1) % RELICS.length] : { x: vent.x + vent.spires[0][0], z: vent.z + vent.spires[0][1], ahead: 15 }, c = Math.cos(ship.heading), s = Math.sin(ship.heading)
+        const vent = FIELDS[(first + visits) % FIELDS.length], place = visits % 2 ? RELICS[(visits >> 1) % RELICS.length] : { x: vent.x + vent.spires[0][0], z: vent.z + vent.spires[0][1], ahead: 19 }, c = Math.cos(ship.heading), s = Math.sin(ship.heading)
         anchor.set(origin.x + place.ahead * c - place.x, origin.y - place.ahead * s - place.z)
         visits++
       }

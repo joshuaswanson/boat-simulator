@@ -19,6 +19,7 @@ import { createScreens } from './submersible-screens.js'
 import { createPrints } from './submersible-prints.js'
 import { createAcrylic, createPane, indoors, skin, worn } from './submersible-skin.js'
 import { createSnow } from './submersible-snow.js'
+import { createClearView } from './submersible-view.js'
 import { rumble, sounding, thump, whirr } from './submersible-sounds.js'
 import { rainfall } from './weather.js'
 import { burble } from './yellowsub-sounds.js'
@@ -55,7 +56,8 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   const props = THRUSTERS.map(() => new THREE.Group()), axes = THRUSTERS.map(({ axis }) => new THREE.Vector3(...axis)), spins = THRUSTERS.map(() => 0), panes = [], beams = createBeams(), snow = createSnow(), screens = createScreens(floor)
   const deepWater = createDeepWater(ship, model, drift, { clear: CLARITY, screw: { x: -3.9, y: -0.42, z: 0 }, blades: 0.3, vents: VENTS, blows: [{ from: -1.4, to: 1.2, y: -1.7, z: 0.8 }], size: 0.24, pace: 3.5 })
   const prints = createPrints(), needle = new THREE.Group(), inward = new THREE.Vector3(-Math.cos(GAUGE.pitch), -Math.sin(GAUGE.pitch), 0)
-  let sounder, mirror, room, reads = 0, slam = 0, sinceSplash = 9, sinceSounding = 0, sinceBump = 9, streaming = 0, heardFrom = 12, beside = 0
+  let sounder, mirror, room, reads = 0, slam = 0, sinceSplash = 9, sinceSounding = 0, sinceBump = 9, streaming = 0, heardFrom = 12, beside = 0, sinceSeen = 0
+  const keepInView = createClearView(floor.hides)
   THRUSTERS.forEach(({ at }, k) => props[k].position.set(...at))
   fromStern.position.x = STERN
   model.position.x = -STERN
@@ -260,6 +262,8 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       for (const pane of panes) pane.renderOrder = ship.aboard ? 9 : 2.8
       heardFrom = camera.position.distanceTo(boat.position)
       framing.lowest = ship.nearFloor ? Math.max(LOWEST, ship.deep + floor.levelUnder(camera.position.x, camera.position.z) + 0.45) : LOWEST
+      if (ship.nearFloor && !ship.aboard) keepInView(sinceSeen, camera, boat.position)
+      sinceSeen = 0
       deepWater.see(camera, height)
       snow.see(height)
       floor.see(height)
@@ -270,6 +274,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     advance(t, dt, helm, throttle) {
       ship.step(t, dt, helm, throttle)
       floor.advance(t, dt, ship, drift)
+      sinceSeen = dt
       changeLight(t, dt)
       turnThrusters(dt)
       screens.draw(dt, ship)

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { EYE } from './submersible-plan.js'
 import { LAMPLIGHT_GLSL, SPECKLE_GLSL, lit } from './submersible-lamps.js'
 
 const CLEAR = 0.030
@@ -21,7 +22,7 @@ const placed = /* glsl */`
     vAt = (uToShip * world).xyz;
     vN = mat3(uToShip) * facing;
     vec4 seen = viewMatrix * world;
-    vFar = length(seen.xyz);
+    vFar = length(vAt - vec3(${[EYE.x, EYE.y, EYE.z].map(v => v.toFixed(3)).join(', ')}));
     gl_Position = projectionMatrix * seen;
   }`
 export const solid = (vertexShader, fragmentShader, uniforms = {}) => new THREE.ShaderMaterial({ uniforms: { ...lit, ...uniforms }, vertexShader: `${placed}\n${vertexShader}`, fragmentShader: `uniform mat4 uToShip;\n${varyings}\n${SPECKLE_GLSL}\n${LAMPLIGHT_GLSL}\n${OF_THE_DEEP}\n${fragmentShader}` })

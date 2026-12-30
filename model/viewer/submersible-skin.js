@@ -6,6 +6,7 @@ import { LAMPLIGHT_GLSL, lit } from './submersible-lamps.js'
 import { CREW, PORTS } from './submersible-plan.js'
 
 const DAY_BRIGHTEST = 1.1, LAMPS_BRIGHTEST = 0.12, n = v => v.toFixed(3)
+const LAMPS_REACH_HULL = 4
 export const worn = { uDay: { value: null }, uLamps: { value: null }, uToShip: lit.uToShip, uLit: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uFlashing: { value: 0 }, uDived: submerged, uAboard: { value: 0 } }
 export const indoors = { ...worn, uDay: { value: null }, uLamps: { value: null }, uDeepLight: { value: 1 }, uRoom: { value: null }, uSeen: { value: 0 } }
 
@@ -190,6 +191,7 @@ export function skin(name, how = {}) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${LAMPLIGHT_GLSL}`)
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * lamplight(vShip, normalize(facing_ + bump_), 0.12) * mix(0.35, 1.0, shade_) * (1.0 - 0.45 * metalnessFactor) + diffuseColor.rgb * uBeam * vec3(0.078, 0.112, 0.116) * exp(0.13 * min(vShip.x - 2.4, 0.0)) * mix(0.4, 1.0, shade_) * (0.75 + 0.25 * facing_.x);\n#include <opaque_fragment>')
+      .replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace('float fogReach = length(vFogView);', `float fogReach = mix(length(vFogView), ${LAMPS_REACH_HULL.toFixed(1)}, uBeam);`))
   }
   return material
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { LAMPS } from './submersible-plan.js'
+import { EYE, LAMPS } from './submersible-plan.js'
 
 const WARM = new THREE.Color(1, 0.965, 0.90), LONG = 8
 const vec3 = v => `vec3(${v.map(x => x.toFixed(4)).join(', ')})`
@@ -7,6 +7,7 @@ export const lit = { uToShip: { value: new THREE.Matrix4() }, uBeam: { value: 0 
 
 export const LAMPLIGHT_GLSL = /* glsl */`
   uniform float uBeam;
+  float fromHelm(vec3 at) { return length(at - ${vec3([EYE.x, EYE.y, EYE.z])}); }
   vec3 lamplight(vec3 at, vec3 facing, float through) {
     if (uBeam < 0.001) return vec3(0.0);
     vec3 lamps[${LAMPS.length}] = vec3[](${LAMPS.map(({ at }) => vec3(at)).join(', ')}), aims[${LAMPS.length}] = vec3[](${LAMPS.map(({ aim }) => `normalize(${vec3(aim)})`).join(', ')});

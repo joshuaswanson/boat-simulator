@@ -285,7 +285,7 @@ function createSmoke(mouths, clock) {
         at.x += 0.022 * up * up + 0.16 * wide * sin(uTime * 0.9 - up * 1.7 + own) + 0.09 * up * sin(uTime * 0.23 + own);
         at.z += 0.012 * up * up + 0.16 * wide * cos(uTime * 1.1 - up * 1.5 + own * 2.0);
         vec4 world = modelMatrix * vec4(at, 1.0), seen = viewMatrix * world;
-        vFar = length(seen.xyz);
+        vFar = fromHelm((uToShip * world).xyz);
         vLit = lamplight((uToShip * world).xyz, vec3(0.0, 1.0, 0.0), 1.0);
         vAge = age;
         vSeed = nature.yz;
@@ -303,7 +303,7 @@ function createSmoke(mouths, clock) {
         float r = length(p) * 2.0, c = cos(vSeed.x * 6.2832 + vAge * 3.0), s = sin(vSeed.x * 6.2832 + vAge * 3.0);
         vec2 q = mat2(c, s, -s, c) * p + vSeed * 40.0;
         float billow = cloud(q * 4.5) * 0.55 + cloud(q * 11.0) * 0.30 + cloud(q * 27.0) * 0.15, body = smoothstep(0.30, 0.75, billow + 0.42 * (1.0 - r) - 0.12);
-        float left = body * (1.0 - smoothstep(0.55, 1.0, r)) * smoothstep(0.0, 0.015, vAge) * pow(1.0 - vAge, 1.5) * 0.78 * smoothstep(0.4, 1.6, vFar);
+        float left = body * (1.0 - smoothstep(0.55, 1.0, r)) * smoothstep(0.0, 0.015, vAge) * pow(1.0 - vAge, 1.5) * 0.78 * smoothstep(0.4, 1.6, 1.0 / gl_FragCoord.w);
         if (left < 0.004) discard;
         gl_FragColor = vec4(seenThrough_(vLit * mix(vec3(0.020, 0.019, 0.019), vec3(0.125, 0.118, 0.112), billow * (1.1 - gl_PointCoord.y * 0.8)), vFar), left);
         ${ENDING}
@@ -415,7 +415,7 @@ function createSilt(clock) {
       ${LAMPLIGHT_GLSL}
       void main() {
         vec4 seen = viewMatrix * vec4(position, 1.0);
-        vFar = length(seen.xyz);
+        vFar = fromHelm((uToShip * vec4(position, 1.0)).xyz);
         vLit = lamplight((uToShip * vec4(position, 1.0)).xyz, vec3(0.0, 1.0, 0.0), 1.0);
         vNature = nature.yzw;
         gl_Position = nature.y > 0.0 ? projectionMatrix * seen : vec4(2.0, 2.0, 2.0, 1.0);

@@ -3,9 +3,9 @@ import { DEEPEST } from './yellowsub-plan.js'
 
 const { clamp } = THREE.MathUtils, CELL = 512, TAU = 2 * Math.PI, INK = '#23160c', RED = '#b3200f', KNOTS = 1.944
 const FACE = 0.94 * CELL / 2, SPAN = 0.75 * TAU, FROM = -0.375 * TAU
-const swing = share => FROM + SPAN * clamp(share, 0, 1.02)
+export const swing = share => FROM + SPAN * clamp(share, 0, 1.02)
 
-function blank(g) {
+export function blank(g) {
   const shade = g.createRadialGradient(0, 0, FACE * 0.2, 0, 0, FACE * 1.1)
   shade.addColorStop(0, '#f3f1e8')
   shade.addColorStop(0.8, '#ebe8dc')
@@ -14,14 +14,14 @@ function blank(g) {
   g.fillRect(-CELL / 2, -CELL / 2, CELL, CELL)
 }
 
-function at(g, turn, draw) {
+export function at(g, turn, draw) {
   g.save()
   g.rotate(turn)
   draw()
   g.restore()
 }
 
-function tick(g, turn, long, wide, colour = INK) {
+export function tick(g, turn, long, wide, colour = INK) {
   at(g, turn, () => {
     g.fillStyle = colour
     g.fillRect(-wide / 2, -FACE * 0.93, wide, long)
@@ -80,7 +80,7 @@ const FACES = {
 }
 const PLACES = { depth: [0, 0], heading: [1, 0], speed: [0, 1], clock: [1, 1] }
 
-function needle(g, turn, long, wide, colour) {
+export function needle(g, turn, long, wide, colour) {
   at(g, turn, () => {
     g.shadowColor = 'rgba(40, 20, 0, 0.45)'
     g.shadowBlur = 9
@@ -95,7 +95,7 @@ function needle(g, turn, long, wide, colour) {
   })
 }
 
-function hand(g, turn, long) {
+export function hand(g, turn, long) {
   at(g, turn, () => {
     g.shadowColor = 'rgba(40, 20, 0, 0.45)'
     g.shadowBlur = 9
@@ -114,7 +114,7 @@ function hand(g, turn, long) {
   })
 }
 
-function boss(g, colour = '#5a5a58') {
+export function boss(g, colour = '#5a5a58') {
   g.fillStyle = colour
   g.beginPath()
   g.arc(0, 0, 21, 0, TAU)

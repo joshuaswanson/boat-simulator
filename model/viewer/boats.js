@@ -21,6 +21,7 @@ export const BOATS = {
   steamboat: { title: 'Mississippi steamboat', fetch: () => import('./steamboat.js') },
   motoryacht: { title: 'Motor yacht', fetch: () => import('./motoryacht.js') },
   dreadnought: { title: 'Dreadnought', fetch: () => import('./dreadnought.js') },
+  uboat: { title: 'U-boat (WW2)', fetch: () => import('./uboat.js') },
   oilrig: { title: 'Oil rig', fetch: () => import('./oilrig.js') },
   icebreaker: { title: 'Icebreaker', fetch: () => import('./icebreaker.js') },
   ferry: { title: 'Car ferry', fetch: () => import('./ferry.js') },

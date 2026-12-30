@@ -22,7 +22,7 @@ const GAZE = {
 }
 const LONG = ROUTE.at(-1)[0]
 
-function smoothThrough(times, values) {
+export function smoothThrough(times, values) {
   const last = times.length - 1, slopes = times.map((_, i) => i < last ? (values[i + 1] - values[i]) / (times[i + 1] - times[i]) : 0)
   const tangents = times.map((_, i) => i === 0 || i === last || slopes[i - 1] * slopes[i] <= 0 ? 0 : 2 / (1 / slopes[i - 1] + 1 / slopes[i]))
   return t => {
@@ -30,7 +30,7 @@ function smoothThrough(times, values) {
     return values[i] + v * (values[i + 1] - values[i]) + h * u * (1 - u) * ((1 - u) * tangents[i] - u * tangents[i + 1])
   }
 }
-const column = (rows, k) => smoothThrough(rows.map(row => row[0]), rows.map(row => row[k]))
+export const column = (rows, k) => smoothThrough(rows.map(row => row[0]), rows.map(row => row[k]))
 const [routeX, routeY, routeSide] = [1, 2, 3].map(k => column(ROUTE, k))
 const gazes = Object.fromEntries(Object.entries(GAZE).map(([way, { yaw, pitch }]) => [way, { yaw: column(yaw.map(([t, turn]) => [t, degToRad(turn)]), 1), pitch: column(pitch, 1) }]))
 
@@ -44,7 +44,7 @@ function stepsAt(t) {
   return { strides: walked / STRIDE, rungs: climbed / RUNG }
 }
 
-const nearest = turn => euclideanModulo(turn + Math.PI, 2 * Math.PI) - Math.PI
+export const nearest = turn => euclideanModulo(turn + Math.PI, 2 * Math.PI) - Math.PI
 
 export function createWay(eye, guide) {
   let along = 0, pace = 0, below = false, tread = 0

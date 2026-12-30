@@ -7,7 +7,7 @@ const NARROWEST = 54
 const WIDEST = 96
 const STEADYING = 0.4
 const NECK = { stiffness: 70, damping: 9, reach: 0.13, tucked: 0.04 }
-const FREE = { yaw: 0, pitch: 0, holds: 0 }, STEEPEST = 1.45
+const FREE = { yaw: 0, pitch: 0, holds: 0, braced: 0 }, STEEPEST = 1.45
 const SECONDS_TO_SWITCH = 2.5
 const ROUND_THE_SHEET = 0.32
 const LOOK_AHEAD = -0.24
@@ -34,7 +34,7 @@ export function createHelmView(canvas, ship, { eye = EYE, roundTheSheet = ROUND_
     settled = true
     jolt.copy(velocity)
     headSpeed.addScaledVector(head, -NECK.stiffness * dt).multiplyScalar(Math.exp(-NECK.damping * dt))
-    head.addScaledVector(headSpeed, dt).clampLength(0, lerp(NECK.reach, NECK.tucked, guide.holds))
+    head.addScaledVector(headSpeed, dt).clampLength(0, lerp(NECK.reach, NECK.tucked, Math.max(guide.holds, guide.braced)))
   }
 
   let active = false, yaw = 0, pitch = lookAhead, shownYaw = 0, shownPitch = lookAhead

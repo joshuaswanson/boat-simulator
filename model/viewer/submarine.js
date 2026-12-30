@@ -23,7 +23,7 @@ const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const KEEP_OUT = new THREE.Vector3(98, 24, 17), WHITE = 0xffe9c8, CLARITY = 0.0050
 const ABOVE_AT = 3.5, INDOORS = 8.4, IN_THE_ROOM = 1, SEES_THE_SCREENS = 38.5
 const TUB = new Set(['tub', 'iron', 'matting', 'rubber', 'steel', 'brass', 'red', 'cable', 'dial', 'perspex']), LADDERWAY = { low: [38.6, -0.6, -1.8], high: [43.7, 9.45, 1.8] }, DECK = { low: ROOM.low, high: [46.6, ROOM.high[1], ROOM.high[2]] }
-const eye = new THREE.Vector3(), guide = { yaw: 0, pitch: 0, holds: 0 }, way = createWay(eye, guide)
+const eye = new THREE.Vector3(), guide = { yaw: 0, pitch: 0, holds: 0, braced: 0 }, way = createWay(eye, guide)
 way.settle(false)
 
 export const framing = {

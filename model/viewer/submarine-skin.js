@@ -155,13 +155,13 @@ const LADDER_WAY = {
       if (t > 0.0 && t < reach + 0.4 && ${n(y)} > low.y && ${n(y)} < high.y) glare += glareOf((from + way * t).xz - vec2(${n(x)}, ${n(z)}), vec2(${n(wide)}, ${n(deep)}), t, way.y, material.roughness);
     }`).join(''),
 }
-const GLARE_GLSL = /* glsl */`
+export const GLARE_GLSL = /* glsl */`
   float glareOf(vec2 off, vec2 size, float t, float rising, float rough) {
     float wide = 0.05 + 1.3 * rough * rough * (0.25 + t);
     off = abs(off) - size;
     return (1.0 - smoothstep(-wide, wide, off.x)) * (1.0 - smoothstep(-wide, wide, off.y)) * clamp(0.14 / wide, 0.05, 1.0) * (1.0 - smoothstep(0.25, 0.75, off.x)) * smoothstep(0.03, 0.25, rising);
   }`
-const litBelow = ({ room, lamps, daylight = 'vec3(0.0)' }) => /* glsl */`
+export const litBelow = ({ room, lamps, daylight = 'vec3(0.0)' }) => /* glsl */`
   float lamps_ = pow(texture2D(uLamps, vLight, ${n(SHARPER)}).r, 3.0) * ${n(INDOOR_LAMPS_BRIGHTEST)};
   vec3 warm_ = vec3(1.0, 0.94, 0.84) * lamps_ * 32.0 / (1.0 + 9.0 * lamps_);
   reflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.0);

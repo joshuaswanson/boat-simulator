@@ -210,7 +210,10 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       sounder = createSounder(renderer, root, root)
       return tables()
     },
-    release: () => ship.hold.tank.close(),
+    release() {
+      pond.still()
+      ship.hold.tank.close()
+    },
     embark(heading) {
       ship.heading = heading
       breaker.curls = true

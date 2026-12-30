@@ -90,6 +90,7 @@ export function createPond(renderer) {
       spins[turn] = spin
       turn = (turn + 1) % EDDIES
     },
+    still() { nearby.uPondAt.value.w = 0 },
     update(dt, hull, draught) {
       for (const e of eddies) e.w = Math.min(e.w + dt / EDDY_LASTS, 1)
       owed = Math.min(owed + dt, 3 * STEP)

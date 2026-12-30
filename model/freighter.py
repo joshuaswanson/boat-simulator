@@ -97,9 +97,9 @@ def ladder(foot, top, facing, mat="rail", caged=False):
             f.tube(mat, [foot + UP * 2.3 + hoop(a), foot + UP * (2.3 + 0.9 * int((tall - 1.4) / 0.9)) + hoop(a)], 0.011, 5)
 
 
-def lettering_on(mat, text, spot, right, up, high, thick=0.02, face="Arial Black.ttf", spread=1.0):
+def lettering_on(mat, text, spot, right, up, high, thick=0.02, face="Arial Black.ttf", spread=1.0, fine=4):
     curve = bpy.data.curves.new("letters", "FONT")
-    curve.body, curve.size, curve.extrude, curve.resolution_u, curve.space_character = text, high, thick, 4, spread
+    curve.body, curve.size, curve.extrude, curve.resolution_u, curve.space_character = text, high, thick, fine, spread
     curve.align_x, curve.align_y = "CENTER", "CENTER"
     curve.font = bpy.data.fonts.load(f"/System/Library/Fonts/Supplemental/{face}", check_existing=True)
     ob = bpy.data.objects.new("letters", curve)

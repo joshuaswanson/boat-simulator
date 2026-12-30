@@ -11,13 +11,13 @@ export const indoors = { ...worn, uDay: { value: null }, uLamps: { value: null }
 
 const GREEN = 0x0b6a48, WHITE = 0xe6e6e0, CABIN_LIGHT = { color: 0x5b4a33, roughness: 0.08, emissive: 0xffd9a0, glow: 0.75 }
 const LOOKS = {
-  side: { color: WHITE, roughness: 0.40, face: 'plated', unlamped: true }, band: { color: GREEN, roughness: 0.38, face: 'plated', unlamped: true }, bottom: { color: 0x17191b, roughness: 0.6, face: 'plated', unlamped: true }, rub: { color: 0x1b1a19, roughness: 0.85, face: 'scuffed', unlamped: true },
-  white: { color: WHITE, roughness: 0.42, face: 'painted' }, inner: { color: 0xd3d3cb, roughness: 0.62, face: 'ribbed' }, green: { color: GREEN, roughness: 0.42, face: 'painted' }, rail: { color: GREEN, roughness: 0.42, thread: true },
+  side: { color: WHITE, roughness: 0.40, face: 'plated', open: true }, band: { color: GREEN, roughness: 0.38, face: 'plated', open: true }, bottom: { color: 0x17191b, roughness: 0.6, face: 'plated', unlamped: true }, rub: { color: 0x1b1a19, roughness: 0.85, face: 'scuffed', unlamped: true },
+  white: { color: WHITE, roughness: 0.42, face: 'painted' }, inner: { color: 0xd3d3cb, roughness: 0.62, face: 'ribbed' }, green: { color: GREEN, roughness: 0.42, face: 'painted' }, rail: { color: GREEN, roughness: 0.42, thread: true, open: true },
   cardeck: { color: 0x3a3c3f, roughness: 0.62, face: 'laned' }, sundeck: { color: 0xa3a5a5, roughness: 0.78, face: 'trodden' }, greendeck: { color: 0x1d6b50, roughness: 0.72, face: 'trodden' }, yellow: { color: 0xdca416, roughness: 0.45, face: 'painted' }, hazard: { color: 0xe0a818, roughness: 0.5, face: 'striped' }, grey: { color: 0x85888a, roughness: 0.55, face: 'painted' },
   steel: { color: 0xb2b4b4, roughness: 0.45 }, iron: { color: 0x2c2d2f, roughness: 0.5 }, glass: { color: 0x0a0d10, roughness: 0.04 }, litglass: CABIN_LIGHT, clear: { color: 0xa6c0bb, roughness: 0.05, opacity: 0.22, clear: true, both: true }, windscreen: { color: 0x7f9696, roughness: 0.03, opacity: 0.14, clear: true, both: true },
-  solar: { color: 0x10182c, roughness: 0.10, face: 'cells' }, soot: { color: 0x191919, roughness: 0.7 }, orange: { color: 0xe0641a, roughness: 0.38, face: 'painted' }, bronze: { color: 0xb07d3c, roughness: 0.3, metalness: 1 }, sign: { color: GREEN, roughness: 0.5 }, letters: { color: WHITE, roughness: 0.42 }, gilt: { color: 0xd9b248, roughness: 0.4 }, tee: { color: GREEN, roughness: 0.4 },
+  solar: { color: 0x10182c, roughness: 0.10, face: 'cells' }, soot: { color: 0x191919, roughness: 0.7 }, orange: { color: 0xe0641a, roughness: 0.38, face: 'painted' }, bronze: { color: 0xb07d3c, roughness: 0.3, metalness: 1 }, sign: { color: GREEN, roughness: 0.5 }, letters: { color: WHITE, roughness: 0.42 }, name: { color: WHITE, roughness: 0.42, open: true }, gilt: { color: 0xd9b248, roughness: 0.4 }, tee: { color: GREEN, roughness: 0.4 },
   rope: { color: 0xa9a28a, roughness: 0.9, thread: true }, canvas: { color: 0x262628, roughness: 0.85 }, navRed: { color: 0x9c1610, roughness: 0.3, emissive: 0xff2010, glow: 2.2 }, navGreen: { color: 0x0f7a34, roughness: 0.3, emissive: 0x10ff50, glow: 1.6 }, lamp: { color: 0xf0f0ea, roughness: 0.5, emissive: 0xfff0d8, glow: 2.4 },
-  liner: { color: 0xcdccc2, roughness: 0.55 }, ceiling: { color: 0xcccdca, roughness: 0.6 }, floor: { color: 0x40545f, roughness: 0.7, face: 'speckled' }, frame: { color: 0x31393d, roughness: 0.5 }, cream: { color: 0xcdc5a9, roughness: 0.45 }, desk: { color: 0x3c3e40, roughness: 0.45 }, bench: { color: 0x595a5c, roughness: 0.5 }, dark: { color: 0x26282a, roughness: 0.5 }, keys: { color: 0x35373a, roughness: 0.6 }, plastic: { color: 0x141516, roughness: 0.42 }, rubber: { color: 0x17181a, roughness: 0.8 }, leather: { color: 0x1f2e2a, roughness: 0.42 },
+  liner: { color: 0xcdccc2, roughness: 0.55 }, ceiling: { color: 0xcccdca, roughness: 0.6 }, floor: { color: 0x40545f, roughness: 0.7, face: 'speckled' }, frame: { color: 0x31393d, roughness: 0.5 }, cream: { color: 0xcdc5a9, roughness: 0.45 }, marks: { color: 0x2a2a28, roughness: 0.5, emissive: 0xfff1d6, glow: 0.42, always: true }, desk: { color: 0x66696c, roughness: 0.45 }, bench: { color: 0x77797b, roughness: 0.5 }, dark: { color: 0x26282a, roughness: 0.5 }, keys: { color: 0x35373a, roughness: 0.6 }, plastic: { color: 0x141516, roughness: 0.42 }, rubber: { color: 0x17181a, roughness: 0.8 }, leather: { color: 0x1f2e2a, roughness: 0.42 },
   wood: { color: 0x8a4f2a, roughness: 0.36, face: 'grained' }, ball: { color: 0x0d5b38, roughness: 0.3 }, chrome: { color: 0xd0d0d0, roughness: 0.14, metalness: 1 }, sheetpaper: { color: 0xe0e0d8, roughness: 0.8 }, wheel: { color: 0x18181a, roughness: 0.55 }, wheelsteel: { color: 0xb9bbb9, roughness: 0.3, metalness: 1 }, red: { color: 0xb02318, roughness: 0.35 },
   litGreen: { color: 0x0c4a1c, roughness: 0.4, emissive: 0x28ff60, glow: 0.8, always: true }, litRed: { color: 0x5a0f0a, roughness: 0.4, emissive: 0xff3018, glow: 0.9, always: true }, litAmber: { color: 0x5a3a08, roughness: 0.4, emissive: 0xffa020, glow: 0.8, always: true },
   facing: { color: 0x050606, roughness: 0.16, emissive: 0xffffff, glow: 0.62, always: true, pictured: true }, paper: { color: 0xffffff, roughness: 0.85, printed: true },
@@ -33,7 +33,7 @@ const LINE = (at, half_) => `(1.0 - smoothstep(${half_} - 0.5 * soft_, ${half_} 
 const FACES = {
   plated: `{${PLATED}
       float run_ = drift_(vec2(vShip.x * 1.6, vShip.y * 0.14)) * drift_(vec2(vShip.x * 0.19 + 5.0, 2.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.095, 0.045), 0.10 * smoothstep(0.34, 0.62, run_));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.095, 0.045), 0.035 * smoothstep(0.34, 0.62, run_));
     }`,
   painted: /* glsl */`
     {
@@ -136,7 +136,7 @@ const INDOORS = /* glsl */`
 const THREAD = 'transformed += normal * max(0.0008 * -(modelViewMatrix * vec4(position, 1.0)).z / projectionMatrix[1][1] - 0.02, 0.0) / length(modelMatrix[0].xyz);\n'
 
 export function skin(name, { lights = worn, inside = false, print } = {}) {
-  const { face, glow = 0, clear, both, thread, printed, pictured, always, open, unlamped, emissive = 0, ...look } = LOOKS[name] ?? LOOKS.white
+  const { face, glow = 0, clear, both, thread, printed, pictured, always, open, unlamped, emissive = 0, ...look } = LOOKS[inside && name === 'letters' ? 'marks' : name] ?? LOOKS.white
   const daylit = open ? LIGHTING.replace('pow(texture2D(uDay, vLight).r, 3.0)', OPEN_SKY.toFixed(2)) : LIGHTING, lighting = open || unlamped ? daylit.replace('* glowing_ * 62.0', '* 0.0').replace('0.75 * parked_);\n  reflected', '0.0);\n  reflected') : daylit
   const material = new THREE.MeshStandardMaterial({ ...look, emissive, emissiveIntensity: glow, transparent: Boolean(clear), depthWrite: !clear, side: both ? THREE.DoubleSide : THREE.FrontSide })
   if (printed) material.map = print

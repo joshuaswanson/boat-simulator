@@ -5,6 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from ferry_lines import CABIN_DECK, CAR_DECK, CASING, CASING_END, DRAUGHT, END, FUNNEL_TOP, HALF, HOUSE_DECK, HOUSE_TOP, PLATFORM, RAMP, RUB, SUN_DECK, UPPER_DECK, WING_END, breadth, clamp, deck_edge, ease, lerp, side_top
+from ferry_rescue_boat import rescue_boat
+from ferry_stairs import stair_doors
 from freighter import beam, door, guard, ladder, lettering_on, stations, wedge
 from motoryacht_kit import *
 from room_bake import assemble, bake, look
@@ -13,7 +15,7 @@ COLOURS = {
     "side": ((0.80, 0.80, 0.77), 0.42), "band": ((0.004, 0.135, 0.072), 0.4), "bottom": ((0.012, 0.013, 0.014), 0.6), "rub": ((0.015, 0.014, 0.013), 0.8), "white": ((0.80, 0.80, 0.77), 0.45), "inner": ((0.66, 0.66, 0.62), 0.5), "green": ((0.004, 0.135, 0.072), 0.42), "rail": ((0.004, 0.135, 0.072), 0.42),
     "cardeck": ((0.040, 0.042, 0.045), 0.6), "sundeck": ((0.36, 0.37, 0.37), 0.75), "greendeck": ((0.012, 0.13, 0.075), 0.7), "yellow": ((0.72, 0.46, 0.02), 0.45), "hazard": ((0.72, 0.46, 0.02), 0.5), "grey": ((0.23, 0.24, 0.25), 0.55), "steel": ((0.45, 0.46, 0.46), 0.45), "iron": ((0.025, 0.026, 0.028), 0.5),
     "glass": ((0.02, 0.025, 0.03), 0.05), "litglass": ((0.30, 0.22, 0.12), 0.1), "windscreen": ((0.6, 0.65, 0.65), 0.02), "clear": ((0.5, 0.6, 0.58), 0.03), "solar": ((0.008, 0.012, 0.030), 0.12), "soot": ((0.012, 0.012, 0.012), 0.7), "wood": ((0.20, 0.075, 0.028), 0.3), "orange": ((0.75, 0.13, 0.01), 0.4), "red": ((0.55, 0.02, 0.015), 0.4), "bronze": ((0.42, 0.24, 0.07), 0.3, 1.0),
-    "sign": ((0.004, 0.135, 0.072), 0.5), "letters": ((0.80, 0.80, 0.77), 0.45), "gilt": ((0.75, 0.55, 0.16), 0.4), "tee": ((0.004, 0.135, 0.072), 0.4), "lamp": ((1.0, 0.86, 0.62), 0.5), "navRed": ((0.6, 0.02, 0.01), 0.3), "navGreen": ((0.02, 0.45, 0.1), 0.3), "rope": ((0.40, 0.36, 0.24), 0.9), "canvas": ((0.02, 0.02, 0.022), 0.8),
+    "sign": ((0.004, 0.135, 0.072), 0.5), "letters": ((0.80, 0.80, 0.77), 0.45), "name": ((0.80, 0.80, 0.77), 0.45), "gilt": ((0.75, 0.55, 0.16), 0.4), "tee": ((0.004, 0.135, 0.072), 0.4), "lamp": ((1.0, 0.86, 0.62), 0.5), "navRed": ((0.6, 0.02, 0.01), 0.3), "navGreen": ((0.02, 0.45, 0.1), 0.3), "rope": ((0.40, 0.36, 0.24), 0.9), "canvas": ((0.02, 0.02, 0.022), 0.8), "rubber": ((0.012, 0.012, 0.013), 0.8),
 }
 SIDES, UP = (1, -1), V((0, 0, 1))
 LOW_ROW, HIGH_ROW, CABIN_ROW = (3.02, 4.58), (5.98, 7.42), (9.42, 10.92)
@@ -97,26 +99,20 @@ def plate(mat, side, spans, rows, gaps, inset=0.0, flip=False):
 
 
 def port(side, x0, x1, z0, z1, mat, r=0.32, deep=SKIN):
-    """rounds off the corners of an opening and gives it the thickness of the framing"""
-    on = lambda x, z, inset: V((x, side * (deck_edge(x) - inset), z))
-    c = V(((x0 + x1) / 2, (z0 + z1) / 2))
-    loop = rounded([(x0, z0, r), (x1, z0, r), (x1, z1, r), (x0, z1, r)], 4)
-    square = []
-    for p in loop:
-        x = x0 if p.x < x0 + r * 0.999 and abs(p.x - x0) <= min(abs(p.y - z0), abs(p.y - z1)) else x1 if p.x > x1 - r * 0.999 and abs(p.x - x1) <= min(abs(p.y - z0), abs(p.y - z1)) else p.x
-        y = p.y if x in (x0, x1) and p.x != x else z0 if p.y < c.y else z1
-        square.append(V((x, y if x == p.x and abs(p.x - x0) > 1e-6 and abs(p.x - x1) > 1e-6 else p.y)))
-    middle = on(c.x, c.y, deep / 2)
-    for inset, way in ((0.0, 1), (deep, -1)):
-        for k in range(4):
-            corner = V(((x0, x1, x1, x0)[k], (z0, z0, z1, z1)[k]))
-            arc = loop[k * 5:k * 5 + 5]
-            pts = [on(corner.x, corner.y, inset)] + [on(p.x, p.y, inset) for p in arc]
+    """rounds off the corners of an opening, gives it the thickness of the framing and bolts a flange round it"""
+    on = lambda p, inset, out=V((0, 0)): V((p.x + out.x, side * (deck_edge(p.x + out.x) - inset), p.y + out.y))
+    turns, corners = 11, [V((x0, z0)), V((x1, z0)), V((x1, z1)), V((x0, z1))]
+    loop = rounded([(*c, r) for c in corners], turns - 1)
+    middle = on(V(((x0 + x1) / 2, (z0 + z1) / 2)), deep / 2)
+    for paint, inset, way in ((mat, 0.0, 1), ("inner", deep, -1)):
+        for k, corner in enumerate(corners):
+            pts = [on(p, inset) for p in (corner, *loop[k * turns:(k + 1) * turns])]
             n = (pts[2] - pts[1]).cross(pts[0] - pts[1]).y * side * way
-            f.add(mat, pts, [[0, j, j + 1] if n > 0 else [0, j + 1, j] for j in range(1, 5)])
-    ring = lambda inset, out=0.0: [on(p.x + (p.x - c.x) / abs(x1 - x0) * out, p.y + (p.y - c.y) / abs(z1 - z0) * out, inset) for p in loop]
-    sheet(mat, [ring(0.0), ring(deep)], middle, flip=True, closed=True)
-    f.tube(mat, ring(-0.015), 0.035, 5, closed=True)
+            f.add(paint, pts, [[0, j, j + 1] if n > 0 else [0, j + 1, j] for j in range(1, turns)])
+    sheet(mat, [[on(p, h) for p in loop] for h in (0.0, deep)], middle, flip=True, closed=True)
+    away = outward(loop)
+    flange = [(0.0, 0.01), (0.0, -0.026), (0.010, -0.034), (0.062, -0.034), (0.072, -0.026), (0.072, 0.004)]
+    sheet(mat, [[on(p, h, n * o) for p, n in zip(loop, away)] for o, h in flange], on(V(((x0 + x1) / 2, (z0 + z1) / 2)), 1.5), closed=True)
 
 
 def hull():
@@ -182,23 +178,7 @@ def rescue_berth(side, berth):
     sheet("inner", [[p + UP * (z1 + 0.06) for p in (wall_[1], wall_[2])], [p + UP * (z1 + 0.06) for p in (wall_[0], wall_[3])]], (c, 0, -50))
     ring = [V((x, side * (y1(x) + 0.01), z)) for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))]
     f.tube("band", ring, 0.06, 6, closed=True)
-    y = side * (y0 + 1.25)
-    rows = []
-    for t in np.linspace(-1, 1, 17):
-        wide, lift = 0.92 * (1 - max(t, 0) ** 2.6 * 0.86), 0.42 * max(t, 0) ** 2
-        rows.append([V((c + 2.25 * t, y + wide * u, z0 + 0.55 + lift + h)) for u, h in ((-1, 0.44), (-0.92, 0.18), (-0.55, 0.02), (0, -0.10), (0.55, 0.02), (0.92, 0.18), (1, 0.44))])
-    sheet("orange", rows, (c, y, z0 + 0.9))
-    sheet("grey", [[p + UP * 0.03 - V((0, (p.y - y) * 0.12, 0)) for p in row] for row in rows], (c, y, z0 + 0.9), flip=True)
-    for s in SIDES:
-        f.tube("orange", [V((c + 2.25 * t, y + s * 0.94 * (1 - max(t, 0) ** 2.6 * 0.80), z0 + 1.02 + 0.42 * max(t, 0) ** 2)) for t in np.linspace(-1, 1, 15)], 0.17, 10)
-    f.box("white", (c - 0.5, y, z0 + 0.98), (0.62, 0.50, 1.04), 0.06, 2)
-    f.tube("steel", [V((c - 0.25, y - 0.2, z0 + 1.45)), V((c - 0.12, y - 0.2, z0 + 1.65)), V((c - 0.12, y + 0.2, z0 + 1.65)), V((c - 0.25, y + 0.2, z0 + 1.45))], 0.02, 6)
-    f.box("canvas", (c - 2.35, y, z0 + 0.98), (0.42, 0.44, 0.72), 0.10, 2)
-    for u in (-1.35, 1.2):
-        f.box("steel", (c + u, y, z0 + 0.24), (0.14, 1.3, 0.48), 0.02, 1)
-    for u in (-1.4, 1.3):
-        f.tube("steel", [V((c + u, y, z0 + 0.9)), V((c, y, z1 - 0.15))], 0.014, 5)
-    f.box("yellow", (c, y, z1 - 0.14), (0.34, deep * 0.9, 0.22), 0.03, 1)
+    rescue_boat(V((c - 0.10, side * (y0 + 1.27), z0)), z1 - z0, deep - 0.1)
 
 
 def shelter_deck():
@@ -265,19 +245,15 @@ def casings():
     for side in SIDES:
         y = side * (a + b) / 2
         path = rounded([(CASING_END, y + 0.8, 0.25), (-CASING_END, y + 0.8, 0.25), (-CASING_END, y - 0.8, 0.25), (CASING_END, y - 0.8, 0.25)], 4)
-        sheet("inner", [[V((*p, z)) for p in path] for z in (CAR_DECK + 1.1, top)], (0, y, 5), closed=True)
-        sheet("grey", [[V((*p, z)) for p in path] for z in (CAR_DECK, CAR_DECK + 1.1)], (0, y, 5), closed=True)
+        turn = 15 if side > 0 else 5
+        blind = path[turn:] + path[:turn]
+        sheet("inner", [[V((*p, z)) for p in blind] for z in (CAR_DECK + 1.1, top)], (0, y, 5))
+        sheet("grey", [[V((*p, z)) for p in blind] for z in (CAR_DECK, CAR_DECK + 1.1)], (0, y, 5))
         swept("yellow", path, [(0.0, CAR_DECK + 0.20), (0.16, CAR_DECK + 0.20), (0.16, CAR_DECK), (0.0, CAR_DECK)], (0, y, CAR_DECK + 0.1))
         for x in stations(-43.6, 43.6, 2.42):
             for face in SIDES:
                 f.box("inner", (x, y + face * 0.86, (CAR_DECK + 1.1 + top) / 2), (0.09, 0.14, top - CAR_DECK - 1.1), 0.01, 1)
-        inboard = V((0, -side, 0))
-        for x in (-32.71, -10.93, 10.85, 32.63):
-            door("green", (x, side * a, CAR_DECK - 0.02), inboard, 1.0, 2.05)
-            with f.wall((x, side * (a - 0.03), CAR_DECK + 2.72), UP.cross(inboard), UP):
-                f.box("sign", (0, 0, 0.02), (1.7, 0.42, 0.05), 0.01, 1)
-            lettering_on("letters", "Passenger Deck", (x, side * (a - 0.075), CAR_DECK + 2.72), UP.cross(inboard), UP, 0.20, 0.004, "Arial Bold.ttf")
-            f.box("red", (x - 1.85, side * (a - 0.10), CAR_DECK + 1.55), (0.62, 0.24, 0.80), 0.03, 1)
+        stair_doors(side)
         for s in SIDES:
             with f.wall((s * CASING_END, y, CAR_DECK + 1.75), (0, s, 0), UP):
                 f.surround("grey", (0, 0, 0), 1.15, 1.9, 0.05, [(0, 0), (0, 0.07), (0.06, 0.07), (0.06, 0)], 2)
@@ -303,13 +279,13 @@ def upper_decks():
         boat = (min(side * RECESS[0], side * RECESS[1]) - 0.06, max(side * RECESS[0], side * RECESS[1]) + 0.06)
         slabs = [(-WING_END, lo, inner, mid), (hi, WING_END, inner, mid)]
         for x0, x1, p, q in slabs:
-            f.box("cardeck", ((x0 + x1) / 2, side * (p + q) / 2, z - 0.05), (x1 - x0, q - p, 0.10), 0.01, 1)
-            f.box("inner", ((x0 + x1) / 2, side * (p + q) / 2, low + 0.05), (x1 - x0 - 0.02, q - p - 0.02, 0.10), 0.01, 1)
+            f.box("cardeck", ((x0 + x1) / 2, side * (p + q) / 2, z - 0.054), (x1 - x0, q - p, 0.10), 0.01, 1)
+            f.box("inner", ((x0 + x1) / 2, side * (p + q) / 2, low + 0.054), (x1 - x0 - 0.02, q - p - 0.02, 0.10), 0.01, 1)
         reach = [x for x in stations(-WING_END, WING_END, 2.0)]
         cut = lambda x: min(e(x), deck_edge(RECESS[1]) - 2.62) if boat[0] - 0.01 < x < boat[1] + 0.01 else e(x)
         spots = sorted({*reach, boat[0], boat[1], boat[0] + 0.011 * (1 if side < 0 else 1), boat[1] - 0.011} & {x for x in (*reach, *boat, boat[0] + 0.011, boat[1] - 0.011) if abs(x) <= WING_END})
         for mat, h, up in (("cardeck", z, True), ("inner", low, False)):
-            sheet(mat, [[V((x, side * mid, h)) for x in spots], [V((x, side * cut(x), h)) for x in spots]], (0, 0, h - 40 if up else h + 40))
+            sheet(mat, [[V((x, side * (mid - 0.06), h)) for x in spots], [V((x, side * cut(x), h)) for x in spots]], (0, 0, h - 40 if up else h + 40))
         for s in SIDES:
             x = s * WING_END
             f.box("hazard", (x + s * 0.02, side * (inner + e(WING_END)) / 2, z - 0.20), (0.10, e(WING_END) - inner - (2.4 if s == side else 0), 0.42), 0.01, 1) if s != side else f.box("hazard", (x + s * 0.02, side * (inner + cut(x)) / 2, z - 0.20), (0.10, cut(x) - inner, 0.42), 0.01, 1)
@@ -347,7 +323,7 @@ def cabin():
             loop = rounded([(x0, z0, 0.30), (x1, z0, 0.30), (x1, z1, 0.30), (x0, z1, 0.30)], 4)
             pts = [V((p.x, side * (deck_edge(p.x) - 0.08), p.y)) for p in loop]
             f.add("litglass" if lit else "glass", pts, [list(range(len(pts))) if (pts[7] - pts[0]).cross(pts[14] - pts[0]).y * side > 0 else list(range(len(pts)))[::-1]])
-        strip("green", [V((x, side * (deck_edge(x) - 0.01), CABIN_DECK - 0.02)) for x in stations(-46.4, 46.4, 2)], 0.16, 0.06, (0, side, 0), 0.02)
+        strip("band", [V((x, side * (deck_edge(x) - 0.01), CABIN_DECK - 0.02)) for x in stations(-46.4, 46.4, 2)], 0.16, 0.06, (0, side, 0), 0.02)
     for s in SIDES:
         line = [V((s * p.x, p.y)) for p in cabin_line()]
         ref = (s * 40, 0, 10)
@@ -664,7 +640,7 @@ def names():
                     p = lambda a: V((a, side * deck_edge(a), level))
                     right = (p(at - side * 0.3) - p(at + side * 0.3)).normalized()
                     out = right.cross(UP).normalized()
-                    lettering_on("letters", letter, p(at) + out * 0.02, right, UP, high, 0.008, "Arial Bold.ttf")
+                    lettering_on("name", letter, p(at) + out * 0.02, right, UP, high, 0.008, "Arial Bold.ttf")
             for x in (50.4, 62.6):
                 p, q = V((s * x, side * deck_edge(x), 3.45)), V((s * (x + 0.2), side * deck_edge(x + 0.2), 3.45))
                 right = (q - p).normalized() * (-s * side)
@@ -714,7 +690,7 @@ def running_gear():
 
 VIEWS = {
     "whole": ((150, 105, 42), (4, 0, 7), 44), "side": ((0, 260, 14), (0, 0, 9), 62), "end": ((128, 14, 16), (40, 0, 8), 45), "mouth": ((84, 5, 6), (30, 0, 5.4), 30), "lanes": ((64, 0, 4.4), (0, 0, 4.6), 24), "wing": ((52, 11, 7.2), (20, 9.6, 5.6), 24), "house": ((72, 26, 27), (44, 0, 16), 42), "bridge": ((64, 11, 19.5), (47, 0, 16.6), 42),
-    "top": ((-30, 46, 52), (4, 0, 12), 36), "funnel": ((-22, 28, 23), (0, 0, 18), 40), "ports": ((20, 44, 9), (8, 13, 6.5), 40), "berth": ((50, 34, 6.5), (43, 12, 4.6), 50), "name": ((72, 34, 7), (57, 9, 5.5), 40), "over": ((0, 1, 210), (0, 0, 0), 48), "screw": ((92, 34, -8), (60, 0, -1), 45), "low": ((110, 60, 3), (30, 0, 8), 40),
+    "top": ((-30, 46, 52), (4, 0, 12), 36), "funnel": ((-22, 28, 23), (0, 0, 18), 40), "ports": ((20, 44, 9), (8, 13, 6.5), 40), "berth": ((45.5, 20.5, 5.6), (42.5, 12, 4.35), 48), "boat": ((41.0, 16.5, 5.3), (42.3, 11.5, 4.3), 26), "name": ((72, 34, 7), (57, 9, 5.5), 40), "over": ((0, 1, 210), (0, 0, 0), 48), "screw": ((92, 34, -8), (60, 0, -1), 45), "stair": ((9.3, 1.2, 4.6), (10.0, 6.1, 4.0), 24), "door": ((10.6, 4.0, 4.1), (10.85, 6.1, 3.7), 30), "fire": ((8.0, 3.9, 4.1), (8.45, 6.1, 3.7), 32), "low": ((110, 60, 3), (30, 0, 8), 40),
 }
 PARTS = (hull, plating, shelter_deck, casings, upper_decks, cabin, sun_deck, ends(lounge), ends(bridge_deck), ends(wheelhouse), ends(mast), midship, funnel, names, ends(mooring), ends(running_gear))
 

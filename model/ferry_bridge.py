@@ -6,6 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import freighter_bridge as standard
 from ferry import *
+from ferry_levers import pedestal
 from room_kit import binoculars, mug
 
 COLOURS.update({k: v for k, v in standard.COLOURS.items() if k not in COLOURS})
@@ -101,12 +102,8 @@ def binnacle():
 
 def telegraphs():
     """the propulsion levers beside the helm"""
-    for s in SIDES:
-        c = V((STEERING.x + 0.30, s * 0.78, HOUSE_DECK))
-        f.box("desk", c + UP * 0.46, (0.34, 0.30, 0.92), 0.03, 2)
-        f.lathe("steel", c + V((0, -0.10, 0.93)), c + V((0, 0.10, 0.93)), [(0.13, 0), (0.14, 0.1), (0.14, 0.9), (0.13, 1)], 28)
-        f.rod("chrome", c + UP * 0.93, c + V((0.10, 0, 1.20)), 0.013, 10)
-        f.lathe("ball" if s < 0 else "red", c + V((0.09, 0, 1.17)), c + V((0.115, 0, 1.25)), [(0.012, 0), (0.034, 0.25), (0.036, 0.7), (0.012, 1)], 18)
+    for s, end, mat, glow in ((1, 1, "red", "litRed"), (-1, 2, "ball", "litGreen")):
+        pedestal((STEERING.x + 0.30, s * 0.72, HOUSE_DECK), end, mat, glow)
 
 
 def after_wall():
@@ -156,7 +153,7 @@ def overhead():
 
 
 BRIDGE_PARTS = (shell, consoles, helm, telegraphs, seats, binnacle, overhead, after_wall)
-INSIDE_VIEWS = {"helm": ((STEERING.x - 1.05, 0, z(1.74)), (52.0, 0, z(1.25)), 18), "aft": ((49.4, 1.4, z(1.8)), (44.2, -0.9, z(1.0)), 17), "wing": ((45.2, 2.6, z(1.75)), (49.8, -3.4, z(1.0)), 18), "side": ((46.4, -1.2, z(1.7)), (49.6, 4.4, z(1.1)), 18)}
+INSIDE_VIEWS = {"lever": ((STEERING.x - 0.42, 0.42, z(1.62)), (STEERING.x + 0.32, 0.72, z(1.02)), 34), "helm": ((STEERING.x - 1.05, 0, z(1.74)), (52.0, 0, z(1.25)), 18), "aft": ((49.4, 1.4, z(1.8)), (44.2, -0.9, z(1.0)), 17), "wing": ((45.2, 2.6, z(1.75)), (49.8, -3.4, z(1.0)), 18), "side": ((46.4, -1.2, z(1.7)), (49.6, 4.4, z(1.1)), 18)}
 
 
 if __name__ == "__main__":

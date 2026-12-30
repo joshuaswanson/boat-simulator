@@ -1152,11 +1152,14 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         if (path < reach) {
           vec3 still = texture2D(uBeneath, screen).rgb;
           vec4 landed = projectionMatrix * viewMatrix * vec4(vPos + refract(-toEye, n, 0.75) * min(path, 0.8), 1.0);
-          vec2 bent = clamp(landed.xy / landed.w * 0.5 + 0.5, 0.002, 0.998);
+          vec2 shift = landed.xy / landed.w * 0.5 + 0.5 - screen, room = mix(screen, 1.0 - screen, step(0.0, shift)) + 1e-4, held_ = room / sqrt(room * room + 1.5 * shift * shift), bent = clamp(screen + shift * min(held_.x, held_.y), 0.002, 0.998);
           float beyond = (soundingAt(bent) - ahead) * slant;
           bool landsOnHull = beyond > 0.0 && beyond < 2.0 * reach;
           vec3 seen = landsOnHull ? texture2D(uBeneath, bent).rgb : still;
           float run = landsOnHull ? mix(path, min(beyond, reach), smoothstep(0.0, 0.3, path)) : path;
+          #ifndef ABOARD
+          run = mix(run, reach, step(2.0 * reach, beyond) * smoothstep(0.0, 0.3, path));
+          #endif
           #ifdef ABOARD
           run = run * 0.55;
           float focus = clamp(vBody.y, 0.0, 0.35) * 0.30 + 0.012, lit = smoothstep(0.10, 0.42, dot(seen, vec3(0.3333)));

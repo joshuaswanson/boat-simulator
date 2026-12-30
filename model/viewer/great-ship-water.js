@@ -147,6 +147,8 @@ const SPEEDBOAT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1
 
 const STEAMBOAT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 6.0').replace('> 0.2) return false', '> 0.4) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(mix(vec3(0.10, 0.098, 0.092), vec3(0.30, 0.29, 0.27), uFair), vec3(0.05, 0.022, 0.016), step(h.y, 0.1))')
 
+const TRAWLER_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 4.1').replace('> 0.2) return false', '> 0.3) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(mix(mix(vec3(0.004, 0.012, 0.035), vec3(0.012, 0.052, 0.17), uFair), mix(vec3(0.20), vec3(0.46), uFair), step(h.y, 0.26)), mix(vec3(0.035, 0.010, 0.008), vec3(0.11, 0.024, 0.016), uFair), step(h.y, 0.12))')
+
 const LANDINGCRAFT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1.75').replace('> 0.2) return false', '> 0.12) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.010), mix(vec3(0.075, 0.088, 0.096), vec3(0.165, 0.195, 0.212), uFair), step(0.085, h.y))')
 
 const GONDOLA_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 0.75').replace('> 0.2) return false', '> 0.06) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.006), vec3(0.016), uFair)')
@@ -316,6 +318,7 @@ export const GREAT_SHIPS = {
   motorlifeboat: { skims: true, entry: 4.4, size: 2.6, seen: LIFEBOAT_SEEN },
   seaplane: { skims: true, twin: APART, seen: SEAPLANE_SEEN },
   galleon: { ...SCALED, size: 0.1186, longer: 1.9, taller: 1.7, alongside: 1.25, wake: 20, jets: 13, step: 0.3, taper: 'mix(0.80, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.60, begins: 'smoothstep(70.0, 8.0, b.x + 44.0 * (roil - 0.5)) * PATCHY', seen: GALLEON_SEEN, glow: NO_GLOW },
+  trawler: { ...SCALED, size: 0.0820, longer: 2.0, taller: 1.9, alongside: 1.25, wake: 24, jets: 12, step: 0.3, taper: 'mix(0.80, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.75, begins: 'smoothstep(2.0, -14.0, b.x + 10.0 * (roil - 0.5)) * PATCHY', seen: TRAWLER_SEEN, glow: NO_GLOW },
   steamboat: { ...SCALED, lifts: true, size: 0.1293, longer: 1.7, taller: 1.4, alongside: 1.1, wake: 27, jets: 14, step: 0.3, taper: 'mix(0.92, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.95, begins: 'smoothstep(-14.0, -30.0, b.x + 10.0 * (roil - 0.5)) * PATCHY', screws: { x: -5.0, z: 1.75, r: 3.0 }, clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: STEAMBOAT_SEEN, glow: NO_GLOW },
   ironclad: { ...SCALED, blunt: true, size: 0.2110, longer: 1.7, taller: 1.7, alongside: 1.25, wake: 44, jets: 25, step: 0.4, taper: 'mix(0.80, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.60, begins: 'smoothstep(4.0, -26.0, b.x - 86.0 * (1.0 - sqrt(max(1.0 - square(nearest / 63.0), 0.0))) + 52.0 * (roil - 0.5)) * PATCHY', seen: IRONCLAD_SEEN, glow: NO_GLOW },
   yacht: { ...SCALED, size: 0.1451, longer: 2.2, taller: 2.1, alongside: 1.3, wake: 21, jets: 10.5, step: 0.3, taper: 'mix(0.66, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.8, begins: 'smoothstep(-1.0, -5.0, b.x) * smoothstep(0.0, -58.0, b.x + 56.0 * (roil - 0.5) - 13.0 * exp(-square((nearest - 10.5) / 6.0)))', clearBeneath: 'collar *= smoothstep(-0.9, 0.3, d) * smoothstep(5.0, 24.0, b.x); foam *= smoothstep(-0.9, 0.3, d);', seen: YACHT_SEEN, glow: YACHT_GLOW },

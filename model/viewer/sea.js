@@ -798,14 +798,15 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         if (q > 0.50) return vec2(0.0);
         float k = 9.81 / max(uWakeWay * uWakeWay, 0.2), root = sqrt(max(1.0 - 8.0 * q * q, 0.0)), steep = (1.0 + root) / (4.0 * q), flat_ = 2.0 * q / (1.0 + root);
         float spreading = k * sqrt(1.0 + steep * steep) * (s - nearest * steep), following = k * sqrt(1.0 + flat_ * flat_) * (s - nearest * flat_);
+        vec2 raised = smoothstep(vec2(0.8), vec2(3.0), 2.0 * uWakeAhead * k * (1.0 + vec2(steep * steep, flat_ * flat_)));
         vec2 outward = vec2(-back.y, back.x) * side;
         float arm = q > 0.3536 ? exp(-pow((q - 0.3536) / 0.035, 2.0)) : exp(-pow((0.3536 - q) / 0.13, 2.0));
-        float feather = 0.30 * arm * (1.0 - smoothstep(0.7, 2.4, fwidth(spreading))), rolling = 0.075 * smoothstep(0.36, 0.22, q) * (1.0 - smoothstep(0.7, 2.4, fwidth(following)));
+        float feather = 0.30 * raised.x * arm * (1.0 - smoothstep(0.7, 2.4, fwidth(spreading))), rolling = 0.075 * raised.y * smoothstep(0.36, 0.22, q) * (1.0 - smoothstep(0.7, 2.4, fwidth(following)));
         vec2 lean = feather * sin(spreading) * (back - outward * steep) / sqrt(1.0 + steep * steep) + rolling * sin(following) * (back - outward * flat_) / sqrt(1.0 + flat_ * flat_);
         float swirling = exp(-pow(nearest / (0.25 * uWakeAhead + 0.03 * aft + 0.3), 2.0)) * exp(-aft / 45.0);
         vec2 still = (at + uDrift) * 1.7;
         lean += 0.16 * swirling * (vec2(vnoise(still), vnoise(still + 31.0)) - 0.5 + 0.5 * (vec2(vnoise(still * 2.9), vnoise(still * 2.9 + 17.0)) - 0.5));
-        return uCalm * lean * smoothstep(0.25, 1.4, uWakeWay) * smoothstep(0.0, 0.35, power) * smoothstep(-0.5, 4.0, aft) * inversesqrt(1.0 + s / 30.0);
+        return uCalm * lean * smoothstep(0.25, 1.4, uWakeWay) * smoothstep(0.0, 0.35, power) * smoothstep(-0.5, 4.0, aft) * (1.0 - smoothstep(0.35, 0.92, aft / max(uTrail[${TRAIL - 1}].z, 1.0))) * inversesqrt(1.0 + s / 30.0);
       }
       #endif
       const float ABOVE_THE_CABIN = 1.1;

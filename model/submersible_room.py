@@ -211,16 +211,16 @@ def module(azimuth, pitch, w, h, seed, away=0.80):
         if kind == 0:
             for i in range(6):
                 for j in range(2):
-                    x, y = lerp(-w / 2 + 0.035, w / 2 - 0.035, i / 5), (j - 0.5) * h * 0.46
+                    x, y = lerp(-w / 2 + 0.035, w / 2 - 0.035, i / 5), (j - 0.5) * h * 0.40 - 0.009
                     f.lathe("steel", (x, y, 0), (x, y, 0.006), [(0.008, 0), (0.008, 0.7), (0.004, 1)], 12)
                     f.rod("steel", (x, y, 0.004), (x, y + (0.008 if rng.random() < 0.7 else -0.008), 0.022), 0.0026, 8)
-                    f.box(("litGreen", "litGreen", "litAmber", "litGreen", "litRed")[int(rng.integers(5))], (x, y + 0.020, 0.001), (0.006, 0.006, 0.004), 0.001, 1)
+                    f.box(("litGreen", "litGreen", "litAmber", "litGreen", "litRed")[int(rng.integers(5))], (x, y + 0.0165, 0.001), (0.006, 0.006, 0.004), 0.001, 1)
         elif kind == 1:
             for i in range(3):
                 x = lerp(-w / 2 + 0.05, w / 2 - 0.05, i / 2)
                 f.lathe("black", (x, 0, 0), (x, 0, 0.022), [(0.020, 0), (0.020, 0.2), (0.015, 0.3), (0.014, 0.95), (0.001, 1)], 24)
                 f.box("white", (x, 0.008, 0.022), (0.002, 0.011, 0.001), 0.0004, 1)
-                f.box("litBlue" if i == 1 else "litGreen", (x, h * 0.36, 0.001), (0.006, 0.006, 0.004), 0.001, 1)
+                f.box("litBlue" if i == 1 else "litGreen", (x, h * 0.27, 0.001), (0.006, 0.006, 0.004), 0.001, 1)
         elif kind == 2:
             f.quad("black", (-w * 0.12, 0, 0.0012), w * 0.55, h * 0.6)
             for i in range(9):

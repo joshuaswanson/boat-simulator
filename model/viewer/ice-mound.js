@@ -5,6 +5,12 @@ import { origin } from './sea.js'
 
 const ALONG = 220, OUTWARD = 26, UNDER_THE_PLATING = 2.2, FROM = 8, WATERLINE = 0.3
 
+const LAID = /* glsl */`
+  vec2 face = turned(facing), foot = uMoored.xy + turned(position.xz);
+  float reach_ = uHeap.y * (0.62 + 0.75 * drift_((foot + face * 3.0) * 0.21) + 0.30 * drift_((foot + face * 3.0) * 0.8 + 5.0)), stretch = reach_ + ${UNDER_THE_PLATING.toFixed(1)}, clear_ = position.y * stretch - ${UNDER_THE_PLATING.toFixed(1)};
+  vec2 lying = foot + face * clear_, along_ = vec2(-face.y, face.x);
+  float out_ = max(clear_, 0.0) / reach_, tall = heaped(lying, out_);`
+
 /** where the stem meets the water */
 export const FOREFOOT = (() => { let x = STEM; while (breadth(x, WATERLINE) < 0.4) x -= 0.1; return x })()
 
@@ -50,7 +56,7 @@ export function createIceMound(ship) {
   mesh.receiveShadow = true
 
   function finish(sea) {
-    mesh.material.onBeforeCompile = shader => {
+    const heap = (shader, onlyDepth) => {
       Object.assign(shader.uniforms, uniforms)
       for (const name of ['uWave', 'uPhase', 'uSteepness', 'uRolling', 'uBreaker', 'uBreakerSize', 'uDrift']) shader.uniforms[name] = sea[name]
       shader.vertexShader = shader.vertexShader
@@ -69,18 +75,20 @@ export function createIceMound(ship) {
             return uHeap.x * full * slope * (0.50 + 0.42 * lump) + 0.28 * lump * full * smoothstep(1.0, 0.7, out_) * min(uHeap.x, 1.0) - 0.30 * smoothstep(0.72, 1.0, out_) - 0.5 * (1.0 - smoothstep(0.0, 0.25, full));
           }`)
         .replace('#include <beginnormal_vertex>', /* glsl */`
-          vec2 face = turned(facing), foot = uMoored.xy + turned(position.xz);
-          float reach_ = uHeap.y * (0.62 + 0.75 * drift_((foot + face * 3.0) * 0.21) + 0.30 * drift_((foot + face * 3.0) * 0.8 + 5.0)), stretch = reach_ + ${UNDER_THE_PLATING.toFixed(1)}, clear_ = position.y * stretch - ${UNDER_THE_PLATING.toFixed(1)};
-          vec2 lying = foot + face * clear_, along_ = vec2(-face.y, face.x);
-          float out_ = max(clear_, 0.0) / reach_, tall = heaped(lying, out_);
+          ${LAID}
           float steep = (heaped(lying + face * 0.3, max(clear_ + 0.3, 0.0) / reach_) - tall) / 0.3, rolling_ = (heaped(lying + along_ * 0.3, out_) - tall) / 0.3;
           vec2 grade = clamp(face * steep + along_ * rolling_, -2.5, 2.5);
           vec3 objectNormal = normalize(vec3(-grade.x, 1.0, -grade.y));`)
-        .replace('#include <begin_vertex>', /* glsl */`
+        .replace('#include <begin_vertex>', /* glsl */`${onlyDepth ? LAID : ''}
           vec2 leaning;
           vLying = lying;
           vec3 transformed = ride(lying - uDrift, leaning);
           transformed.y += mix(-0.9, ${FREEBOARD.toFixed(2)}, smoothstep(0.0, 1.2, uHeap.x)) + tall;`)
+    }
+    mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide })
+    mesh.customDepthMaterial.onBeforeCompile = shader => heap(shader, true)
+    mesh.material.onBeforeCompile = shader => {
+      heap(shader, false)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\nvarying vec2 vLying;\n${NOISE_GLSL}
           float crumbs(vec2 p) { return drift_(p * 2.3) * 0.5 + drift_(p * 5.9 + 3.0) * 0.3 + drift_(p * 14.0) * 0.14; }`)

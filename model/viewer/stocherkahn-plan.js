@@ -4,7 +4,7 @@ import { LINES } from './stocherkahn/lines.js'
 export { LINES }
 export const STERN = LINES.stern
 
-function sheerAt(x) {
+export function sheerAt(x) {
   const at = Math.min(Math.max((x - STERN) / LINES.length, 0), 0.9999) * (LINES.columns - 1), i = Math.floor(at)
   return LINES.sheer[i] + (LINES.sheer[i + 1] - LINES.sheer[i]) * (at - i)
 }

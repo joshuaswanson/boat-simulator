@@ -14,7 +14,7 @@ const LOOKS = {
 }
 
 const RUBBED = 'vec3(0.70, 0.62, 0.48)'
-export const FACES = {
+const FACES = {
   adzed: /* glsl */`{
     vec2 cut_ = metres_ / vec2(0.16, 0.085) + 0.6 * vec2(drift_(metres_ * 4.0), drift_(metres_ * 4.0 + 9.0)), cell_ = floor(cut_), nearest_ = vec2(0.0);
     float least_ = 9.0;

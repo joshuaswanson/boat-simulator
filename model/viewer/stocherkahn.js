@@ -10,6 +10,7 @@ import { WIND, createWash, seenHeight, weather } from './sea.js'
 import { createSoaking } from './soaking.js'
 import { Stocherkahn } from './stocherkahn-motion.js'
 import { BULWARKS, LINES, STERN, breadth, deckHeights, wayUp } from './stocherkahn-plan.js'
+import { createPainter } from './stocherkahn-painter.js'
 import { createPole } from './stocherkahn-pole.js'
 import { createSkins, worn } from './stocherkahn-skin.js'
 import { clatter } from './stocherkahn-sounds.js'
@@ -46,7 +47,7 @@ async function loadMaps(renderer) {
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const ship = new Stocherkahn(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash()
   const point = new THREE.Vector3(), velocity = new THREE.Vector3(), soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -0.4, high: 0.9 }), things = []
-  let flotsam, pole, sounder, mirror, slam = 0, sinceSplash = 9, goneFor = 0, heard = 0
+  let flotsam, pole, painter, sounder, mirror, slam = 0, sinceSplash = 9, goneFor = 0, heard = 0
   fromStern.position.x = STERN
   model.position.x = -STERN
   fromStern.add(model)
@@ -180,6 +181,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       stowAll()
       pole = createPole(things.find(({ kind }) => kind === 'pole'), { ship, boat, drift, emit, point, sound })
       model.add(timbers)
+      painter = createPainter(model, drift, skins('painter', { aloft: true }))
       sounder = createSounder(renderer, boat, model)
       mirror = createMirror(renderer, scene, root, deckWater.meshes, { sunlit: true })
       return { hull, deck }
@@ -195,6 +197,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       soaking.forget()
       stowAll()
       pole.reset()
+      painter.reset()
       slam = goneFor = 0
       washed.uFoundered.value = false
     },
@@ -212,6 +215,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       soaking.update(model, dt)
       work(dt)
       pole.update(dt, heard)
+      painter.update(dt)
       comeAdrift(dt)
       flotsam.advance(t, dt)
       splashAboard(dt)

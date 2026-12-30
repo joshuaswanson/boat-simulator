@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { KINDS } from './ferry-cars.js'
 import { CABIN_DECK, CAR_DECK } from './ferry-plan.js'
+import { underside } from './ferry-undersides.js'
 import { FACES_GLSL } from './motoryacht-faces.js'
 
 const CLOSE = 13, NEARBY = 46
@@ -12,10 +13,10 @@ function shine(worn, coats, pane) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { uLit: worn.uLit, uWet: worn.uWet, uToShip: worn.uToShip, ...coats })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 finish;\nattribute vec3 tint;\nattribute vec2 mark, print;\nvarying vec3 vFinish, vTint, vBody, vShip, vFace, vUpright;\nvarying vec2 vMark, vPrint;\nuniform mat4 uToShip;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish.rgb; vTint = tint; vMark = mark; vPrint = print; vBody = position;\nmat4 toShip = uToShip * modelMatrix * instanceMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);')
+      .replace('#include <common>', '#include <common>\nattribute vec4 finish;\nattribute vec3 tint;\nattribute vec2 mark, print;\nvarying vec3 vFinish, vTint, vBody, vShip, vFace, vUpright;\nvarying float vStands;\nvarying vec2 vMark, vPrint;\nuniform mat4 uToShip;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish.rgb; vTint = tint; vMark = mark; vPrint = print; vBody = position;\nmat4 toShip = uToShip * modelMatrix * instanceMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvStands = normalize(toShip[1].xyz).y;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform mat4 uToShip;\nuniform float uLit, uWet;\nuniform sampler2D uCoats, uPainted;\nvarying vec3 vFinish, vTint, vBody, vShip, vFace, vUpright;\nvarying vec2 vMark, vPrint;\n${FACES_GLSL.shared}`)
+      .replace('#include <common>', `#include <common>\nuniform mat4 uToShip;\nuniform float uLit, uWet;\nuniform sampler2D uCoats, uPainted;\nvarying vec3 vFinish, vTint, vBody, vShip, vFace, vUpright;\nvarying float vStands;\nvarying vec2 vMark, vPrint;\n${FACES_GLSL.shared}`)
       .replace('#include <color_fragment>', /* glsl */`
         vec3 coat_ = texture2D(uCoats, vPrint).rgb;
         float painted_ = texture2D(uPainted, vPrint).r, pane_ = step(0.85, vFinish.b), alloy_ = step(0.1, vFinish.b) * step(vFinish.b, 0.3) * smoothstep(0.04, 0.25, coat_.g), dust_ = drift_(vBody.xy * vec2(2.1, 3.0) + vMark.x * 40.0);
@@ -23,12 +24,15 @@ function shine(worn, coats, pane) {
         coat_ = mix(coat_, vTint * coat_.g * 1.25, painted_);
         coat_ = mix(coat_, coat_ * 0.55, alloy_);
         coat_ = mix(coat_, vec3(0.010, 0.013, 0.014), pane_);
+        float beneath_ = step(0.4, vFinish.b) * step(vFinish.b, 0.6);
+        coat_ = mix(coat_, mix(vec3(0.040), vec3(0.26, 0.24, 0.21), vFinish.g), beneath_);
+        painted_ *= 1.0 - beneath_;
         diffuseColor.rgb = mix(coat_, vec3(0.11, 0.097, 0.08), 0.32 * grime_);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(vFinish.r, 0.17 + 0.10 * dust_, painted_) + 0.35 * grime_, 0.04, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(max(vFinish.g, 0.6 * alloy_), 0.25 * vMark.y, painted_) * (1.0 - pane_);')
       .replace('#include <aomap_fragment>', /* glsl */`
         vec3 face_ = normalize(vFace);
-        float within_ = step(vShip.y, ${CABIN_DECK.toFixed(1)}) * step(${(CAR_DECK - 0.6).toFixed(1)}, vShip.y) * step(abs(vShip.z), 13.8), out_ = max(61.0 - abs(vShip.x), 0.0), low_ = mix(0.35, 1.0, smoothstep(0.05, 0.60, vBody.y));
+        float within_ = step(vShip.y, ${CABIN_DECK.toFixed(1)}) * step(${(CAR_DECK - 0.6).toFixed(1)}, vShip.y) * step(abs(vShip.z), 13.8), out_ = max(61.0 - abs(vShip.x), 0.0), low_ = mix(0.35, 1.0, max(smoothstep(0.05, 0.60, vBody.y), smoothstep(0.9, 0.3, vStands)));
         float ends_ = (0.5 + 0.5 * face_.x * sign(vShip.x)) / (1.0 + square(out_ / 7.0)), sides_ = 0.16 * smoothstep(8.0, 12.5, abs(vShip.z)) * (0.35 + 0.65 * max(face_.z * sign(vShip.z), 0.0)), sky_ = smoothstep(58.0, 66.0, abs(vShip.x)) * max(face_.y, 0.0);
         float open_ = mix(1.0, clamp(0.018 + 0.62 * ends_ + sides_ + sky_, 0.0, 1.0), within_) * low_;
         reflectedLight.indirectDiffuse *= open_;
@@ -122,8 +126,9 @@ export function parkCars(cars, worn) {
           colour.setHex(paint).multiplyScalar(0.85 + 0.3 * Math.random()).toArray(tint, i * 3)
           mark.set([car.seed, metal], i * 2)
         })
-        const made = (name, material = body) => lotOf(scene.getObjectByName(`${kind}-${name}`), material, Math.max(mine.length, 1))
-        const levels = [{ sprung: [made('near'), made('near-glass', furnished ? pane : body)], standing: [made('near-wheels')] }, { sprung: [made('mid')], standing: [made('mid-wheels')] }, { sprung: [made('far')], standing: [] }], meshes = levels.flatMap(level => [...level.sprung, ...level.standing])
+        const part = name => scene.getObjectByName(`${kind}-${name}`), made = (name, material = body) => lotOf(part(name), material, Math.max(mine.length, 1))
+        const under = detailed => kind === 'truck' ? [] : [lotOf(new THREE.Mesh(underside(part('near'), part('near-wheels'), detailed)), body, Math.max(mine.length, 1))]
+        const levels = [{ sprung: [made('near'), made('near-glass', furnished ? pane : body), ...under(true)], standing: [made('near-wheels')] }, { sprung: [made('mid'), ...under(true)], standing: [made('mid-wheels')] }, { sprung: [made('far'), ...under(false)], standing: [] }], meshes = levels.flatMap(level => [...level.sprung, ...level.standing])
         group.add(...meshes)
         return { mine, levels, meshes, tint, mark }
       })

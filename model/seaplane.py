@@ -31,6 +31,7 @@ APART, STEP, BOW, HEEL = 1.45, 0.05, 4.35, -3.85
 WIDE, FLOOR, ROOF, AFT, BASE, HEAD = 0.62, 1.25, 2.72, -1.75, 1.25, 0.68
 LEAD, CHORD, HALF, RISE, RIG = 0.80, 1.59, 7.31, 0.035, 2.78
 PANEL = 1.17
+CLEATS = (3.35, -3.05)
 
 
 def keel(x):
@@ -85,7 +86,7 @@ def floats():
         for x in (-2.9, -2.1, -1.0, 0.75, 1.75, 2.75):
             f.lathe("rubber", (x, y + 0.27 * min(1, beam(x) / 0.45), deck(x) + 0.004), (x, y + 0.27 * min(1, beam(x) / 0.45), deck(x) + 0.032), [(0.030, 0), (0.030, 0.4), (0.022, 0.85), (0.008, 1)], 18)
             f.lathe("steel", (x + 0.16, y, deck(x) + 0.016), (x + 0.16, y, deck(x) + 0.031), [(0.105, 0), (0.105, 0.7), (0.095, 1)], 32) if x in (-2.1, 1.75) else None
-        for x in (3.35, -3.05):
+        for x in CLEATS:
             cleat(x, y, deck(x) + 0.018)
         steer(s, y)
         line = [V((x, y - s * 0.30 * min(1, beam(x) / 0.45), deck(x) + 0.05)) for x in np.linspace(-0.55, HEEL + 0.15, 9)]
@@ -113,6 +114,30 @@ def steer(s, y):
     f.box(name, (x, y, 0.33), (0.03, 0.26, 0.016), 0.005, 1)
 
 
+def bow_line(s, r=0.009):
+    """the mooring line belayed on the bow cleat, drawn taut to the forward strut and lashed round it"""
+    y, chord, thick = s * APART, 0.15, 0.055
+    horn = V((CLEATS[0], y, deck(CLEATS[0]) + 0.064))
+    belayed = []
+    for a in np.linspace(math.pi * 0.5, math.pi * 3.0, 80):
+        grown = 1 + 0.35 * (a - math.pi * 0.5) / math.tau
+        belayed.append(horn + V((0.058 * grown * math.sin(a), 0.030 * grown * math.sin(2 * a), 0.024 * math.cos(2 * a) * (grown if math.cos(2 * a) > 0 else 1))))
+    foot, head = V((0.98, y, deck(1) + 0.08)), V((1.18, s * 0.52, 1.24))
+    way = (head - foot).normalized()
+    fore = (AHEAD - way * AHEAD.dot(way)).normalized()
+    side = way.cross(fore)
+    lashed = []
+    for a in np.linspace(math.pi * 0.42, math.tau * 5.25, 220):
+        u, v = math.cos(a), math.sin(a)
+        lashed.append(foot + way * (0.17 + 2.15 * r * a / math.tau) + fore * u * (chord * (0.42 if u > 0 else 0.58) + r) + side * v * (thick / 2 + r))
+    a, b = belayed[-1], lashed[0]
+    span = [a.lerp(b, t) - UP * 0.10 * t * (1 - t) for t in np.linspace(0, 1, 26)[1:-1]]
+    end = lashed[-1]
+    loose = f.curve([end, end - fore * 0.022 + way * 0.004 + side * 0.008, end - fore * 0.024 - way * 0.022 + side * 0.019, end - fore * 0.012 - way * 0.06 + side * 0.022, end - way * 0.13 + side * 0.026, end - way * 0.20 + side * 0.020], 6)[1:]
+    f.tube("rope", belayed + span + lashed + loose, r, 14)
+    f.rod("rubber", loose[-1] + way * 0.025, loose[-1] - way * 0.004, r + 0.0035, 14)
+
+
 def strut(mat, a, b, chord=0.13, thick=0.045, sides=20):
     """a streamlined tube whose section lies along the flow"""
     a, b = V(a), V(b)
@@ -130,7 +155,7 @@ def undercarriage():
     fore, aft = 1.18, -1.15
     for x in (0.98, -1.05):
         f_ = deck(x) + 0.10
-        strut("tube", (x, -APART, f_), (x, APART, f_), 0.12, 0.055)
+        strut("tube", (x, 0.035 - APART, f_), (x, APART - 0.035, f_), 0.12, 0.055)
         for s in SIDES:
             f.box("steel", (x, s * APART, deck(x) + 0.055), (0.20, 0.12, 0.09), 0.012, 2)
     for s in SIDES:
@@ -138,16 +163,17 @@ def undercarriage():
         strut("wing", (0.98, y, deck(1) + 0.08), (fore, belly, 1.24), 0.15, 0.055)
         strut("wing", (-1.05, y, deck(-1) + 0.08), (aft, belly, 1.24), 0.15, 0.055)
         strut("wing", (-1.05, y, deck(-1) + 0.10), (fore - 0.12, belly, 1.22), 0.10, 0.042)
-        for a, b in (((0.98, y, deck(1) + 0.12), (fore, -belly, 1.24)), ((-1.05, y, deck(-1) + 0.12), (aft, -belly, 1.24))):
+        for a, b in (((0.98, y - s * 0.03, deck(1) + 0.12), (fore, -belly, 1.24)), ((-1.05, y - s * 0.03, deck(-1) + 0.12), (aft, -belly, 1.24))):
             f.tube("steel", [V(a), V(b)], 0.007, 6)
         for x in (fore, aft, fore - 0.12):
             f.box("steel", (x, belly, 1.215), (0.16, 0.10, 0.09), 0.02, 2)
         ladder(s)
+        bow_line(s)
     paddle(-APART)
 
 
 def ladder(s):
-    x, top, low = 0.30, V((0.30, s * 0.655, 1.20)), V((0.30, s * 1.16, deck(0.3) + 0.04))
+    x, top, low = 0.30, V((0.30, s * 0.655, 1.20)), V((0.30, s * 1.16, deck(0.3) + 0.004))
     for d in (-0.15, 0.15):
         f.tube("tube", f.curve([low + V((d, 0, 0)), low.lerp(top, 0.5) + V((d, s * 0.04, 0)), top + V((d, 0, 0))], 8), 0.013, 10)
     for t in (0.18, 0.42, 0.66, 0.90):
@@ -165,9 +191,6 @@ def paddle(y):
     for x in (0.45, 1.20):
         f.torus("rubber", (x, y, z), (1, 0, 0), 0.021, 0.006, 20, 8)
         f.box("tube", (x, y, z - 0.03), (0.03, 0.05, 0.05), 0.004, 1)
-    for s in SIDES:
-        for k in range(4):
-            f.torus("rope", (2.45, s * APART, deck(2.45) + 0.040 + 0.021 * k), (0.05 * (k % 2), 0.04, 1), 0.135 - 0.004 * (k % 2), 0.0115, 40, 8)
 
 
 STATIONS = np.array([  # x, half width, bottom, top, bottom radius, top radius
@@ -799,7 +822,7 @@ def luggage():
 
 VIEWS = {
     "whole": ((9.5, 8.0, 3.6), (-0.6, 0.3, 1.7), 36), "quarter": ((-10.0, 7.5, 4.4), (-1.0, 0.4, 1.8), 36), "side": ((-0.8, 15, 2.0), (-0.8, 0, 1.75), 44), "nose": ((5.4, 2.9, 2.5), (1.6, 0.2, 1.7), 42), "front": ((13, 0.01, 1.9), (0, 0, 1.75), 40),
-    "door": ((1.4, 4.2, 2.3), (0.1, 0.5, 1.9), 40), "tail": ((-8.2, 3.6, 3.6), (-5.2, 0, 2.6), 40), "top": ((-1.0, 3.0, 17), (-1.0, 0, 1), 34), "floats": ((1.8, 5.2, 1.3), (0.2, 1.0, 0.4), 34), "below": ((3.5, 5, -1.6), (0, 0, 1.0), 32),
+    "door": ((1.4, 4.2, 2.3), (0.1, 0.5, 1.9), 40), "tail": ((-8.2, 3.6, 3.6), (-5.2, 0, 2.6), 40), "top": ((-1.0, 3.0, 17), (-1.0, 0, 1), 34), "bowline": ((2.9, 3.4, 1.7), (2.2, 1.40, 0.62), 40), "cleat": ((3.75, 1.95, 0.95), (3.3, 1.45, 0.50), 60), "lashing": ((1.7, 2.4, 1.0), (1.02, 1.38, 0.68), 60), "floats": ((1.8, 5.2, 1.3), (0.2, 1.0, 0.4), 34), "below": ((3.5, 5, -1.6), (0, 0, 1.0), 32),
     "pilot": ((0.20, 0.32, 2.39), (1.25, 0.24, 2.10), 17), "panel": ((0.52, 0.20, 2.20), (1.17, 0.08, 1.92), 22), "cabin": ((0.9, -0.1, 2.40), (-1.0, 0.05, 1.75), 17), "seats": ((0.62, -0.02, 2.42), (-0.10, 0.0, 1.62), 18), "down": ((0.20, 0.32, 2.39), (0.30, 0.05, 1.5), 16), "port": ((0.20, 0.32, 2.39), (0.3, 1.5, 2.1), 17),
 }
 PARTS = (floats, undercarriage, cabin, nose_and_tail, cowl, engine, propeller, wings, tail, instruments, controls, cabin_inside)

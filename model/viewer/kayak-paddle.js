@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { GRIP, LINES, REACH } from './kayak-plan.js'
+import { immersed } from './kayak-motion.js'
 import { dip } from './kayak-sounds.js'
 import { seenHeight } from './sea.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
-const FORWARD = new THREE.Vector3(1, 0, 0), SWING = 0.86, SHIFTS = 0.17, TURNS = 0.15, BURIED = 0.15, STEEPEST = 0.97, IDLE_DIP = 0.22, BLADE = 0.23, GUNWALE = { y: 0.25, z: 0.285 }
+const FORWARD = new THREE.Vector3(1, 0, 0), SWING = 0.86, SHIFTS = 0.17, TURNS = 0.07, BURIED = 0.15, STEEPEST = 0.97, IDLE_DIP = 0.22, BLADE = 0.23, GUNWALE = { y: 0.25, z: 0.285 }
 const REST = { at: new THREE.Vector3(LINES.rest[0], LINES.rest[1], 0), laidFlat: 1.45 }, FOLLOWS = 24, TAKEN_UP = [0.04, 0.22]
 const ALONGSIDE = { x: -0.68, y: 0.06, swing: Math.PI / 2 }, SWEPT = { x: 0.12, y: 0.20, swing: 0.30 }, OUTBOARD = 0.42, HALF = 1.12, LIFTED = 0.36, BEARS = 1.2
 
@@ -25,7 +26,7 @@ export function createPaddle(thing, { ship, boat, drift, emit, point, sound, pon
   }
 
   function stroking() {
-    const angle = 2 * Math.PI * ship.stroke, side = Math.sin(angle) < 0 ? -1 : 1, pull = Math.abs(Math.sin(angle)), sunk = smoothstep(pull, 0, 0.5)
+    const angle = 2 * Math.PI * ship.stroke, side = Math.sin(angle) < 0 ? -1 : 1, sunk = immersed(ship.stroke)
     at.set(GRIP.x + TURNS * Math.sin(2 * angle), GRIP.y, side * SHIFTS * sunk)
     const [starboard, port] = blades, blade = side > 0 ? starboard : port
     boat.localToWorld(heart.copy(at))
@@ -81,18 +82,18 @@ export function createPaddle(thing, { ship, boat, drift, emit, point, sound, pon
     if (under && !blade.under) {
       pond.touch(neck.x, neck.z, tip.x, tip.z, 0.045, -0.016, 0.24)
       sound.chime('dip', dip, (0.05 + 0.10 * ship.effort) * heard, 2600)
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 5; i++) {
         point.set(tip.x + 0.12 * (Math.random() - 0.5), blade.level + 0.015, tip.z + 0.12 * (Math.random() - 0.5))
-        emit(0.9 * (Math.random() - 0.5) - ship.speed, 0.25 + 0.75 * Math.random() ** 2, side * 0.6 * Math.random(), 0.12, i < 2 ? 'spatter' : 'drop', 0.22 + 0.16 * Math.random())
+        emit(0.9 * (Math.random() - 0.5) - ship.speed, 0.15 + 0.40 * Math.random() ** 2, side * 0.6 * Math.random(), 0.12, i < 2 ? 'spatter' : 'drop', 0.22 + 0.16 * Math.random())
       }
     }
     if (!under && blade.under) {
       pond.touch(neck.x, neck.z, tip.x, tip.z, 0.045, 0.010, 0.16)
       pond.swirl(middle.x, middle.z, 0.11, side)
       pond.swirl(middle.x - wayX * 0.16, middle.z - wayZ * 0.16, 0.08, -side)
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 7; i++) {
         point.copy(tip).lerp(neck, Math.random())
-        emit(-0.3 - 0.9 * Math.random() - 0.5 * ship.speed, 0.5 + 0.9 * Math.random(), side * 0.35 * Math.random(), 0.12, 'drop', 0.24 + 0.14 * Math.random())
+        emit(-0.3 - 0.9 * Math.random() - 0.5 * ship.speed, 0.2 + 0.45 * Math.random(), side * 0.35 * Math.random(), 0.12, 'drop', 0.24 + 0.14 * Math.random())
       }
     }
     if (!under && blade.wet > 0.03) {

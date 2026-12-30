@@ -141,6 +141,7 @@ export function waterFlow(x, z, flow) {
 }
 
 export const submerged = { value: 0 }
+const engulfed = { value: 0 }
 const MURK = [0.016, 0.056, 0.057], CLARITY = 0.05
 const SUNLIT = { up: [0.085, 0.285, 0.370], level: [0.012, 0.066, 0.108], down: [0.0010, 0.0062, 0.0135] }
 export const clearness = { waterSeen: { value: new Float32Array([CLARITY, 1, 1]) }, waterHues: { value: new Float32Array(9) }, waterTakes: { value: new Float32Array(3) } }
@@ -241,6 +242,7 @@ export function createMurk() {
       clearness.waterTakes.value.set(LOSS_PER_METRE.stormy.map((loss, i) => THREE.MathUtils.lerp(loss, LOSS_PER_METRE.sunlit[i], sunlit())))
       clearness.waterSeen.value.set([clarity, loss * clearer, Math.exp(-darkening * Math.max(depth, 0))])
       submerged.value = THREE.MathUtils.smoothstep(depth, -0.2, -0.05)
+      engulfed.value = THREE.MathUtils.smoothstep(depth, 0.3, 0.7)
       fog.density = clarity * THREE.MathUtils.smoothstep(depth, 0, 0.18)
     },
   }
@@ -1158,14 +1160,14 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
 }
 
 export function createSky(light) {
-  const uniforms = { uFlash: flash, uPour: squall, uLight: { value: light }, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSubmerged: submerged, ...clearness }
+  const uniforms = { uFlash: flash, uPour: squall, uLight: { value: light }, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSubmerged: submerged, uEngulfed: engulfed, ...clearness }
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms,
     vertexShader: `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }`,
     fragmentShader: /* glsl */`
       ${SKY_GLSL}
       ${MURK_GLSL}
-      uniform float uTime, uSubmerged;
+      uniform float uTime, uSubmerged, uEngulfed;
       varying vec3 vDir;
       float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1; a *= 0.5; } return s; }
       void main() {
@@ -1180,7 +1182,7 @@ export function createSky(light) {
         vec3 stormy = c * shade, broken = mix(c, vec3(0.74, 0.77, 0.80) * mix(0.75, 1.12, lit), body * 0.9);
         c = mix(c, mix(stormy, broken, uFair), smoothstep(0.015, 0.2, h));
         c = mix(c, skyBase(d), uPour * 0.7);
-        c = mix(c, murk(d), uSubmerged * (1.0 - smoothstep(-0.02, 0.03, d.y - 0.3 * smoothstep(0.8, 3.0, -cameraPosition.y))));
+        c = mix(c, murk(d), uSubmerged * (1.0 - smoothstep(-0.02, 0.03, d.y - 0.3 * max(uEngulfed, smoothstep(0.8, 3.0, -cameraPosition.y)))));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

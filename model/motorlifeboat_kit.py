@@ -96,7 +96,8 @@ def post(low, high, r=0.019, mat="tube"):
 def dee(at, hang=V((0, 0, -1)), along=FORE, r=0.030):
     """a safety ring hanging from a rail"""
     at, side = V(at), V(along).normalized()
-    f.tube("steel", [at + side * r * math.cos(a) + hang * (0.018 + r * math.sin(a)) for a in np.linspace(0, math.pi, 12)], 0.0055, 8)
+    bow = [at + side * r * math.cos(a) + hang * (0.018 + r * math.sin(a)) for a in np.linspace(0, math.pi, 12)]
+    f.tube("steel", [bow[0] - hang * 0.030, *bow, bow[-1] - hang * 0.030], 0.0055, 8)
 
 
 def bitts(x, y, z, turn=0.0):
@@ -139,4 +140,5 @@ def lamp_box(at, way, r=0.058, glow="lamp"):
     at, way = V(at), V(way).normalized()
     f.lathe("alloy", at - way * r * 0.95, at + way * r * 0.55, [(r * 0.35, 0), (r * 0.78, 0.12), (r * 0.98, 0.5), (r * 1.05, 0.82), (r * 1.05, 1)], 24)
     f.lathe(glow, at + way * r * 0.50, at + way * r * 0.62, [(r * 0.93, 0), (r * 0.9, 0.6), (r * 0.6, 1)], 24)
-    f.rod("steel", at - UP * r * 1.75, at - UP * r * 0.9, 0.010, 10)
+    f.rod("steel", at - UP * 0.112, at - UP * r * 0.8, 0.010, 10)
+    f.lathe("steel", at - UP * 0.112, at - UP * 0.082, [(0.026, 0), (0.026, 0.25), (0.012, 0.4), (0.012, 1)], 16)

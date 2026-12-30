@@ -3,6 +3,8 @@ Run: blender -b --factory-startup --python icebreaker.py -- look|draft|final [vi
 import sys
 from pathlib import Path
 
+import bmesh
+
 sys.path.insert(0, str(Path(__file__).parent))
 from freighter import beam, bitts, door, fairlead, guard, ladder, lettering_on, stairs, stations, wedge, windlass
 from icebreaker_lines import BOAT_DECK, BRIDGE, BRIDGE_TOP, DRAUGHT, FLIGHT_DECK, FUNNELS, HANGAR_AFT, HOUSE_DECK, HOUSE_FORE, MAST_TOP, MOORING_DECK, SCREW_RADIUS, SCREWS, STEM, STERN, TOWER_AFT, breadth, clamp, deck, ease, lerp, side_top, stem, stern
@@ -114,6 +116,27 @@ def mooring_openings(side):
         f.tube("rail", [face(x0, OPEN_LOW + 0.62, 0.05), face(x1, OPEN_LOW + 0.62, 0.05)], 0.028, 6)
 
 
+def plating_abaft(y, z):
+    """how far aft the rounded stern reaches at a distance from the centreline, along the facets it is plated with"""
+    xs = [max(lerp(STERN, OPEN_AFT, 1 - math.cos(t * math.pi / 2)), stern(z)) for t in np.linspace(0, 1, 22)]
+    return float(np.interp(abs(y), [breadth(x, z) for x in xs], xs))
+
+
+def wrapped_round_the_stern(text, z, high, proud=0.004):
+    """lettering cut into narrow strips and bent onto the plating"""
+    lettering_on("signwriting", text, V((0, 0, z)), (0, -1, 0), UP, high, 0.005, "Arial Bold.ttf", 1.14)
+    verts, faces, _ = f.parts.pop("signwriting")
+    flat = bmesh.new()
+    corners = [flat.verts.new(v) for v in verts]
+    for face in faces:
+        flat.faces.new([corners[i] for i in face])
+    for y in np.arange(-3.6, 3.6, 0.12):
+        bmesh.ops.bisect_plane(flat, geom=[*flat.verts, *flat.edges, *flat.faces], plane_co=(0, y, 0), plane_no=(0, 1, 0))
+    flat.verts.index_update()
+    f.add("letters", [V((plating_abaft(v.co.y, v.co.z) + v.co.x - 0.005 - proud, v.co.y, v.co.z)) for v in flat.verts], [[v.index for v in face.verts] for face in flat.faces])
+    flat.free()
+
+
 def names():
     """her lettering, laid one character at a time along the plating"""
     def on_side(text, x, z, high, side, pitch, face="Arial Black.ttf"):
@@ -124,7 +147,7 @@ def names():
             p = lambda a, h: V((a, side * breadth(a, h), h))
             right, up = (p(at - side * 0.3, z) - p(at + side * 0.3, z)).normalized(), (p(at, z + 0.3) - p(at, z - 0.3)).normalized()
             out = right.cross(up).normalized()
-            lettering_on("letters", letter, p(at, z) + out * 0.015, right, out.cross(right), high, 0.012, face)
+            lettering_on("letters", letter, p(at, z) + out * min(0.015, 0.010 * high), right, out.cross(right), high, min(0.012, 0.006 * high), face)
     for side in SIDES:
         on_side("U.S. COAST GUARD", 2.6, 5.2, 2.5, side, 1.98, "Arial Bold.ttf")
         on_side("10", 41.6, 6.9, 2.5, side, 1.62, "Arial Bold.ttf")
@@ -132,8 +155,7 @@ def names():
         for n, metres in enumerate(range(5, 10)):
             on_side(str(metres), 47.0, 1.1 + 0.72 * n, 0.34, side, 0.3, "Arial Bold.ttf")
         emblem(side)
-    back = lambda z: V((stern(z) - 0.03, 0, z))
-    lettering_on("letters", "POLAR STAR", back(6.35), (0, -1, 0), UP, 0.82, 0.01, "Arial Bold.ttf", 1.14)
+    wrapped_round_the_stern("POLAR STAR", 6.35, 0.82)
 
 
 def emblem(side):
@@ -635,7 +657,7 @@ def running_gear():
 
 
 VIEWS = {
-    "whole": ((105, 105, 34), (2, 0, 10), 40), "side": ((0, 220, 12), (0, 0, 14), 58), "bow": ((104, 24, 9), (40, 0, 9), 45), "aft": ((-95, 60, 34), (-15, 0, 10), 40), "bridge": ((52, 22, 24), (18, 0, 17), 40), "foredeck": ((66, 14, 27), (42, 0, 11), 40), "mast": ((32, 24, 32), (7, 0, 31), 50), "hangar": ((-56, 14, 17), (-24, 0, 10), 32),
+    "whole": ((105, 105, 34), (2, 0, 10), 40), "side": ((0, 220, 12), (0, 0, 14), 58), "bow": ((104, 24, 9), (40, 0, 9), 45), "name": ((-84, 7, 8), (-60, 0, 6.3), 60), "aft": ((-95, 60, 34), (-15, 0, 10), 40), "bridge": ((52, 22, 24), (18, 0, 17), 40), "foredeck": ((66, 14, 27), (42, 0, 11), 40), "mast": ((32, 24, 32), (7, 0, 31), 50), "hangar": ((-56, 14, 17), (-24, 0, 10), 32),
     "funnel": ((-8, 32, 23), (-6, 0, 16), 34), "boats": ((-22, 24, 16), (-12, 9, 12.2), 50), "openings": ((-48, 30, 8), (-45, 10, 6), 45), "screw": ((-78, 32, -10), (-46, 0, -4), 45), "over": ((0, 1, 200), (0, 0, 0), 50), "anchor": ((66, 26, 8), (48.6, 8, 8), 70), "crane": ((-44, 26, 15), (-27, 9, 12), 45),
 }
 PARTS = (hull, names, decks, house, tower, bridge, monkey_island, funnels, mast, cranes, foredeck, anchors, boats, housetop, running_gear)

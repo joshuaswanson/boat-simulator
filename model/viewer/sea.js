@@ -569,6 +569,21 @@ function keelOf({ length, bottom, top, columns, rows, half }) {
 export const lace = { value: foamLace() }
 
 export const ripples = { value: null }
+export const WINDBORNE_GLSL = /* glsl */`
+  float windborneFoam(vec2 world, float patchy, float far, out float fine, out float close) {
+    vec2 along = vec2(dot(world, vec2(${WIND.x.toFixed(4)}, ${WIND.y.toFixed(4)})), dot(world, vec2(-${WIND.y.toFixed(4)}, ${WIND.x.toFixed(4)})));
+    float drawn = along.y + (vnoise(along * vec2(0.021, 0.045)) - 0.5) * 7.0 + (vnoise(along * vec2(0.09, 0.17) + 9.0) - 0.5) * 1.6;
+    float torn = texture2D(uLace, vec2(along.x / 9.5, drawn / 2.3)).r * 0.55 + texture2D(uLace, vec2(along.x / 4.1 + 0.4, drawn / 1.15 + 0.2)).r * 0.45;
+    float row = 1.0 - abs(2.0 * vnoise(vec2(along.x * 0.055, drawn * 0.33)) - 1.0), broken = vnoise(vec2(along.x * 0.13 + 20.0, drawn * 0.5));
+    float gathered = pow(row, 3.0) * smoothstep(0.30, 0.62, broken) * smoothstep(0.15, 0.6, patchy), near = 1.0 - smoothstep(35.0, 140.0, far);
+    float streak = mix(gathered * 0.30, smoothstep(0.62 - 0.34 * gathered, 0.92 - 0.30 * gathered, torn + 0.22 * gathered) * smoothstep(0.02, 0.35, gathered), near);
+    float mottled = texture2D(uLace, vec2(along.x / 31.0, drawn / 8.7) + 0.6).r * 0.5 + vnoise(vec2(along.x * 0.35, drawn * 1.1)) * 0.3 + torn * 0.2;
+    float veil = uHurricane * (0.12 + 0.38 * smoothstep(0.32, 0.68, mottled) * (0.45 + 0.55 * patchy));
+    close = 1.0 - smoothstep(7.0, 26.0, far); fine = texture2D(uLace, vec2(along.x / 1.9, drawn / 0.71) + 0.15).r * 0.5 + texture2D(uLace, vec2(along.x / 0.67, drawn / 0.29) + 0.55).r * 0.3 + vnoise(vec2(along.x * 2.3, drawn * 6.0)) * 0.2;
+    veil *= mix(1.0, 1.5 * smoothstep(0.24, 0.66, fine), close);
+    return streak * smoothstep(0.7, 2.0, uGale) * 0.85 + veil * (1.0 - streak);
+  }`
+
 export const SEA_SKIN_GLSL = /* glsl */`
   const vec2 WINDWARD = vec2(${WIND.x.toFixed(4)}, ${WIND.y.toFixed(4)});
   vec2 rippling(vec2 world, float far) {
@@ -812,6 +827,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       #ifdef SMALL
       ${FROTH_GLSL}
       #endif
+      ${WINDBORNE_GLSL}
       #ifdef LEGS
       ${LEGS_GLSL}
       #endif
@@ -1117,20 +1133,11 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         float patchy = vnoise(world * 0.075 + 7.0) * 0.6 + vnoise(world * 0.21) * 0.4;
         float breaking = smoothstep(0.60, 0.98, vFold + (patchy - 0.5) * 0.85);
         float spent = smoothstep(0.32, 0.95, vTrail + (patchy - 0.5) * 0.9);
-        vec2 along = vec2(dot(world, wind), dot(world, vec2(-wind.y, wind.x)));
-        float drawn = along.y + (vnoise(along * vec2(0.021, 0.045)) - 0.5) * 7.0 + (vnoise(along * vec2(0.09, 0.17) + 9.0) - 0.5) * 1.6;
-        float torn = texture2D(uLace, vec2(along.x / 9.5, drawn / 2.3)).r * 0.55 + texture2D(uLace, vec2(along.x / 4.1 + 0.4, drawn / 1.15 + 0.2)).r * 0.45;
-        float row = 1.0 - abs(2.0 * vnoise(vec2(along.x * 0.055, drawn * 0.33)) - 1.0), broken = vnoise(vec2(along.x * 0.13 + 20.0, drawn * 0.5));
-        float gathered = pow(row, 3.0) * smoothstep(0.30, 0.62, broken) * smoothstep(0.15, 0.6, patchy), near = 1.0 - smoothstep(35.0, 140.0, far);
-        float streak = mix(gathered * 0.30, smoothstep(0.62 - 0.34 * gathered, 0.92 - 0.30 * gathered, torn + 0.22 * gathered) * smoothstep(0.02, 0.35, gathered), near);
-        float mottled = texture2D(uLace, vec2(along.x / 31.0, drawn / 8.7) + 0.6).r * 0.5 + vnoise(vec2(along.x * 0.35, drawn * 1.1)) * 0.3 + torn * 0.2;
-        float veil = uHurricane * (0.12 + 0.38 * smoothstep(0.32, 0.68, mottled) * (0.45 + 0.55 * patchy));
-          float close = 1.0 - smoothstep(7.0, 26.0, far), fine = texture2D(uLace, vec2(along.x / 1.9, drawn / 0.71) + 0.15).r * 0.5 + texture2D(uLace, vec2(along.x / 0.67, drawn / 0.29) + 0.55).r * 0.3 + vnoise(vec2(along.x * 2.3, drawn * 6.0)) * 0.2;
-          veil *= mix(1.0, 1.5 * smoothstep(0.24, 0.66, fine), close);
-          breaking *= mix(1.0, 0.45 + 0.75 * smoothstep(0.2, 0.55, fine), close);
+        float fine, close, windborne = windborneFoam(world, patchy, far, fine, close);
+        breaking *= mix(1.0, 0.45 + 0.75 * smoothstep(0.2, 0.55, fine), close);
         float foam = breaking * smoothstep(0.40, 0.74, lace + breaking * 0.24);
         foam = max(foam, spent * smoothstep(0.34, 0.66, lace) * 0.62);
-        foam = max(foam, streak * smoothstep(0.7, 2.0, uGale) * 0.85 + veil * (1.0 - streak));
+        foam = max(foam, windborne);
 
         float side = offKeel(b.z);
         #ifdef ABOARD

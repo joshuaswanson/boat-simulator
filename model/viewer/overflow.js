@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import { BENEATH_GLSL, beneath, lookBeneath } from './beneath.js'
 import { createField, updateField } from './field.js'
-import { FROTH_GLSL, SEA_SKIN_GLSL, SKY_GLSL, flash, hazed, hullGlsl, lace, origin, ripples, squall, weather } from './sea.js'
+import { FROTH_GLSL, SEA_SKIN_GLSL, SKY_GLSL, WINDBORNE_GLSL, flash, hazed, hullGlsl, lace, origin, ripples, squall, weather } from './sea.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 const G = 9.81
 const WET = 0.002
 const CARRIED = 1.25
-const LAPS = 0.28
+const LAPS = 0.13
 const DRAINS = 0.5
 const HEAPED = 0.1
 const LIFTED = 0.04
@@ -52,12 +52,13 @@ const vertexShader = /* glsl */`
 const fragmentShader = /* glsl */`
   ${SKY_GLSL}
   uniform mat4 modelMatrix, projectionMatrix;
-  uniform float uTime, uStill, uCalm;
+  uniform float uTime, uStill, uCalm, uHurricane;
   uniform vec2 uDrift;
   uniform vec3 uUp;
   uniform sampler2D uRipples, uLace;
   ${SEA_SKIN_GLSL}
   ${FROTH_GLSL}
+  ${WINDBORNE_GLSL}
   ${BENEATH_GLSL}
   ${hullGlsl()}
   varying vec3 vBoat, vWorld;
@@ -111,6 +112,9 @@ const fragmentShader = /* glsl */`
     vec3 c = mix(deep + vec3(0.050, 0.085, 0.080) * min(churned, 1.0) * held, mirror, fresnel);
     c += vec3(0.9, 0.86, 0.75) * pow(max(dot(normalize(uLight + toEye), n), 0.0), 220.0) * mix(0.55, 2.4, uFair) * (1.0 - walled);
     float foam = churned > 0.01 ? mix(fizz(first, churned, far), fizz(second, churned, far), blend) * 0.94 : 0.0;
+    vec2 world = vWorld.xz + uDrift;
+    float fine, close, seaborne = pouring * (1.0 - 0.6 * held);
+    if (seaborne > 0.01) foam = max(foam, seaborne * windborneFoam(world, vnoise(world * 0.075 + 7.0) * 0.6 + vnoise(world * 0.21) * 0.4, far, fine, close));
     vec3 white = vec3(0.60, 0.64, 0.655) * (0.72 + 0.28 * n.y) + vec3(0.12, 0.11, 0.09) * max(dot(n, uLight), 0.0);
     white *= 0.80 + 0.30 * mix(vnoise(first * 38.0) * 0.6 + vnoise(first * 11.0) * 0.4, vnoise(second * 38.0) * 0.6 + vnoise(second * 11.0) * 0.4, blend);
     c = mix(c, white, foam);
@@ -237,11 +241,11 @@ export function createOverflow(flow, hull, light, time, uUp) {
   }
   const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position, 3)).setIndex(index)
   const sheer = createField(Float32Array.from(hull.sheer), hull.columns, 1, THREE.RedFormat), half = createField(Float32Array.from(hull.half), hull.columns, hull.rows, THREE.RedFormat)
-  const { uGale, uFair, uStill, uCalm } = weather.uniforms
+  const { uGale, uFair, uStill, uCalm, uHurricane } = weather.uniforms
   const mesh = new THREE.Mesh(geometry, hazed(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader, fragmentShader,
     uniforms: {
-      uFlash: flash, uPour: squall, uLight: { value: light }, uGale, uFair, uStill, uCalm, uTime: time, uUp, uDrift: { value: origin }, uRipples: ripples, uLace: lace, ...beneath,
+      uFlash: flash, uPour: squall, uLight: { value: light }, uGale, uFair, uStill, uCalm, uHurricane, uTime: time, uUp, uDrift: { value: origin }, uRipples: ripples, uLace: lace, ...beneath,
       uLie: { value: lie }, uStir: { value: stir }, uGrid: { value: new THREE.Vector4(left, near, 1 / fine, fine) }, uSheer: { value: sheer }, uHalf: { value: half }, uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) },
     },
   })))
@@ -292,7 +296,7 @@ export function createOverflow(flow, hull, light, time, uUp) {
       for (const h of near) { still[g] += still[h] / near.length; deep[g] += deep[h] / near.length; milk[g] += milk[h] / near.length }
     }
     for (let g = 0; g < n; g++) {
-      const level = sea.at(flow.x[g], flow.z[g]), sunk = Math.max(overcome, smoothstep(level - topAt(flow.x[g]), 0.02, 0.15) * (1 - smoothstep(level - still[g], 0.05, 0.18)))
+      const level = sea.at(flow.x[g], flow.z[g]), sunk = Math.max(overcome, smoothstep(level - topAt(flow.x[g]), 0.25, 0.60), smoothstep(level - topAt(flow.x[g]), 0.02, 0.15) * (1 - smoothstep(level - still[g], 0.05, 0.18)))
       drowned[g] += (sunk - drowned[g]) * ease
       motion.values.set([flow.u[g], flow.v[g], 0, drowned[g]], g * 4)
     }
@@ -347,7 +351,7 @@ export function createOverflow(flow, hull, light, time, uUp) {
     carryFoam(dt)
     const L = lie.values, S = stir.values
     for (let g = 0; g < count; g++) {
-      const o = g * 4, r = rim[nearest[g]], under = blend(drowned, g), pool = blend(still, g), full = blend(deep, g)
+      const o = g * 4, r = rim[nearest[g]], under = blend(drowned, within[g] ? g : r.at), pool = blend(still, g), full = blend(deep, g)
       let y = pool, pour = 0, thick = full
       if (within[g]) {
         if (falls[g] > pool - 0.2) {

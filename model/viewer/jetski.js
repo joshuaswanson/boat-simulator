@@ -98,12 +98,12 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     skyward.set(-0.10, 1, 0).applyQuaternion(boat.quaternion).normalize()
     const thrown = Math.floor(2600 * dt * (0.5 + 0.5 * pressure) + Math.random())
     for (let i = 0; i < thrown; i++) {
-      const ago = (i + Math.random()) / thrown * dt, white = Math.random() < 0.6, loose = () => (Math.random() + Math.random() - 1) * 0.20
+      const ago = (i + Math.random()) / thrown * dt, white = Math.random() < 0.6, loose = () => (Math.random() + Math.random() - 1) * 0.13
       velocity.copy(skyward).multiplyScalar(pace * (0.95 + 0.07 * Math.random()))
       velocity.x += ship.speed * Math.cos(ship.heading) + ship.flow.x - drift.x + loose()
       velocity.z += -ship.speed * Math.sin(ship.heading) + ship.flow.z - drift.y + loose()
       point.copy(outlet).addScaledVector(velocity, ago)
-      spray.emit(point, velocity, 0.03, white ? 'burst' : 'drop', white ? 0.12 + 0.14 * Math.random() : 0.4 + 0.4 * Math.random())
+      spray.emit(point, velocity, 0.008, white ? 'burst' : 'drop', white ? 0.045 + 0.07 * Math.random() ** 2 : 0.35 + 0.35 * Math.random())
     }
   }
 

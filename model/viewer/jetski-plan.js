@@ -4,7 +4,7 @@ import { LINES } from './jetski/lines.js'
 export { LINES }
 export const STERN = LINES.stern, STEM = STERN + LINES.length
 export const NOZZLE = { x: STERN - 0.067, y: -0.105, z: 0 }, INTAKE = { x: -0.72, y: -0.25, z: 0 }
-export const SPOUT = { x: STERN - 0.032, y: 0.056, z: -0.155 }
+export const SPOUT = { x: STERN - 0.052, y: 0.312, z: -0.165 }
 export const STEERING = { at: { x: 0.42, y: 0.90, z: 0 }, axis: new THREE.Vector3(-0.36, 0.93, 0).normalize() }
 export const DASH = { at: new THREE.Vector3(0.560, 1.0, 0), facing: new THREE.Vector3(-0.72, 0.69, 0).normalize(), wide: 0.222, high: 0.112 }
 

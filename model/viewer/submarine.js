@@ -11,16 +11,20 @@ import { carriesDown } from './sound.js'
 import { createDeepWater } from './submarine-deep.js'
 import { Submarine } from './submarine-motion.js'
 import { createPeriscope } from './submarine-periscope.js'
-import { COCKPIT, CONN, DEEPEST, HINGES, LINES, MASTS, PERISCOPE, ROOM, SAIL_TOP, SCREW, STERN, VENTS } from './submarine-plan.js'
+import { DEEPEST, HATCH, HINGES, LID, LINES, MASTS, PERISCOPE, ROOM, SAIL_TOP, SCREW, STERN, VENTS } from './submarine-plan.js'
 import { mountScreens } from './submarine-screens.js'
-import { indoors, skin, worn } from './submarine-skin.js'
-import { hum, klaxon, ping, rush, thrum } from './submarine-sounds.js'
+import { paintSigns } from './submarine-signs.js'
+import { indoors, skin, waySkin, wayLight, worn } from './submarine-skin.js'
+import { clang, footfall, hum, klaxon, ping, rung, rush, thrum } from './submarine-sounds.js'
+import { createWay } from './submarine-way.js'
 import { rainfall } from './weather.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const KEEP_OUT = new THREE.Vector3(98, 24, 17), WHITE = 0xffe9c8, CLARITY = 0.0050
-const BELOW_AT = 6, ABOVE_AT = 3.5, SECONDS_TO_CLIMB = 0.45
-const eye = new THREE.Vector3().copy(COCKPIT)
+const ABOVE_AT = 3.5, INDOORS = 8.4, IN_THE_ROOM = 1, SEES_THE_SCREENS = 38.5
+const TUB = new Set(['tub', 'iron', 'matting', 'rubber', 'steel', 'brass', 'red', 'cable', 'dial', 'perspex']), LADDERWAY = { low: [38.6, -0.6, -1.8], high: [43.7, 9.45, 1.8] }, DECK = { low: ROOM.low, high: [46.6, ROOM.high[1], ROOM.high[2]] }
+const eye = new THREE.Vector3(), guide = { yaw: 0, pitch: 0, holds: 0 }, way = createWay(eye, guide)
+way.settle(false)
 
 export const framing = {
   scale: 6.4, makesItsOwnSpray: true, softest: 1.15, water: { clarity: CLARITY, loss: 0.10 },
@@ -28,7 +32,7 @@ export const framing = {
   closest: ({ x, y, z }) => ((x / KEEP_OUT.x) ** 4 + (y / KEEP_OUT.y) ** 4 + (z / KEEP_OUT.z) ** 4) ** -0.25,
   astern: new THREE.Vector3(-160, 38, 58), asternTarget: new THREE.Vector3(4, 2, 0), arrived: 3, riding: [60, 200],
   shadow: { left: -100, right: 100, top: 60, bottom: -40, near: -140, far: 200 }, softness: 0.10, sunTarget: 2, sunFollows: true, room: 44, beam: 6.5, keel: 10,
-  seat: { eye, roundTheSheet: 0, lookAhead: -0.10, steadying: 0.15 },
+  seat: { eye, roundTheSheet: 0, lookAhead: -0.10, steadying: 0.15, guide },
 }
 
 const LAMPS = [
@@ -44,13 +48,13 @@ async function loadPicture(renderer, name) {
   return map
 }
 
-function dress(scene, inside, moving) {
+function dress(scene, inside, moving, tailored = skin, prints = {}) {
   const skins = {}
   scene.updateMatrixWorld(true)
   scene.traverse(part => {
     if (!part.isMesh) return
     const { name } = part.material
-    part.material = skins[name] ??= skin(name, { inside })
+    part.material = skins[name] ??= tailored(prints[name] ? 'plate' : name, { inside, print: prints[name] })
     part.castShadow = !inside && !part.material.transparent && name !== 'lamp'
     part.receiveShadow = !inside
     part.frustumCulled = false
@@ -62,11 +66,15 @@ function dress(scene, inside, moving) {
 const LISTENS = 2.5, BETWEEN_PINGS = 7.5
 
 export function createVessel({ renderer, scene, drift, spray, sound }) {
-  const ship = new Submarine(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), outer = new THREE.Group(), inner = new THREE.Group(), washed = createWash()
+  const ship = new Submarine(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), outer = new THREE.Group(), inner = new THREE.Group(), passage = new THREE.Group(), lid = new THREE.Group(), hatchway = new THREE.Group(), plug = new THREE.Mesh(new THREE.CircleGeometry(HATCH.r + 0.01, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ colorWrite: false })), washed = createWash()
   const point = new THREE.Vector3(), velocity = new THREE.Vector3(), along = new THREE.Vector3(), running = { uHigh: { value: 1 }, uLit: { value: 0 } }, blinking = { uHigh: running.uHigh, uLit: worn.uFlashing }
-  const low = new THREE.Vector3(...ROOM.low), high = new THREE.Vector3(...ROOM.high), middle = low.clone().add(high).multiplyScalar(0.5), reach = high.clone().sub(low).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.clone().negate())
+  const shelterOf = ({ low, high }) => {
+    const [a, b] = [low, high].map(corner => new THREE.Vector3(...corner))
+    return { aside: new THREE.Matrix4().makeTranslation(a.clone().add(b).multiplyScalar(-0.5)), reach: b.clone().sub(a).multiplyScalar(0.5) }
+  }
+  const shelters = { ladder: shelterOf(LADDERWAY), deck: shelterOf(DECK) }, lidParts = [], hullParts = []
   const pivots = Object.fromEntries([...Object.keys(HINGES), ...Object.keys(MASTS), 'screw'].map(name => [name, new THREE.Group()])), raised = Object.fromEntries(Object.keys(MASTS).map(name => [name, 1]))
-  let sounder, screens, compass, slam = 0, sinceSplash = 9, below = false, shut = 0, alarm = 9, streaming = 0, sinceCreak = 0, lastOrder = 0, drowned = false, soundedIn = LISTENS
+  let sounder, screens, compass, slam = 0, sinceSplash = 9, alarm = 9, streaming = 0, sinceCreak = 0, lastOrder = 0, drowned = false, soundedIn = LISTENS
   const deepWater = createDeepWater(ship, model, drift, { clear: CLARITY, screw: SCREW, blades: 2.9, vents: VENTS.map(vent => ({ ...vent, y: Math.abs(vent.x) > 70 ? 1.2 : 1.4 })), blows: [{ from: 52, to: 76, y: -9.6, z: 3.2 }, { from: -60, to: -46, y: -9.6, z: 3.2 }] }), periscope = createPeriscope(renderer, ship, model)
   for (const [name, at] of Object.entries(HINGES)) pivots[name].position.copy(at)
   for (const [name, { x, z }] of Object.entries(MASTS)) pivots[name].position.set(x, 0, z)
@@ -74,7 +82,13 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   pivots.yokeport.rotation.order = pivots.yokestar.rotation.order = 'ZXY'
   fromStern.position.x = STERN
   model.position.x = -STERN
-  model.add(outer, inner)
+  model.add(outer, inner, passage, hatchway, plug)
+  hatchway.add(lid)
+  lid.position.copy(LID)
+  plug.position.set(HATCH.x, HATCH.y, 0)
+  plug.renderOrder = -9
+  plug.userData.slight = true
+  passage.visible = inner.visible = plug.visible = false
   fromStern.add(model)
   boat.add(fromStern)
   root.add(boat, deepWater.group)
@@ -82,7 +96,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   washed.uWay = { value: 0 }
   washed.uRun = { value: ship.run }
   const sea = openWater(model), flat = Array(4).fill(0)
-  const aboardWater = { ...sea, depthOver(from) { return below ? -1 : sea.depthOver.call(sea, from) } }
+  const aboardWater = { ...sea, depthOver(from) { return ship.aboard && way.below ? -1 : sea.depthOver.call(sea, from) } }
 
   const outOf = (x, y, z) => model.localToWorld(point.set(x, y, z))
   function throwUp(kind, size, spread, vx, vy, vz) {
@@ -194,18 +208,58 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   }
 
   function goBelow(dt) {
-    const wanted = ship.order > 0 ? ship.deep > BELOW_AT || below : ship.deep > ABOVE_AT
-    shut = clamp(shut + (wanted !== below ? dt : -dt) / SECONDS_TO_CLIMB, 0, 1)
-    if (wanted !== below && (shut === 1 || !ship.aboard)) {
-      below = wanted
-      eye.copy(below ? CONN : COCKPIT)
+    const down = ship.order > 0 || ship.deep > ABOVE_AT
+    if (ship.aboard) way.go(down, ship.deep, dt)
+    else way.settle(down)
+    showWhatIsSeen()
+    if (way.heard.clang) sound.chime('clang', clang, 0.55 * way.heard.clang, 3200)
+    if (way.heard.tread) sound.chime(way.heard.tread, way.heard.tread === 'rung' ? rung : footfall, 0.16, 2600)
+    return framing.indoors
+  }
+
+  function showWhatIsSeen() {
+    const aboard = Boolean(ship.aboard), { below, ajar, height } = way, indoors_ = aboard && below, sealed = ajar === 0
+    framing.indoors = framing.shutIn = indoors_
+    framing.hatchShut = indoors_ && sealed
+    outer.visible = !(indoors_ && sealed)
+    for (const part of hullParts) part.visible = !indoors_
+    passage.visible = aboard && (below || !sealed)
+    plug.visible = aboard && !below && !sealed
+    inner.visible = indoors_ && height < IN_THE_ROOM
+    hatchway.visible = !indoors_ || eye.x > SEES_THE_SCREENS
+    lid.rotation.z = -1.62 * ajar
+    for (const { part, outdoors, indoors } of lidParts) part.material = indoors_ ? indoors : outdoors
+    wayLight.uAjar.value = ajar
+  }
+
+  function furnishTheWay(ladderway) {
+    const apart = [], signs = paintSigns()
+    ladderway.traverse(part => {
+      if (!part.isMesh) return
+      const { name } = part.material
+      if (name === 'blind' || name === 'coaming' || name.startsWith('lid')) apart.push(part)
+    })
+    ladderway.updateMatrixWorld(true)
+    for (const part of apart) {
+      part.matrixWorld.decompose(part.position, part.quaternion, part.scale)
+      part.removeFromParent()
     }
-    const inside = Boolean(ship.aboard) && below
-    framing.indoors = inside
-    outer.visible = !inside
-    inner.visible = inside
-    renderer.toneMappingExposure = ship.aboard ? 1 - smoothstep(shut, 0, 1) : 1
-    return inside
+    dress(ladderway, true, {}, waySkin, { facing: screens.labels, sign: signs })
+    ladderway.traverse(part => { if (part.isMesh) part.renderOrder = -10 })
+    passage.add(ladderway)
+    for (const part of apart) {
+      const { name } = part.material
+      if (name === 'blind') continue
+      lidParts.push({ part, outdoors: waySkin(name), indoors: waySkin(name, { inside: true }) })
+      Object.assign(part, { castShadow: true, receiveShadow: true, frustumCulled: false })
+      if (name === 'coaming') {
+        hatchway.add(part)
+        continue
+      }
+      part.position.x -= LID.x + LID.bakedAside.x
+      part.position.y -= LID.y + LID.bakedAside.y
+      lid.add(part)
+    }
   }
 
   function makeNoise(dt, inside) {
@@ -240,16 +294,18 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   return {
     ship, washed, root, model: fromStern, aboardWater,
     get slam() { return slam },
-    get enclosed() { return ship.aboard && below ? 1 : 0 },
+    get enclosed() { return ship.aboard ? smoothstep(-way.height, -10.9, -INDOORS) * (1 - 0.45 * way.ajar) : 0 },
+    get covered() { return ship.aboard && way.below && way.ajar === 0 ? 1 : -1 },
     keepDry({ uToShelter, uShelter }) {
+      const { aside, reach } = way.height > ROOM.high[1] ? shelters.ladder : shelters.deck
       model.updateWorldMatrix(true, false)
       uToShelter.value.copy(model.matrixWorld).invert().premultiply(aside)
       uShelter.value.set(reach.x, reach.y, reach.z, 1)
     },
     async load() {
       const models = new GLTFLoader().setPath('submarine/').setMeshoptDecoder(MeshoptDecoder), moving = Object.fromEntries(Object.keys(pivots).map(name => [name, []]))
-      const [{ scene: shell }, { scene: room }, ...light] = await Promise.all([models.loadAsync('submarine.glb'), models.loadAsync('room.glb'), ...['day', 'lamps', 'room-lamps'].map(name => loadPicture(renderer, name))])
-      ;[worn.uDay.value, worn.uLamps.value, indoors.uLamps.value] = light
+      const [{ scene: shell }, { scene: room }, { scene: ladderway }, ...light] = await Promise.all([...['submarine', 'room', 'access'].map(name => models.loadAsync(`${name}.glb`)), ...['day', 'lamps', 'room-lamps', 'access-day', 'access-lamps'].map(name => loadPicture(renderer, name))])
+      ;[worn.uDay.value, worn.uLamps.value, indoors.uLamps.value, wayLight.uDay.value, wayLight.uLamps.value] = light
       indoors.uDay.value = light[2]
       dress(shell, false, moving)
       dress(room, true, moving)
@@ -268,10 +324,12 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       dial.material = skin('plate', { print: compass })
       outer.add(shell, createLamps(LAMPS, running), createLamps(BEACON, blinking))
       inner.add(room, ...screens.parts)
+      furnishTheWay(ladderway)
+      shell.traverse(part => { if (part.isMesh && !TUB.has(part.material.name)) hullParts.push(part) })
       for (const name of Object.keys(pivots)) (name.startsWith('yoke') ? inner : outer).add(pivots[name])
       model.updateMatrixWorld(true)
       for (const [name, parts] of Object.entries(moving)) for (const part of parts) pivots[name].attach(part)
-      inner.visible = false
+      hullParts.push(...outer.children.filter(part => part !== shell))
       sounder = createSounder(renderer, boat, model)
       return { hull: { ...LINES, kind: 'submarine' }, deck: { undecked: true, cell: 1, start: 0, columns: 2, rows: 2, top: flat, below: flat, hooded: flat } }
     },
@@ -284,14 +342,12 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       ship.renew()
       deepWater.clear()
       for (const name of Object.keys(raised)) raised[name] = 1
-      below = false
-      shut = streaming = lastOrder = 0
+      streaming = lastOrder = 0
       alarm = 9
-      eye.copy(COCKPIT)
+      way.settle(false)
     },
     release() {
-      renderer.toneMappingExposure = 1
-      framing.indoors = false
+      framing.indoors = framing.shutIn = framing.hatchShut = false
       periscope.release()
       for (const [name, render] of Object.entries({ klaxon, rush, hum, thrum })) sound.motor(name, render, 0, 1, 1000)
     },
@@ -303,7 +359,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       drowned = camera.position.y < seenHeight(camera.position.x, camera.position.z) - 0.3 && (!ship.aboard || ship.under > 0.9)
       framing.water.clarity = clamp(0.85 / heardFrom, 0.0016, CLARITY)
       deepWater.see(camera, height)
-      if (ship.aboard && below) {
+      if (inner.visible && eye.x < SEES_THE_SCREENS) {
         root.visible = false
         periscope.look(scene, worn.uTime.value, 1 / 60)
         root.visible = true

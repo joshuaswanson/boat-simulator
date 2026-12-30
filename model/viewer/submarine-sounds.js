@@ -39,6 +39,23 @@ export function thrum(rate) {
   })
 }
 
+function struck(rate, seconds, partials, thud, seed) {
+  const roll = noise(seed), out = new Float32Array(Math.round(rate * seconds))
+  let low = 0
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate
+    low += (roll() - low) * thud.tone
+    out[i] = low * thud.loud * Math.exp(-t / thud.fades)
+    for (const [pitch, loud, fades] of partials) out[i] += loud * Math.sin(2 * Math.PI * pitch * t) * Math.exp(-t / fades) * (1 - Math.exp(-t * 900))
+    out[i] *= Math.min((seconds - t) * 12, 1)
+  }
+  return out
+}
+
+export const clang = rate => struck(rate, 2.2, [[71, 0.36, 0.22], [138, 0.24, 0.30], [223, 0.16, 0.55], [391, 0.10, 0.62], [618, 0.06, 0.44], [977, 0.035, 0.30], [1530, 0.02, 0.16]], { tone: 0.14, loud: 1.5, fades: 0.07 }, 71)
+export const rung = rate => struck(rate, 0.6, [[310, 0.07, 0.09], [742, 0.05, 0.12], [1385, 0.025, 0.08]], { tone: 0.20, loud: 0.7, fades: 0.030 }, 131)
+export const footfall = rate => struck(rate, 0.4, [[64, 0.22, 0.05], [112, 0.10, 0.04]], { tone: 0.08, loud: 0.9, fades: 0.035 }, 173)
+
 export function klaxon(rate) {
   return looped(rate, 1, t => {
     const saw = f => 2 * ((f * t) % 1) - 1

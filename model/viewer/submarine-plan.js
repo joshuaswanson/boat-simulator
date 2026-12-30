@@ -5,6 +5,7 @@ export const STERN = LINES.stern, STEM = STERN + LINES.length, AXIS = -4.4, GIRT
 export const PERISCOPE = 13.8, DEEPEST = 90
 export const COCKPIT = { x: 38.75, y: 11.38, z: 0 }
 export const ROOM = { low: [28.8, -3.0, -4.15], high: [38.6, -0.58, 4.15] }, CONN = { x: 33.35, y: ROOM.low[1] + 1.84, z: 0 }
+export const HATCH = { x: 39.2, y: 9.5, r: 0.345 }, LID = { x: 39.61, y: 9.645, z: 0, bakedAside: { x: -0.86, y: 0.50 } }
 export const VENTS = [72.6, 59.6, -51.0, -57.6].flatMap(x => [-0.95, 0.95].map(z => ({ x, z })))
 export const SCREW = { x: -83.9, y: AXIS, z: 0 }
 export const HINGES = { rudders: { x: -76.43, y: AXIS, z: 0 }, planes: { x: -76.43, y: AXIS, z: 0 }, sailplanes: { x: 36.4, y: 6.9, z: 0 }, yokeport: { x: 36.86, y: ROOM.low[1] + 0.98, z: -0.98 }, yokestar: { x: 36.86, y: ROOM.low[1] + 0.98, z: 0.98 } }

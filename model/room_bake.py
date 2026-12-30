@@ -68,6 +68,53 @@ def unwrap(whole, longest=0.26):
     print("UNWRAP grew", np.median(step(after) / np.maximum(step(spots), 1e-9)))
 
 
+def drop_unlit(whole, light, outdoors, dimmest=2e-6):
+    """deletes the faces that no lamp reaches, which nobody indoors can see either, but keeps the materials that also show `outdoors`"""
+    mesh, size = whole.data, light.shape[0]
+    spots = np.empty(len(mesh.loops) * 2, np.float32)
+    mesh.uv_layers["light"].uv.foreach_get("vector", spots)
+    spots = spots.reshape(-1, 2)
+    first, count = np.empty(len(mesh.polygons), np.int32), np.empty(len(mesh.polygons), np.int32)
+    mesh.polygons.foreach_get("loop_start", first)
+    mesh.polygons.foreach_get("loop_total", count)
+    owner = np.repeat(np.arange(len(first)), count)
+    middle = np.stack([np.bincount(owner, spots[:, k]) / count for k in (0, 1)], axis=1)
+    after = np.arange(len(spots)) + 1
+    after[first + count - 1] = first
+    texels = np.abs(np.bincount(owner, spots[:, 0] * spots[after, 1] - spots[after, 0] * spots[:, 1])) / 2 * size ** 2
+    around = light
+    for step, axis in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
+        around = np.maximum(around, np.roll(around, step, axis))
+
+    def brightest_of(light):
+        """looks at about four spots for every texel a face covers"""
+        many = np.ceil(4 * np.repeat(texels / count, count)).astype(np.int64) + 3
+        corner = np.repeat(np.arange(len(many)), many)
+        turn = np.arange(len(corner)) - np.repeat(np.cumsum(many) - many, many)
+        u, v = np.sqrt((turn * 0.7548776662 + 0.5) % 1)[:, None], ((turn * 0.5698402910 + 0.5) % 1)[:, None]
+        edge = spots[corner] * (1 - v) + spots[after[corner]] * v
+        at = np.clip(((middle[owner[corner]] * (1 - u) + edge * u) * size).astype(int), 0, size - 1)
+        out = np.zeros(len(first))
+        np.maximum.at(out, owner[corner], light[size - 1 - at[:, 1], at[:, 0]])
+        return out
+
+    small = texels < 12
+    spared = np.array([slot.material.name in outdoors for slot in whole.material_slots])
+    wears = np.empty(len(first), np.int32)
+    mesh.polygons.foreach_get("material_index", wears)
+    lit, doubtful = spared[wears] | (brightest_of(light) >= dimmest), small & (brightest_of(around) >= dimmest)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.ensure_lookup_table()
+    beside_lit = {face.index for k in np.flatnonzero(lit) for v in bm.faces[k].verts for face in v.link_faces if small[face.index]}
+    unlit = [face for face in bm.faces if not lit[face.index] and not doubtful[face.index] and face.index not in beside_lit]
+    print("UNLIT", len(unlit), "of", len(first), "holding", round(sum(texels[face.index] for face in unlit) / texels.sum(), 2), "of the picture")
+    bmesh.ops.delete(bm, geom=unlit, context="FACES")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.uv_layers.active = mesh.uv_layers["light"]
+
+
 def assemble(name, parts, colours=COLOURS, tiles=TILES):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for part in parts:
@@ -80,7 +127,25 @@ def assemble(name, parts, colours=COLOURS, tiles=TILES):
     return whole
 
 
-def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES, samples=160, clear=()):
+def scout(whole, size=2048):
+    """a quick bake of the lamps alone, to learn which faces are ever lit"""
+    image = bpy.data.images.new("scout", size, size, float_buffer=True)
+    for slot in whole.material_slots:
+        nodes = slot.material.node_tree.nodes
+        node = nodes.new("ShaderNodeTexImage")
+        node.name, node.image = "bake", image
+        nodes.active = node
+    lamp = bpy.data.materials["lamp"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"]
+    lamp.default_value, bpy.context.scene.cycles.samples = 5, 48
+    only(whole)
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, margin=2, margin_type="EXTEND")
+    lamp.default_value = 0
+    out = np.empty(size * size * 4, np.float32)
+    image.pixels.foreach_get(out)
+    return out.reshape(size, size, 4)[::-1, :, :3].max(axis=2)
+
+
+def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES, samples=160, clear=(), outdoors=None):
     whole = assemble(name, parts, colours, tiles)
     if mode == "count":
         return
@@ -114,6 +179,12 @@ def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES, samples
     light = whole.data.uv_layers.new(name="light")
     whole.data.uv_layers.active = light
     unwrap(whole)
+    if outdoors is not None:
+        for slot in whole.material_slots:
+            slot.material.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 0
+        ramp.inputs["To Min"].default_value = ramp.inputs["To Max"].default_value = 0
+        drop_unlit(whole, scout(whole), outdoors)
+        unwrap(whole)
     loose = [set_free(whole, name, *seat) for name, seat in moving.items()]
     only(whole, *loose)
     bpy.context.view_layer.objects.active = whole

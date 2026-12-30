@@ -21,6 +21,7 @@ HATCHES, PAIR = [18.6 - 4.0 * k for k in range(12)], 1.66
 SCREW, BLADE = V((-83.9, 0, AXIS)), 3.05
 TAIL, FLAP = -72.4, -76.4
 WELL = (38.0, 39.9, 0.66, 9.55)
+BRIDGE_HATCH, HATCH_RIM = (39.2, 0.0), 0.345
 PLANE = V((36.4, 0, 6.9))
 
 
@@ -338,11 +339,18 @@ def cockpit():
     walls = [V((x0, -half, 0)), V((x1, -half, 0)), V((x1, half, 0)), V((x0, half, 0))]
     for a, b in zip(walls, walls[1:] + walls[:1]):
         f.add("tub", [a + UP * floor_, b + UP * floor_, b + UP * SAIL_TOP, a + UP * SAIL_TOP], [[3, 2, 1, 0]])
-    f.add("iron", [p + UP * floor_ for p in walls], [[0, 1, 2, 3]])
+    plate("iron", [(p.x, p.y) for p in walls], floor_, [circle(*BRIDGE_HATCH, HATCH_RIM, 56)])
+    clear = HATCH_RIM + 0.10
+    def spans(off, low, high, about=0.0):
+        near = math.sqrt(max(clear ** 2 - off ** 2, 0))
+        return [(a, b) for a, b in (((low, about - near), (about + near, high)) if near else ((low, high),)) if b - a > 0.05]
     for x in np.arange(x0 + 0.05, x1, 0.075):
-        f.box("matting", (x, 0, floor_ + 0.02), (0.035, 2 * half - 0.04, 0.03), 0.008, 1)
+        for a, b in spans(x - BRIDGE_HATCH[0], 0.02 - half, half - 0.02):
+            f.box("matting", (x, (a + b) / 2, floor_ + 0.02), (0.035, b - a, 0.03), 0.008, 1)
     for y in np.arange(-half + 0.1, half, 0.24):
-        f.box("matting", (c.x, y, floor_ + 0.012), (x1 - x0 - 0.04, 0.03, 0.022), 0.006, 1)
+        for a, b in spans(y, x0 + 0.02, x1 - 0.02, BRIDGE_HATCH[0]):
+            f.box("matting", ((a + b) / 2, y, floor_ + 0.012), (b - a, 0.03, 0.022), 0.006, 1)
+    f.torus("matting", (*BRIDGE_HATCH, floor_ + 0.018), UP, clear, 0.016, 56, 8)
     for s in SIDES:
         for x in np.arange(x0 + 0.24, x1, 0.47):
             f.box("tub", (x, s * (half - 0.03), (floor_ + SAIL_TOP) / 2 - 0.05), (0.05, 0.06, SAIL_TOP - floor_ - 0.1), 0.012, 1)
@@ -369,8 +377,6 @@ def cockpit():
     f.box("iron", (x1 - 0.05, -0.44, SAIL_TOP - 0.36), (0.10, 0.18, 0.28), 0.02, 2)
     f.cable("cable", [(x1 - 0.10, -0.44, SAIL_TOP - 0.46), (x1 - 0.20, -0.42, SAIL_TOP - 0.72), (x1 - 0.13, -0.30, SAIL_TOP - 0.80), (x1 - 0.09, -0.24, SAIL_TOP - 0.36)], 0.009, 6, 8)
     f.box("rubber", (x1 - 0.10, -0.26, SAIL_TOP - 0.33), (0.045, 0.055, 0.20), 0.018, 2)
-    f.lathe("brass", (x0 + 0.30, 0, floor_ + 0.02), (x0 + 0.30, 0, floor_ + 0.06), [(0.33, 0), (0.33, 0.6), (0.30, 1), (0.02, 1)], 36)
-    f.box("steel", (x0 + 0.30, 0, floor_ + 0.09), (0.30, 0.035, 0.025), 0.008, 1)
     rail = 1.02
     posts = [(x0 - 0.18, 0.92), (x0 - 1.05, 0.92), (x0 - 1.9, 0.86)]
     for s in SIDES:

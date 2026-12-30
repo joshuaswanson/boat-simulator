@@ -483,8 +483,10 @@ function dive(aboardWater) {
   return depth
 }
 
+const seesOut = () => !((ship.deep ?? 0) > PITCH_DARK)
 function drawScene() {
-  sky.mesh.visible = sea.mesh.visible = !((ship.deep ?? 0) > PITCH_DARK)
+  sky.mesh.visible = seesOut() && !(aboard && framing.hatchShut)
+  sea.mesh.visible = seesOut() && !(aboard && framing.shutIn)
   renderer.render(scene, aboard ? helm.camera : camera)
   if (!onDrawn) return
   holdPicture()
@@ -596,6 +598,7 @@ async function start() {
       if (framing.indoors) lens.dry()
       else lens.update(paused ? 0 : dt, depth, helm.camera, rain)
       spray.resize(renderer.domElement.height, helm.camera.fov)
+      sky.mesh.visible = sea.mesh.visible = seesOut()
       vessel.sound(helm.camera)
       return drawScene()
     }

@@ -10,6 +10,7 @@ from room_bake import assemble, bake, look
 from room_kit import COLOURS as ROOM_COLOURS, handset, mug, room
 
 AFT, FORE, HALF, FLOOR, TALL = 28.8, 38.6, 4.15, -3.0, 2.42
+DOOR = (-2.62, 0.74, 0.10, 2.02)
 SIDES, UP, AHEAD = (1, -1), V((0, 0, 1)), V((1, 0, 0))
 z = lambda h: FLOOR + h
 COLOURS = {k: ROOM_COLOURS[k] for k in ("leather", "rubber", "plastic", "steel", "brass", "red", "yellow", "orange", "green", "grey", "dark", "white", "glass", "bone")}
@@ -205,10 +206,23 @@ def shell():
             f.tube("frame", [p + V((0, -side * 0.055, -0.02)) for p in ring], 0.034, 6)
     f.add("floor", [V((x, y, z(0.002))) for x, y in ((AFT, -HALF), (FORE, -HALF), (FORE, HALF), (AFT, HALF))], [[0, 1, 2, 3]])
     f.add("ceiling", [V((x, y, z(TALL))) for x, y in ((AFT, -HALF), (FORE, -HALF), (FORE, HALF), (AFT, HALF))], [[3, 2, 1, 0]])
-    for x, order in ((AFT, 1), (FORE, -1)):
-        f.add("liner", [V((x, y, h)) for y, h in ((-HALF, z(0)), (HALF, z(0)), (HALF, z(TALL)), (-HALF, z(TALL)))], [[0, 1, 2, 3][::order]])
-    for x in (AFT + 0.015, FORE - 0.015):
-        f.box("dark", (x, 0, z(0.06)), (0.03, 2 * HALF, 0.12), 0.008, 1)
+    f.add("liner", [V((AFT, y, h)) for y, h in ((-HALF, z(0)), (HALF, z(0)), (HALF, z(TALL)), (-HALF, z(TALL)))], [[0, 1, 2, 3]])
+    y0, y1 = DOOR[0] - DOOR[1] / 2, DOOR[0] + DOOR[1] / 2
+    for a, b, low, high in ((-HALF, y0, 0, TALL), (y1, HALF, 0, TALL), (y0, y1, DOOR[3], TALL)):
+        f.box("liner", (FORE + 0.02, (a + b) / 2, z((low + high) / 2)), (0.04, b - a, high - low), 0.001, 1)
+    f.box("dark", (AFT + 0.015, 0, z(0.06)), (0.03, 2 * HALF, 0.12), 0.008, 1)
+    for a, b in ((-HALF, y0 - 0.05), (y1 + 0.05, HALF)):
+        f.box("dark", (FORE - 0.015, (a + b) / 2, z(0.06)), (0.03, b - a, 0.12), 0.008, 1)
+
+
+def doorway():
+    """the way forward to the bridge ladder, framed round its opening"""
+    middle, tall = (DOOR[2] + DOOR[3]) / 2, DOOR[3] - DOOR[2]
+    with f.wall((FORE, DOOR[0], z(middle)), (0, -1, 0), UP):
+        f.surround("frame", (0, 0, 0), DOOR[1] - 0.06, tall - 0.06, 0.10, [(0.0, -0.040), (0.0, 0.040), (0.008, 0.048), (0.052, 0.048), (0.060, 0.040), (0.060, 0.0)], 10)
+        f.surround("rubber", (0, 0, 0), DOOR[1] - 0.04, tall - 0.04, 0.10, [(0.0, 0.046), (0.004, 0.056), (0.014, 0.056), (0.018, 0.046)], 10)
+        for v in (-0.55, 0.0, 0.55):
+            f.box("steel", (-DOOR[1] / 2 - 0.005, v, 0.052), (0.07, 0.05, 0.028), 0.008, 2)
 
 
 def overhead():
@@ -337,7 +351,7 @@ def ship_control():
             for c in range(3):
                 lampholder(u - 0.10 + 0.10 * c, 1.62, ("litGreen", "litAmber", "litRed")[c])
                 tag(u - 0.10 + 0.10 * c, 1.585, 0.016, 0.005)
-        for u, v, w, h in ((-2.62, 1.30, 0.74, 0.70), (-2.62, 0.52, 0.74, 0.72), (2.62, 1.30, 0.74, 0.70), (2.62, 0.52, 0.74, 0.72)):
+        for u, v, w, h in ((-2.62, 1.30, 0.74, 0.70), (-2.62, 0.52, 0.74, 0.72)):
             f.box("desk", (u, v, 0.09), (w, h, 0.18), 0.015, 2)
             with f.wall((u, v, 0.182), (1, 0, 0), (0, 1, 0)):
                 bank(0, 0, w - 0.03, h - 0.03)
@@ -413,7 +427,7 @@ def attack_consoles():
         f.box("desk", (x, y + 0.24, z(1.98)), (1.06, 0.46, 0.30), 0.02, 2)
         with f.wall((x, y + 0.475, z(1.98)), (-1, 0, 0), UP):
             bank(0, 0, 0.98, 0.24)
-        if k % 2 == 0:
+        if k in (0, 2):
             seat(x, y + 1.46, -90)
 
 
@@ -529,7 +543,7 @@ def plotting():
                     f.torus("steel", (0, v, 0.10), (0, 1, 0), 0.0725, 0.005, 32, 6)
 
 
-PARTS = (shell, overhead, ship_control, ballast_control, attack_consoles, periscopes, plotting)
+PARTS = (shell, doorway, overhead, ship_control, ballast_control, attack_consoles, periscopes, plotting)
 VIEWS = {"scopes": ((33.35, 0.15, z(1.75)), (31.0, 0.05, z(1.45)), 28), "chair": ((34.6, 0.2, z(1.55)), (36.4, 0.95, z(0.75)), 34), "conn": ((33.45, 0, z(CONN + 1.70)), (38.6, 0, z(1.30)), 20), "port": ((33.2, -1.0, z(1.8)), (36.0, 4.0, z(1.1)), 20), "starboard": ((33.2, 1.0, z(1.8)), (36.0, -4.0, z(1.1)), 20), "aft": ((36.6, 0.0, z(1.75)), (29.0, 0.1, z(1.2)), 20), "panel": ((36.0, 0.0, z(1.45)), (38.4, 0, z(1.15)), 24)}
 
 

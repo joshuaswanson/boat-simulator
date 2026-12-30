@@ -23,7 +23,7 @@
     "airboat": "node solid.mjs /tmp/lv1/airboat-raw.glb ../viewer/airboat/airboat.glb",
     "seaplane": "node solid.mjs /tmp/lv1/seaplane-raw.glb ../viewer/seaplane/seaplane.glb",
     "raft": "node solid.mjs /tmp/lv1/raft-raw.glb ../viewer/raft/raft.glb",
-    "submarine": "node solid.mjs /tmp/lv1/submarine-raw.glb ../viewer/submarine/submarine.glb && node solid.mjs /tmp/lv1/submarine-room-raw.glb ../viewer/submarine/room.glb",
+    "submarine": "node solid.mjs /tmp/lv1/submarine-raw.glb ../viewer/submarine/submarine.glb && node solid.mjs /tmp/lv1/submarine-room-raw.glb ../viewer/submarine/room.glb && node solid.mjs /tmp/lv1/submarine-access-raw.glb ../viewer/submarine/access.glb",
     "yellowsub": "node solid.mjs /tmp/lv1/yellowsub-raw.glb ../viewer/yellowsub/yellowsub.glb && node solid.mjs /tmp/lv1/yellowsub-room-raw.glb ../viewer/yellowsub/cabin.glb",
     "galleon": "node solid.mjs /tmp/lv1/galleon-raw.glb ../viewer/galleon/galleon.glb",
     "titanic": "node solid.mjs /tmp/lv1/titanic-raw.glb ../viewer/titanic/titanic.glb && node solid.mjs /tmp/lv1/titanic-bridge-raw.glb ../viewer/titanic/bridge.glb",

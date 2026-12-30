@@ -430,5 +430,5 @@ export function mountScreens(facing, skinFor, periscope) {
     part.frustumCulled = false
     return part
   })
-  return { parts, compass: maps.heading, draw }
+  return { parts, compass: maps.heading, labels: maps.labels, draw }
 }

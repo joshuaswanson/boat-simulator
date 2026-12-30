@@ -35,7 +35,7 @@ function openAudio(files) {
     loops[name] = { source, gain, pan }
   })
   for (const name of SHOTS) decode(name).then(buffer => { shots[name] = buffer })
-  return { context, master, air, loops, shots, motors: {} }
+  return { context, master, air, loops, shots, underway: {}, motors: {} }
 }
 
 export function createSound(button) {
@@ -82,6 +82,11 @@ export function createSound(button) {
     loop.gain.gain.setTargetAtTime(level * hush, now, ease)
     loop.source.playbackRate.setTargetAtTime(rate, now, ease)
     loop.pan.pan.setTargetAtTime(pan, now, ease)
+  }
+  const keep = (name, samples) => {
+    const { context, shots } = audio
+    shots[name] = context.createBuffer(1, samples.length, context.sampleRate)
+    shots[name].copyToChannel(samples, 0)
   }
   const play = (name, { level, rate = 1, delay = 0, pan = 0, cutoff = 20000 }) => {
     if (audio?.context.state !== 'running' || !audio.shots[name]) return
@@ -177,14 +182,19 @@ export function createSound(button) {
       source.playbackRate.setTargetAtTime(rate, now, 0.06)
       filter.frequency.setTargetAtTime(cutoff, now, 0.1)
     },
+    /** works out a long sound one step per call and tells once it can be played */
+    prepared(name, steps) {
+      if (audio?.context.state !== 'running') return false
+      const { context, shots, underway } = audio
+      if (shots[name]) return true
+      const { done, value } = (underway[name] ??= steps(context.sampleRate)).next()
+      if (done) keep(name, value)
+      return done
+    },
     chime(name, render, level, cutoff) {
       if (audio?.context.state !== 'running') return
       const { context, master, shots } = audio, source = context.createBufferSource(), gain = context.createGain(), filter = context.createBiquadFilter()
-      if (!shots[name]) {
-        const samples = render(context.sampleRate)
-        shots[name] = context.createBuffer(1, samples.length, context.sampleRate)
-        shots[name].copyToChannel(samples, 0)
-      }
+      if (!shots[name]) keep(name, render(context.sampleRate))
       source.buffer = shots[name]
       gain.gain.value = level
       filter.type = 'lowpass'

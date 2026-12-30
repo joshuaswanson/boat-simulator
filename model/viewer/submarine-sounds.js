@@ -63,21 +63,27 @@ export function klaxon(rate) {
   })
 }
 
-export function ping(rate) {
+/** one ring or echo at a time, so that it can be worked out over many frames */
+export function* ping(rate) {
   const roll = noise(97), TAU = 2 * Math.PI, out = new Float32Array(Math.round(rate * 5.5))
   const ring = (after, loud, pitch, fades, swells) => {
     const from = Math.round(after * rate)
-    for (let i = 0; from + i < out.length; i++) {
+    for (let i = 0; from + i < out.length && i < 8 * fades * rate; i++) {
       const t = i / rate, turn = TAU * pitch * (t + 0.0012 * Math.exp(-9 * t))
       out[from + i] += loud * (1 - Math.exp(-t / swells)) * Math.exp(-t / fades) * (Math.sin(turn) + 0.10 * Math.sin(2 * turn) + 0.03 * Math.sin(3.01 * turn))
     }
   }
   ring(0, 0.42, 1180, 0.34, 0.004)
+  yield
   for (let k = 0; k < 26; k++) {
     const late = (k + 1 + 0.6 * roll()) * 0.055
     ring(late, 0.075 * Math.exp(-late * 1.3), 1180 * (1 + 0.004 * roll()), 0.45, 0.05)
+    yield
   }
-  for (let k = 0; k < 5; k++) ring(2.35 + 0.07 * k + 0.02 * roll(), 0.022, 1168 * (1 + 0.003 * roll()), 0.38, 0.07)
+  for (let k = 0; k < 5; k++) {
+    ring(2.35 + 0.07 * k + 0.02 * roll(), 0.022, 1168 * (1 + 0.003 * roll()), 0.38, 0.07)
+    yield
+  }
   const last = Math.round(rate * 0.4)
   for (let i = 0; i < last; i++) out[out.length - 1 - i] *= i / last
   return out

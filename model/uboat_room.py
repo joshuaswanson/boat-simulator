@@ -1,4 +1,4 @@
-"""Builds the U-boat's conning-tower compartment and control room and writes /tmp/lv1/uboat-room-raw.glb and /tmp/lv1/uboat-room_light.npy.
+"""Builds the U-boat's conning-tower compartment and control room and writes /tmp/lv1/uboat-room-raw.glb and /tmp/lv1/uboat-room_light.npy, which light_smooth.py then clears of noise.
 Run: blender -b --factory-startup --python uboat_room.py -- look|draft|final [views]"""
 import sys
 from pathlib import Path
@@ -12,7 +12,7 @@ from yellowsub import hoop
 from yellowsub_room import pipe
 
 AFT, AHEAD, FLOOR, AXIS, BORE = -1.2, 6.0, -2.23, -1.87, 2.28
-LOW, HIGH, STERNMOST = 0.62, 2.70, 0.92
+LOW, HIGH, STERNMOST, COLLAR = 0.62, 2.70, 0.92, 0.25
 over = lambda y, r=BORE: AXIS + math.sqrt(max(r * r - y * y, 0))
 z = lambda h: FLOOR + h
 WHITE = (0.60, 0.58, 0.50)
@@ -98,6 +98,9 @@ def shell():
         for k, (r0, r1, w) in enumerate(((BORE - 0.075, BORE + 0.01, 0.007), (BORE - 0.087, BORE - 0.073, 0.032))):
             if abs(x - HATCH.x) < HATCH_BORE + 0.10:
                 spans = (np.linspace(-foot, -0.21, 30), np.linspace(0.21, foot, 30))
+            elif abs(x - SKY.x) < COLLAR - 0.04:
+                butts = math.asin((math.sqrt(COLLAR ** 2 - (abs(x - SKY.x) + 0.032) ** 2) - 0.012) / BORE)
+                spans = (np.linspace(-foot, -butts, 32), np.linspace(butts, foot, 32))
             else:
                 spans = (np.linspace(-foot, foot, 64),)
             for span in spans:
@@ -281,7 +284,10 @@ def scopes():
         f.lathe("wall", (x, 0, FLOOR), (x, 0, over(0) + 0.02), [(r + 0.05, 0), (r + 0.05, 0.015), (r, 0.03), (r, 0.95), (r + 0.05, 0.965), (r + 0.05, 1)], 48)
         for h in (0.9, 1.8):
             f.lathe("rib", (x, 0, z(h)), (x, 0, z(h + 0.05)), [(r, 0), (r + 0.022, 0.1), (r + 0.022, 0.9), (r, 1)], 48)
-    f.lathe("grey", (SKY.x, 0, over(0) + 0.01), (SKY.x, 0, over(0) - 0.18), [(0.24, 0), (0.24, 0.25), (0.16, 0.4), (0.14, 0.9), (0.092, 1), (0.092, 0.6)], 44)
+    f.lathe("grey", (SKY.x, 0, over(0) + 0.01), (SKY.x, 0, over(0) - 0.25), [(COLLAR - 0.01, 0), (COLLAR - 0.01, 0.38), (COLLAR, 0.40), (COLLAR, 0.50), (COLLAR - 0.006, 0.52), (0.165, 0.525), (0.150, 0.56), (0.140, 0.92), (0.128, 0.97), (0.092, 1), (0.092, 0.6)], 56)
+    for a in np.linspace(0.2, math.tau + 0.2, 10, endpoint=False):
+        p = V((SKY.x + 0.208 * math.cos(a), 0.208 * math.sin(a), over(0) - 0.124))
+        f.lathe("steel", p, p - UP * 0.016, [(0.017, 0), (0.017, 0.4), (0.012, 0.45), (0.012, 0.9), (0.009, 1)], 6)
     for s in SIDES:
         f.tube("steel", [(SKY.x, s * 0.17, over(0) - 0.05), (SKY.x, s * 0.17, z(0.03))], 0.008, 8)
 
@@ -560,6 +566,7 @@ def odds():
 
 PARTS = (shell, ends, ways_up, closed_lid, tower_shell, scopes, saddle, reckoner, hydroplanes, steering, blowing, vents, chart_table, pumps, overhead, odds)
 VIEWS = {
+    "gland": ((3.55, 0.45, z(1.6)), (4.28, 0, over(0) - 0.08), 26),
     "conn": ((3.30, 0.62, z(1.70)), (6.0, -0.4, z(1.35)), 17), "star": ((3.3, 0.8, z(1.7)), (3.9, -1.7, z(1.1)), 17), "port": ((2.9, -0.7, z(1.7)), (2.5, 1.7, z(1.0)), 17), "aft": ((4.9, 0.75, z(1.7)), (-1.0, -0.2, z(1.2)), 17), "tower": ((1.17, 0, LOW + 1.66), (3.6, -0.1, LOW + 1.40), 17), "side": ((2.5, 0.5, LOW + 1.62), (1.8, -0.8, LOW + 1.1), 17), "scope": ((3.6, 0.55, z(1.75)), (4.28, 0, z(1.6)), 20), "up": ((2.62, 0, z(1.4)), (2.72, 0, 3), 17), "drop": ((2.55, 0, 2.5), (2.75, 0, 0), 17),
 }
 
@@ -582,4 +589,4 @@ if __name__ == "__main__":
         picture_it(sys.argv[sys.argv.index("--") + 2:] or list(VIEWS))
     else:
         room.walls = {}
-        bake("uboat-room", PARTS, mode, {}, [], COLOURS, {}, samples=200, outdoors=tuple(COLOURS))
+        bake("uboat-room", PARTS, mode, {}, [], COLOURS, {}, samples=700, outdoors=tuple(COLOURS), daylit=False, packed_tight=True)

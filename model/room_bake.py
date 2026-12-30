@@ -145,7 +145,7 @@ def scout(whole, size=2048):
     return out.reshape(size, size, 4)[::-1, :, :3].max(axis=2)
 
 
-def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES, samples=160, clear=(), outdoors=None):
+def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES, samples=160, clear=(), outdoors=None, daylit=True, packed_tight=False):
     whole = assemble(name, parts, colours, tiles)
     if mode == "count":
         return
@@ -217,10 +217,11 @@ def bake(name, parts, mode, moving, views, colours=COLOURS, tiles=TILES, samples
         bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, margin=5, margin_type="EXTEND")
         out = np.empty(size * size * 4, np.float32)
         image.pixels.foreach_get(out)
-        return denoised(out.reshape(size, size, 4), f"clean-{kind}")[::-1, :, :3].mean(axis=2)
+        pixels = out.reshape(size, size, 4)
+        return (pixels if packed_tight else denoised(pixels, f"clean-{kind}"))[::-1, :, :3].mean(axis=2)
 
     ramp.inputs["To Min"].default_value, ramp.inputs["To Max"].default_value = 0.3, 1.0
-    daylight = baked("day")
+    daylight = baked("day") if daylit else np.zeros((size, size), np.float32)
     lamplight = np.zeros_like(daylight)
     if "lamp" in bpy.data.materials:
         links.remove(sky.inputs["Strength"].links[0])

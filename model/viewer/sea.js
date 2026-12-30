@@ -504,7 +504,7 @@ const RAIN_GLSL = /* glsl */`
     }
     return sum;
   }`
-const FROTH_GLSL = /* glsl */`
+export const FROTH_GLSL = /* glsl */`
   float lacy(vec2 p, float turn, float size) { return texture2D(uLace, mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * p / size).r; }
   float fizz(vec2 p, float amount, float far) {
     p += 0.05 * vec2(vnoise(p * 7.0), vnoise(p.yx * 7.0 + 40.0)) + 0.014 * vec2(vnoise(p * 31.0 + 9.0), vnoise(p.yx * 31.0));
@@ -515,7 +515,7 @@ const FROTH_GLSL = /* glsl */`
   }`
 
 export const RAIL_STATIONS = 17
-const hullGlsl = apart => /* glsl */`
+export const hullGlsl = apart => /* glsl */`
   uniform sampler2D uSheer, uHalf;
   uniform vec3 uHull;
   uniform mat4 uToBoat;
@@ -544,9 +544,32 @@ function keelOf({ length, bottom, top, columns, rows, half }) {
 
 export const lace = { value: foamLace() }
 
-let ripples, rings, farRings, shipRings
+export const ripples = { value: null }
+export const SEA_SKIN_GLSL = /* glsl */`
+  const vec2 WINDWARD = vec2(${WIND.x.toFixed(4)}, ${WIND.y.toFixed(4)});
+  vec2 rippling(vec2 world, float far) {
+    vec2 wind = WINDWARD, ripple = (texture2D(uRipples, world / 9.0 - wind * uTime * 0.14).xy - 0.502) * 0.8
+                + (texture2D(uRipples, world.yx / 3.1 - wind.yx * uTime * 0.30).yx - 0.502) * 0.7
+                + (texture2D(uRipples, world / 31.0 - wind * uTime * 0.06).xy - 0.502) * 0.6;
+    float gust = vnoise(world * 0.045 - wind * uTime * 0.5), detail = 1.0 - smoothstep(4.0, 16.0, far);
+    ripple *= mix(0.55, 1.25, gust) * mix(0.42, 1.0, min(uGale, 1.0));
+    vec2 fineRipple = (texture2D(uRipples, world / 1.07 - wind * uTime * 0.21).xy - 0.502) * 0.55 + (texture2D(uRipples, world.yx / 0.43 + wind.yx * uTime * 0.33).yx - 0.502) * 0.38;
+    ripple += fineRipple * detail * (0.22 + 0.9 * gust) * mix(0.85, 1.3, min(uGale, 1.0));
+    return ripple * mix(1.0, mix(0.05, 0.40, smoothstep(0.62, 0.95, gust)), uStill);
+  }
+  vec3 depths(float height, float facing, vec3 toEye, vec2 leaning) {
+    float crest = smoothstep(0.2, 2.6, height / max(uGale, 1.0));
+    vec3 deep = mix(vec3(0.010, 0.030, 0.038), vec3(0.022, 0.072, 0.074), crest);
+    deep = mix(deep, vec3(0.008, 0.050, 0.078), uFair * 0.8);
+    deep = mix(deep, vec3(0.009, 0.094, 0.168) * (0.70 + 0.62 * facing), uCalm);
+    deep *= clamp(1.0 + 3.2 * dot(leaning, uLight.xz), 0.5, 1.8);
+    float through = pow(max(dot(-toEye, normalize(vec3(uLight.x, 0.12, uLight.z))), 0.0), 2.0);
+    return deep + vec3(0.02, 0.115, 0.095) * crest * crest * (0.35 + 1.4 * through) * (1.0 - facing * 0.5);
+  }`
+
+let rings, farRings, shipRings
 export function createSea(hull, deck, light, washed, aboard, farthest) {
-  ripples ??= rippleSlopes()
+  ripples.value ??= rippleSlopes()
   rings ??= ringGrid(330, 420, growingRings(330, 2600))
   const small = hull.length < 6 && !GREAT_SHIPS[hull.kind], vast = hull.length > 100, ship = GREAT_SHIPS[hull.kind] ?? (vast ? GREAT_SHIPS.carrier : undefined)
   if (vast) farRings ??= farReachingRings()
@@ -556,7 +579,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
   const uniforms = {
     ...haze, ...clearness,
     ...washed, ...beneath, ...(small || ship ? nearby : {}), uImmersed: immersed, uSolid: { value: decks(deck) }, uSolidSpan: { value: new THREE.Vector4(deck.start - deck.cell / 2, -deck.cell * deck.rows / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows)) },
-    uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uStill: weather.uniforms.uStill, uCalm: weather.uniforms.uCalm, uLight: { value: light }, uRipples: { value: ripples }, uLace: lace, uHalf: { value: half },
+    uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uStill: weather.uniforms.uStill, uCalm: weather.uniforms.uCalm, uLight: { value: light }, uRipples: ripples, uLace: lace, uHalf: { value: half },
     uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uLifted: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
     uWave: { value: WAVES.map(w => new THREE.Vector4(w.x, w.z, w.k, w.amplitude)) },
     uBreaker: { value: new THREE.Vector4() }, uBreakerSize: { value: new THREE.Vector3(0, 6, 0) },
@@ -749,6 +772,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       uniform float uHurricane, uStill, uCalm, uOpenBow, uWakeWay, uWakeAhead;
       ${MURK_GLSL}
       uniform sampler2D uRipples, uLace, uSolid, uDrowned;
+      ${SEA_SKIN_GLSL}
       ${HULL_GLSL}
       uniform vec4 uSolidSpan;
       uniform vec4 uTrail[${TRAIL}];
@@ -896,20 +920,13 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         float far = length(toEye);
         toEye /= far;
 
-        vec2 ripple = (texture2D(uRipples, world / 9.0 - wind * uTime * 0.14).xy - 0.502) * 0.8
-                    + (texture2D(uRipples, world.yx / 3.1 - wind.yx * uTime * 0.30).yx - 0.502) * 0.7
-                    + (texture2D(uRipples, world / 31.0 - wind * uTime * 0.06).xy - 0.502) * 0.6;
-        float gust = vnoise(world * 0.045 - wind * uTime * 0.5);
-        ripple *= mix(0.55, 1.25, gust) * mix(0.42, 1.0, min(uGale, 1.0));
+        vec2 ripple;
         vec2 wakes = vec2(0.0);
         #ifdef ABOARD
           vec2 place = b.xz + 0.7 * b.yy;
           ripple = (texture2D(uRipples, place / 1.3 - uTime * vec2(0.17, 0.11)).xy - 0.502) * 0.62 + (texture2D(uRipples, place.yx / 0.61 + uTime * vec2(0.19, 0.27)).yx - 0.502) * 0.48 + (texture2D(uRipples, place / 0.23 - uTime * vec2(0.41, -0.33)).xy - 0.502) * 0.30;
         #else
-          float detail = 1.0 - smoothstep(4.0, 16.0, far);
-          vec2 fineRipple = (texture2D(uRipples, world / 1.07 - wind * uTime * 0.21).xy - 0.502) * 0.55 + (texture2D(uRipples, world.yx / 0.43 + wind.yx * uTime * 0.33).yx - 0.502) * 0.38;
-          ripple += fineRipple * detail * (0.22 + 0.9 * gust) * mix(0.85, 1.3, min(uGale, 1.0));
-          ripple *= mix(1.0, mix(0.05, 0.40, smoothstep(0.62, 0.95, gust)), uStill);
+          ripple = rippling(world, far);
           if (uCalm > 0.0 && uWakeWay > 0.25) wakes = wakeLean(vPos.xz);
           ripple += wakes;
         #endif
@@ -1009,6 +1026,9 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
 
         float facing = max(dot(n, toEye), 0.0);
         float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0) * mix(1.0, 0.55, smoothstep(20.0, 300.0, far));
+        #ifdef UNDECKED
+        if (!gl_FrontFacing && far < 20.0) fresnel *= 0.15;
+        #endif
         vec3 r = reflect(-toEye, n);
         r.y = abs(r.y) + 0.06;
         vec3 mirror = skyBase(normalize(r)) * 0.95;
@@ -1056,13 +1076,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
           }
           #endif
         #endif
-        float crest = smoothstep(0.2, 2.6, vPos.y / max(uGale, 1.0));
-        vec3 deep = mix(vec3(0.010, 0.030, 0.038), vec3(0.022, 0.072, 0.074), crest);
-        deep = mix(deep, vec3(0.008, 0.050, 0.078), uFair * 0.8);
-        deep = mix(deep, vec3(0.009, 0.094, 0.168) * (0.70 + 0.62 * facing), uCalm);
-        deep *= clamp(1.0 + 3.2 * dot(wakes, uLight.xz), 0.5, 1.8);
-        float through = pow(max(dot(-toEye, normalize(vec3(uLight.x, 0.12, uLight.z))), 0.0), 2.0);
-        deep += vec3(0.02, 0.115, 0.095) * crest * crest * (0.35 + 1.4 * through) * (1.0 - facing * 0.5);
+        vec3 deep = depths(vPos.y, facing, toEye, wakes);
         vec3 c = mix(deep, mirror, fresnel);
         float glint = pow(max(dot(normalize(uLight + toEye), n), 0.0), 220.0);
         #if defined(LEGS) || defined(SHIP)

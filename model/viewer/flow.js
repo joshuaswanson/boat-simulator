@@ -11,7 +11,6 @@ const SLUMP = 0.12
 const RIM = 1.05
 const TOSSED = 0.35
 const FRONT = 0.6
-const PLUNGING = 0.92
 const SHEET = 0.05
 export const DROP = 0.25
 const COCKPIT_DRAIN = 0.14
@@ -324,8 +323,9 @@ export class DeckFlow {
   }
 
   ease(up, sea) {
-    const { n, bed, depth, open, head, tilt, reach, reached, sunken, x, z, cell } = this, near = (this.undecked ? PLUNGING : FRONT) * cell, far = near * Math.SQRT2
+    const { n, bed, depth, open, head, tilt, reach, reached, sunken, x, z, cell } = this, near = FRONT * cell, far = near * Math.SQRT2
     for (let i = 0; i < this.count; i++) head[i] = bed[i] + depth[i]
+    if (this.undecked) return
     for (let g = 0; g < n; g++) {
       tilt[g] = (x[g] * up.x + z[g] * up.z) / up.y
       reach[g] = open[g] ? sea.at(x[g], z[g]) + tilt[g] : -Infinity

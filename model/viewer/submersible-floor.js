@@ -1,24 +1,24 @@
 import * as THREE from 'three'
 import { LAMPLIGHT_GLSL, SPECKLE_GLSL, lit } from './submersible-lamps.js'
+import { measureClearance } from './submersible-clearance.js'
+import { createLife } from './submersible-life.js'
+import { CRUST_GLSL, ENDING, OF_THE_DEEP, random, solid } from './submersible-matter.js'
 import { DEEPEST, SKIDS } from './submersible-plan.js'
 import { origin } from './sea.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
-const ACROSS = 128, CELLS = 640, CELL = ACROSS / CELLS, PATCH = 80, WIDE = PATCH * CELL, NEAR = 34, SEABED = DEEPEST - SKIDS, SHOWS_WITHIN = 90, ARRIVES_WITHIN = 260, VENT_AHEAD = 15
-const CLEAR = 0.030, SMOKE_LASTS = 11, PUFFS = 170, SILT = 900
+const ACROSS = 192, CELLS = 960, CELL = ACROSS / CELLS, PATCH = 80, WIDE = PATCH * CELL, NEAR = 34, SEABED = DEEPEST - SKIDS, SHOWS_WITHIN = 90, ARRIVES_WITHIN = 260
+const SMOKE_LASTS = 11, PUFFS = 170, SILT = 900
 const FIELDS = [
   { x: 30, z: 34, spires: [[0, 0, 7.4, 1.15], [2.1, 1.5, 4.3, 0.8], [-1.6, 2.2, 5.4, 0.85], [0.9, -2.3, 2.7, 0.6]] },
-  { x: 92, z: 50, spires: [[0, 0, 5.2, 1.0], [-2.2, -1.1, 6.6, 0.95], [1.9, -1.6, 3.1, 0.7]] },
-  { x: 56, z: 100, spires: [[0, 0, 8.6, 1.3], [2.5, 0.4, 4.9, 0.8], [0.4, 2.6, 3.4, 0.65], [-2.4, -0.9, 2.4, 0.55]] },
+  { x: 112, z: 46, spires: [[0, 0, 5.2, 1.0], [-2.2, -1.1, 6.6, 0.95], [1.9, -1.6, 3.1, 0.7]] },
+  { x: 52, z: 134, spires: [[0, 0, 8.6, 1.3], [2.5, 0.4, 4.9, 0.8], [0.4, 2.6, 3.4, 0.65], [-2.4, -0.9, 2.4, 0.55]] },
+]
+const RELICS = [
+  { kind: 'skeleton', x: 74, z: 88, middle: -2.5, turn: 0.7, sunk: 0.05, flat: 7, ahead: 24, solid: [[1.6, 0, 0.55, 0.45], [0.5, 0, 0.85, 0.8], ...[-0.8, -2, -3.2, -4.4].map(x => [x, 0, 0.95, 1.1]), ...[-5.4, -6.3, -7.2].map(x => [x, 0.3, 0.4, 0.5])] },
+  { kind: 'wreck', x: 152, z: 122, middle: 5, turn: -0.5, sunk: 0.75, flat: 15, ahead: 30, solid: [...[3, 5, 7, 9, 11].map(x => [x, 0, 3.3, 6.2]), [13, 0, 2.7, 6.6], [14.6, 0, 1.9, 6.8], [16, 0, 1.1, 6.9], [-5.5, 1.85, 1.9, 2.0], [7.6, -6.9, 0.7, 1.9], [8.0, -5.2, 0.6, 3.8]] },
 ]
 const wrap = (v, n) => ((v % n) + n) % n, nearest = v => wrap(v + ACROSS / 2, ACROSS) - ACROSS / 2
-
-const random = seed => () => {
-  seed = (seed + 0x6D2B79F5) | 0
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-}
 
 function lattice(n, seed) {
   const roll = random(seed), at = Float32Array.from({ length: n * n }, roll)
@@ -42,33 +42,23 @@ function pillows(n, seed) {
 }
 
 function layFloor() {
-  const broad = lattice(4, 11), rolling = lattice(11, 23), rough = lattice(37, 5), gritty = lattice(150, 41), lava = pillows(74, 9), where = lattice(9, 77), heights = new Float32Array(CELLS * CELLS)
+  const broad = lattice(6, 11), rolling = lattice(16, 23), rough = lattice(55, 5), gritty = lattice(225, 41), lava = pillows(111, 9), where = lattice(13, 77), heights = new Float32Array(CELLS * CELLS)
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
     const u = i / CELLS, v = j / CELLS, x = i * CELL, z = j * CELL, bare = smoothstep(where(u, v), 0.42, 0.62)
     let near = 0
     for (const field of FIELDS) near = Math.max(near, Math.exp(-(nearest(x - field.x) ** 2 + nearest(z - field.z) ** 2) / 42))
-    heights[j * CELLS + i] = 1.5 * (broad(u, v) - 0.5) + 0.75 * (rolling(u, v) - 0.5) + 0.26 * (rough(u, v) - 0.5) + 0.07 * (gritty(u, v) - 0.5) + 0.46 * bare * (1 - 0.6 * near) * lava(u, v) + 1.1 * near + 0.35 * near * (rough(u, v) - 0.3)
+    let level = 0, base = 0
+    for (const { x: a, z: b, flat } of RELICS) {
+      const share = 1 - smoothstep(Math.hypot(nearest(x - a), nearest(z - b)), flat, flat + 9)
+      if (share > level) [level, base] = [share, 1.5 * (broad(a / ACROSS, b / ACROSS) - 0.5)]
+    }
+    const lie = 1.5 * (broad(u, v) - 0.5) + 0.75 * (rolling(u, v) - 0.5) + 0.26 * (rough(u, v) - 0.5) + 0.07 * (gritty(u, v) - 0.5) + 0.46 * bare * (1 - 0.6 * near) * lava(u, v) + 1.1 * near + 0.35 * near * (rough(u, v) - 0.3)
+    heights[j * CELLS + i] = lerp(lie, base + 0.16 * (rough(u, v) - 0.5) + 0.05 * (gritty(u, v) - 0.5), level)
   }
   return heights
 }
 
-const OF_THE_DEEP = /* glsl */`
-  vec3 seenThrough_(vec3 colour, float far) { return colour * exp(-far * vec3(0.080, 0.026, 0.019)) * exp(-pow(far * ${CLEAR.toFixed(3)}, 2.0)); }`
-const ENDING = '#include <tonemapping_fragment>\n#include <colorspace_fragment>'
-const varyings = 'varying vec3 vAt, vN, vOwn; varying float vFar;'
-const placed = /* glsl */`
-  uniform mat4 uToShip;
-  ${varyings}
-  void place(vec4 world, vec3 facing) {
-    vAt = (uToShip * world).xyz;
-    vN = mat3(uToShip) * facing;
-    vec4 seen = viewMatrix * world;
-    vFar = length(seen.xyz);
-    gl_Position = projectionMatrix * seen;
-  }`
-const solid = (vertexShader, fragmentShader, uniforms = {}) => new THREE.ShaderMaterial({ uniforms: { ...lit, ...uniforms }, vertexShader: `${placed}\n${vertexShader}`, fragmentShader: `uniform mat4 uToShip;\n${varyings}\n${SPECKLE_GLSL}\n${LAMPLIGHT_GLSL}\n${OF_THE_DEEP}\n${fragmentShader}` })
-
-function createGround(heights) {
+function createGround(heights, crust) {
   const table = Object.assign(new THREE.DataTexture(heights, CELLS, CELLS, THREE.RedFormat, THREE.FloatType), { needsUpdate: true })
   const side = PATCH + 1, corner = new Float32Array(side * side * 3), index = []
   for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) corner.set([i, 0, j], (j * side + i) * 3)
@@ -91,29 +81,41 @@ function createGround(heights) {
       vOwn = vec3((patch_.z + position.x) * ${CELL.toFixed(3)}, high, (patch_.w + position.z) * ${CELL.toFixed(3)});
       place(vec4(patch_.x + position.x * ${CELL.toFixed(3)}, high - ${SEABED.toFixed(3)}, patch_.y + position.z * ${CELL.toFixed(3)}, 1.0), facing);
     }`, /* glsl */`
+    uniform sampler2D uCrust;
     float hot(vec2 at) {
       float near_ = 0.0;
       vec2 fields[${FIELDS.length}] = vec2[](${FIELDS.map(({ x, z }) => `vec2(${x.toFixed(1)}, ${z.toFixed(1)})`).join(', ')});
       for (int i = 0; i < ${FIELDS.length}; i++) { vec2 d = mod(at - fields[i] + ${(ACROSS / 2).toFixed(1)}, ${ACROSS.toFixed(1)}) - ${(ACROSS / 2).toFixed(1)}; near_ = max(near_, exp(-dot(d, d) / 46.0)); }
       return near_;
     }
-    float grit(vec2 p) { return cloud(p * 1.7) * 0.40 + cloud(p * 5.3 + 4.0) * 0.27 + cloud(p * 14.0 + 9.0) * 0.20 + cloud(p * 39.0) * 0.13 * (1.0 - smoothstep(3.0, 9.0, vFar)); }
+    vec2 buried(vec2 at) {
+      vec3 sites[${RELICS.length}] = vec3[](${RELICS.map(({ x, z, flat }) => `vec3(${x.toFixed(1)}, ${z.toFixed(1)}, ${flat.toFixed(1)})`).join(', ')});
+      vec2 share = vec2(0.0);
+      for (int i = 0; i < ${RELICS.length}; i++) { vec2 d = mod(at - sites[i].xy + ${(ACROSS / 2).toFixed(1)}, ${ACROSS.toFixed(1)}) - ${(ACROSS / 2).toFixed(1)}; share[i] = 1.0 - smoothstep(sites[i].z * 0.35, sites[i].z + 7.0, length(d)); }
+      return share;
+    }
     void main() {
       vec2 at = vOwn.xz;
       vec3 facing = normalize(vN);
-      float fine = grit(at), step_ = 0.012 + 0.0025 * vFar;
-      vec2 slope = vec2(grit(at + vec2(step_, 0.0)) - fine, grit(at + vec2(0.0, step_)) - fine) / step_;
+      vec3 broad = texture2D(uCrust, at * 0.31).rgb, close = texture2D(uCrust, at.yx * 1.27 + 0.4).rgb, grains = texture2D(uCrust, at * 5.3 + 0.7).rgb;
+      float fine = broad.b * 0.42 + close.b * 0.33 + grains.b * 0.25;
+      vec2 slope = (broad.rg - 0.5) * 1.1 + (close.gr - 0.5) * 0.9 + (grains.rg - 0.5) * 0.8;
       float near_ = hot(at), upward = facing.y, settled = smoothstep(0.80, 0.97, upward - 0.30 * (fine - 0.45)) * smoothstep(0.30, 0.62, cloud(at * 0.23) * 0.6 + cloud(at * 0.9 + 3.0) * 0.4 + 0.12);
-      facing = normalize(facing - mat3(uToShip) * vec3(slope.x, 0.0, slope.y) * mix(0.085, 0.030, settled));
+      vec2 relic = buried(at);
+      settled = max(settled, smoothstep(0.0, 0.5, max(relic.x, relic.y)));
+      facing = normalize(facing + mat3(uToShip) * vec3(slope.x, 0.0, slope.y) * mix(0.95, 0.42, settled));
       vec3 basalt = mix(vec3(0.030, 0.031, 0.034), vec3(0.085, 0.082, 0.078), fine), mud = mix(vec3(0.20, 0.175, 0.135), vec3(0.31, 0.275, 0.215), fine);
       vec3 rock = mix(basalt, mud, settled * (1.0 - 0.75 * near_));
       float stain = cloud(at * 1.3 + 20.0) * 0.6 + cloud(at * 4.7) * 0.4;
       rock = mix(rock, mix(vec3(0.075, 0.052, 0.038), vec3(0.30, 0.125, 0.030), stain), near_ * smoothstep(0.42, 0.68, stain) * 0.85);
       rock = mix(rock, vec3(0.52, 0.50, 0.42), near_ * smoothstep(0.60, 0.76, cloud(at * 2.1 + 50.0) * 0.55 + fine * 0.45) * 0.7);
+      rock = mix(rock, vec3(0.055, 0.050, 0.044), 0.55 * smoothstep(0.10, 1.0, relic.x * (0.72 + 0.5 * cloud(at * 0.35 + 8.0)) + 0.16 * (fine - 0.5)));
+      rock = mix(rock, vec3(0.42, 0.41, 0.36), 0.45 * relic.x * smoothstep(0.35, 0.95, cloud(at * 0.8 + 70.0) * 0.55 + fine * 0.6));
+      rock = mix(rock, mix(vec3(0.090, 0.042, 0.020), vec3(0.22, 0.095, 0.034), stain), 0.75 * smoothstep(0.42, 0.95, relic.y * 0.8 + 0.7 * (stain - 0.4)));
       vec3 seen = rock * lamplight(vAt, facing, 0.0) * (0.55 + 0.75 * fine);
       gl_FragColor = vec4(seenThrough_(seen, vFar), 1.0);
       ${ENDING}
-    }`, { uHeights: { value: table } })
+    }`, { uHeights: { value: table }, uCrust: { value: crust } })
   const mesh = new THREE.Mesh(geometry, material)
   mesh.frustumCulled = false
   return {
@@ -155,7 +157,7 @@ function knobbiness(seed) {
 }
 
 function raiseSpires({ spires }, seed) {
-  const lumps = lumpiness(seed), knobs = knobbiness(seed + 2), roll = random(seed + 1), positions = [], crusts = [], index = [], mouths = []
+  const lumps = lumpiness(seed), knobs = knobbiness(seed + 2), roll = random(seed + 1), positions = [], crusts = [], index = [], mouths = [], walks = []
   function pipe(x, z, foot, high, girth, leanX, leanZ, mouth, rows, sides) {
     const first = positions.length / 3, ledges = Array.from({ length: Math.round(high * 1.3) }, () => ({ at: foot + high * (0.16 + 0.74 * roll()), side: roll() * 2 * Math.PI, out: 0.25 + 0.55 * roll() ** 2 }))
     const bent = t => [x + leanX * t * t + 0.20 * girth * Math.sin(t * 7 + x * 3) + 0.09 * girth * Math.sin(t * 17 + z), z + leanZ * t * t + 0.20 * girth * Math.sin(t * 6 + z * 5 + 2) + 0.09 * girth * Math.sin(t * 15 + x)]
@@ -181,12 +183,21 @@ function raiseSpires({ spires }, seed) {
       const a = first + j * sides + i, b = first + j * sides + (i + 1) % sides
       index.push(a, a + sides, b, b, a + sides, b + sides)
     }
+    walks.push({ first, rows, sides, foot, high })
     const brim = first + rows * sides, throat = positions.length / 3, [topX, topZ] = bent(1)
-    for (let i = 0; i < sides; i++) {
-      positions.push(lerp(topX, positions[(brim + i) * 3], 0.45), foot + high - 0.75, lerp(topZ, positions[(brim + i) * 3 + 2], 0.45))
-      crusts.push(0, 0)
+    const deep = Math.min(0.75, high * 0.22), falls = 5
+    for (let j = 1; j <= falls; j++) {
+      const down = deep * j / falls, [a, c] = bent(1 - down / high)
+      for (let i = 0; i < sides; i++) {
+        const share = lerp(0.62, 0.40, j / falls), edge = (brim + i) * 3
+        positions.push(a + (positions[edge] - topX) * share, lerp(positions[edge + 1], foot + high, Math.min(j / 2, 1)) - down, c + (positions[edge + 2] - topZ) * share)
+        crusts.push(0, 0)
+      }
     }
-    for (let i = 0; i < sides; i++) index.push(brim + i, throat + i, brim + (i + 1) % sides, brim + (i + 1) % sides, throat + i, throat + (i + 1) % sides)
+    for (let j = 0; j < falls; j++) for (let i = 0; i < sides; i++) {
+      const a = (j ? throat + (j - 1) * sides : brim), b = throat + j * sides, next = (i + 1) % sides
+      index.push(a + i, b + i, a + next, a + next, b + i, b + next)
+    }
     mouths.push([topX, foot + high - 0.05, topZ, mouth])
   }
   for (const [x, z, high, girth] of spires) {
@@ -201,7 +212,18 @@ function raiseSpires({ spires }, seed) {
   geometry.setAttribute('crust', new THREE.Float32BufferAttribute(crusts, 2))
   geometry.setIndex(index)
   geometry.computeVertexNormals()
-  return { geometry, mouths }
+  return { geometry, mouths, walks }
+}
+
+function solidRock(geometry, walks, x, y, z) {
+  const p = geometry.attributes.position, points = []
+  for (const { first, rows, sides } of walks) for (let j = 0; j <= rows; j++) {
+    const ring = first + j * sides
+    let a = 0, c = 0
+    for (let i = 0; i < sides; i++) { a += p.getX(ring + i) / sides; c += p.getZ(ring + i) / sides }
+    for (let i = 0; i < sides; i++) for (const share of [1, 0.8, 0.6, 0.4, 0.2]) points.push(x + a + (p.getX(ring + i) - a) * share, y + p.getY(ring + i), z + c + (p.getZ(ring + i) - c) * share)
+  }
+  return points
 }
 
 const createRock = crust => solid(/* glsl */`
@@ -212,13 +234,8 @@ const createRock = crust => solid(/* glsl */`
     vCrust = crust;
     place(modelMatrix * vec4(position, 1.0), normal);
   }`, /* glsl */`
-  uniform sampler2D uCrust;
+  ${CRUST_GLSL}
   varying vec2 vCrust;
-  vec4 wrapped(vec3 p, vec3 share) {
-    vec3 a = texture2D(uCrust, p.zy).rgb, b = texture2D(uCrust, p.xz + 0.37).rgb, c = texture2D(uCrust, p.xy + 0.71).rgb;
-    a.xy = a.xy * 2.0 - 1.0; b.xy = b.xy * 2.0 - 1.0; c.xy = c.xy * 2.0 - 1.0;
-    return vec4(vec3(0.0, a.y, a.x) * share.x + vec3(b.x, 0.0, b.y) * share.y + vec3(c.xy, 0.0) * share.z, dot(vec3(a.z, b.z, c.z), share));
-  }
   void main() {
     vec3 p = vOwn, plain = normalize(vN * mat3(uToShip)), share = pow(abs(plain), vec3(4.0));
     share /= share.x + share.y + share.z;
@@ -324,7 +341,7 @@ const createWormSkin = clock => solid(/* glsl */`
   varying float vPlume, vUp;
   void main() {
     vec3 root = instanceMatrix[3].xyz;
-    vec4 at = instanceMatrix * vec4(position, 1.0);
+    vec4 at = instanceMatrix * vec4(position * cowering((uToShip * modelMatrix * vec4(root, 1.0)).xyz), 1.0);
     float bend = position.y * position.y, own = fract(sin(root.x * 91.7 + root.z * 47.3) * 4375.8), tall = length(instanceMatrix[1].xyz), curl = 6.2832 * fract(own * 17.0);
     at.xz += vec2(cos(curl), sin(curl)) * tall * (0.30 * own * bend + 0.05 * sin(position.y * 7.0 + own * 20.0) * position.y);
     at.x += 0.07 * bend * sin(uTime * 0.8 + root.x * 4.0 + root.z * 2.0);
@@ -354,21 +371,23 @@ const createShellSkin = () => solid(/* glsl */`
     ${ENDING}
   }`)
 
-function settleLife({ x, z, spires }, heightAt, seed, skins) {
-  const roll = random(seed), worms = [], shells = [], place = new THREE.Matrix4(), turn = new THREE.Quaternion(), lean = new THREE.Euler(), ground = (a, b) => heightAt(x + a, z + b)
-  const clear = (a, b) => spires.every(([u, v, , girth]) => Math.hypot(a - u, b - v) > girth * 0.95)
-  for (const [u, v, , girth] of spires) for (let clump = 0; clump < 3; clump++) {
+function settleLife({ x, z }, heightAt, seed, skins, clearance) {
+  const roll = random(seed), worms = [], shells = [], stems = [], place = new THREE.Matrix4(), turn = new THREE.Quaternion(), lean = new THREE.Euler(), ground = (a, b) => heightAt(x + a, z + b)
+  const clear = (a, b, high, room) => clearance.at(x + a, ground(a, b) + high, z + b) > room
+  for (const [u, v, , girth] of FIELDS.find(field => field.x === x).spires) for (let clump = 0; clump < 3; clump++) {
     const a = roll() * 6.28, out = girth * (1.25 + 0.7 * roll()), cx = u + out * Math.cos(a), cz = v + out * Math.sin(a), tall = 0.55 + 0.75 * roll()
     for (let k = 0; k < 46; k++) {
       const b = roll() * 6.28, r = 0.52 * Math.sqrt(roll()), px = cx + r * Math.cos(b), pz = cz + r * Math.sin(b), high = tall * (1.15 - 0.9 * r) * (0.65 + 0.5 * roll()), thick = 0.75 + 0.5 * roll()
-      if (clear(px, pz)) worms.push(place.compose(new THREE.Vector3(px, ground(px, pz) - 0.06, pz), turn.setFromEuler(lean.set(0.75 * r * Math.sin(b) + 0.2 * (roll() - 0.5), roll() * 6.28, -0.75 * r * Math.cos(b) + 0.2 * (roll() - 0.5))), new THREE.Vector3(thick, high, thick)).clone())
+      if (!clear(px, pz, 0.05, 0.16) || !clear(px, pz, high * 0.5, 0.26) || !clear(px, pz, high, 0.34)) continue
+      for (let up = 0; up <= high; up += 0.12) stems.push(x + px, ground(px, pz) + up, z + pz)
+      worms.push(place.compose(new THREE.Vector3(px, ground(px, pz) - 0.06, pz), turn.setFromEuler(lean.set(0.75 * r * Math.sin(b) + 0.2 * (roll() - 0.5), roll() * 6.28, -0.75 * r * Math.cos(b) + 0.2 * (roll() - 0.5))), new THREE.Vector3(thick, high, thick)).clone())
     }
   }
   for (let bed = 0; bed < 8; bed++) {
     const a = roll() * 6.28, out = 2.5 + 5 * roll(), cx = out * Math.cos(a), cz = out * Math.sin(a)
     for (let k = 0; k < 34; k++) {
       const b = roll() * 6.28, r = 0.95 * roll(), px = cx + r * Math.cos(b), pz = cz + r * Math.sin(b), long = 0.055 + 0.055 * roll()
-      if (clear(px, pz)) shells.push(place.compose(new THREE.Vector3(px, ground(px, pz) + 0.012, pz), turn.setFromEuler(lean.set(roll() * 0.9 - 0.45, roll() * 6.28, roll() * 0.7 - 0.35)), new THREE.Vector3(long, long * 0.42, long * 0.58)).clone())
+      if (clear(px, pz, 0.05, 0.18)) shells.push(place.compose(new THREE.Vector3(px, ground(px, pz) + 0.012, pz), turn.setFromEuler(lean.set(roll() * 0.9 - 0.45, roll() * 6.28, roll() * 0.7 - 0.35)), new THREE.Vector3(long, long * 0.42, long * 0.58)).clone())
     }
   }
   const crowd = (geometry, skin, all) => {
@@ -377,6 +396,7 @@ function settleLife({ x, z, spires }, heightAt, seed, skins) {
     mesh.frustumCulled = false
     return mesh
   }
+  clearance.seed(stems)
   return [crowd(skins.worm, skins.wormSkin, worms), crowd(skins.shell, skins.shellSkin, shells)]
 }
 
@@ -441,7 +461,7 @@ function createSilt(clock) {
 
 export function createSeaFloor() {
   const group = new THREE.Group(), clock = { uTime: { value: 0 }, uHigh: { value: 1 } }, anchor = new THREE.Vector2(), silt = createSilt(clock), pushed = new THREE.Vector2()
-  let heights, ground, fields = [], arrived = false
+  let heights, ground, life, fields = [], relics = [], arrived = false, visits = 0, first = Math.floor(Math.random() * FIELDS.length)
   group.visible = false
 
   const heightAt = (x, z) => {
@@ -450,24 +470,32 @@ export function createSeaFloor() {
   }
   const under = (x, z) => heights ? SEABED - heightAt(x + origin.x - anchor.x, z + origin.y - anchor.y) : SEABED
   const each = visit => {
-    for (const { x, z, spires, root } of fields) for (const [u, v, high, girth] of spires) visit(nearest(x + u + anchor.x - origin.x), nearest(z + v + anchor.y - origin.y), high + root, girth * 1.2)
+    for (const { x, z, bulk } of [...fields, ...relics]) for (const [u, v, high, girth] of bulk) visit(nearest(x + u + anchor.x - origin.x), nearest(z + v + anchor.y - origin.y), high, girth)
   }
 
   return {
     group, silt,
-    load(crust) {
+    load(crust, models) {
       heights = layFloor()
-      ground = createGround(heights)
+      ground = createGround(heights, crust)
       const rock = createRock(crust), skins = { worm: wormShape(), wormSkin: createWormSkin(clock), shell: new THREE.SphereGeometry(1, 14, 8), shellSkin: createShellSkin() }
       fields = FIELDS.map((field, i) => {
-        const root = heightAt(field.x, field.z), whole = new THREE.Group(), { geometry, mouths } = raiseSpires(field, 31 + 17 * i), spires = new THREE.Mesh(geometry, rock), standing = new THREE.Group()
+        const root = heightAt(field.x, field.z), whole = new THREE.Group(), { geometry, mouths, walks } = raiseSpires(field, 31 + 17 * i), spires = new THREE.Mesh(geometry, rock), standing = new THREE.Group()
         spires.frustumCulled = false
         standing.position.y = root
         standing.add(spires, createSmoke(mouths, clock))
-        whole.add(standing, ...settleLife(field, heightAt, 5 + i, skins))
+        const clearance = measureClearance(solidRock(geometry, walks, field.x, root, field.z))
+        whole.add(standing, ...settleLife(field, heightAt, 5 + i, skins, clearance))
         group.add(whole)
-        return { ...field, root, whole }
+        return { ...field, root, whole, geometry, walks, clearance, bulk: field.spires.map(([u, v, high, girth]) => [u, v, high + root, girth * 1.2]) }
       })
+      life = createLife({ models, crust, clock, heightAt, fields, relics: RELICS.map(relic => ({ ...relic, root: heightAt(relic.x, relic.z) })), across: ACROSS })
+      relics = RELICS.map((relic, i) => {
+        const root = heightAt(relic.x, relic.z), whole = life.relics[i], c = Math.cos(relic.turn), s = Math.sin(relic.turn)
+        group.add(whole)
+        return { ...relic, root, whole, bulk: relic.solid.map(([u, v, r, high]) => [(u - relic.middle) * c + v * s, v * c - (u - relic.middle) * s, high + root, r]) }
+      })
+      group.add(life.group)
       group.add(ground.mesh, silt.points)
     },
     clear() {
@@ -477,7 +505,7 @@ export function createSeaFloor() {
     levelUnder: (x, z) => -under(x, z),
     nearestSpire() {
       let least = Infinity
-      each((x, z) => { least = Math.min(least, Math.hypot(x, z)) })
+      for (const { x, z, spires } of fields) for (const [u, v] of spires) least = Math.min(least, Math.hypot(nearest(x + u + anchor.x - origin.x), nearest(z + v + anchor.y - origin.y)))
       return least
     },
     rise: (x, z) => heights ? heightAt(x + origin.x - anchor.x, z + origin.y - anchor.y) : 0,
@@ -523,16 +551,19 @@ export function createSeaFloor() {
       if (left > ARRIVES_WITHIN) arrived = false
       else if (!arrived) {
         arrived = true
-        const { x, z, spires: [[u, v]] } = FIELDS[Math.floor(Math.random() * FIELDS.length)], c = Math.cos(ship.heading), s = Math.sin(ship.heading)
-        anchor.set(origin.x + VENT_AHEAD * c - x - u, origin.y - VENT_AHEAD * s - z - v)
+        const vent = FIELDS[(first + visits) % FIELDS.length], place = visits % 2 ? RELICS[(visits >> 1) % RELICS.length] : { x: vent.x + vent.spires[0][0], z: vent.z + vent.spires[0][1], ahead: 15 }, c = Math.cos(ship.heading), s = Math.sin(ship.heading)
+        anchor.set(origin.x + place.ahead * c - place.x, origin.y - place.ahead * s - place.z)
+        visits++
       }
       group.visible = left < SHOWS_WITHIN
       if (!group.visible) return
       ground.follow(anchor)
-      for (const { x, z, whole } of fields) {
-        whole.position.set(nearest(x + anchor.x - origin.x), -SEABED, nearest(z + anchor.y - origin.y))
-        whole.visible = Math.hypot(whole.position.x, whole.position.z) < NEAR + 10
+      for (const { x, z, whole, root, sunk } of [...fields, ...relics]) {
+        whole.position.set(nearest(x + anchor.x - origin.x), (sunk === undefined ? 0 : root - sunk) - SEABED, nearest(z + anchor.y - origin.y))
+        whole.visible = Math.hypot(whole.position.x, whole.position.z) < NEAR + 14
       }
+      life.group.position.y = -SEABED
+      life.advance(t, dt, anchor.x - origin.x, anchor.y - origin.y, ship)
       silt.advance(dt, drift)
     },
   }

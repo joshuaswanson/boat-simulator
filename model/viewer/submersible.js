@@ -199,7 +199,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     get keepDry() { return ship.aboard ? shelterCabin : undefined },
     async load() {
       const models = new GLTFLoader().setPath('submersible/').setMeshoptDecoder(MeshoptDecoder), moving = []
-      const [{ scene: shell }, { scene: cabin }, crust, ...light] = await Promise.all([models.loadAsync('submersible.glb'), models.loadAsync('cabin.glb'), loadCrust(renderer), ...['day', 'cabin-day', 'cabin-lamps'].map(name => loadPicture(renderer, name))])
+      const [{ scene: shell }, { scene: cabin }, life, crust, ...light] = await Promise.all([models.loadAsync('submersible.glb'), models.loadAsync('cabin.glb'), models.loadAsync('life.glb'), loadCrust(renderer), ...['day', 'cabin-day', 'cabin-lamps'].map(name => loadPicture(renderer, name))])
       ;[worn.uDay.value, indoors.uDay.value, indoors.uLamps.value] = light
       const unlit = Object.assign(new THREE.DataTexture(new Uint8Array(4), 1, 1), { needsUpdate: true })
       worn.uLamps.value = unlit
@@ -208,7 +208,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       model.add(shell, cabin, beams, createLamps(LAMPS.map(({ at: [x, y, z], aim }) => ({ x: x + 0.03 * aim[0], y, z, size: 0.13, colour: WHITE })), running), ...props)
       model.updateMatrixWorld(true)
       for (const [part, pivot] of moving) pivot.attach(part)
-      floor.load(crust)
+      floor.load(crust, life)
       sounder = createSounder(renderer, boat, model)
       mirror = createMirror(renderer, scene, root, [...beams.children], { sunlit: true })
       return { hull: { ...LINES, kind: 'submersible' }, deck: { undecked: true, cell: 1, start: 0, columns: 2, rows: 2, top: flat, below: flat, hooded: flat } }

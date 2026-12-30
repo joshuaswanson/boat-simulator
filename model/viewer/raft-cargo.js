@@ -18,10 +18,11 @@ const KINDS = {
 const BEDDING = { size: 0.08, grips: 0.70, slides: 0.45, sail: 0.012, weight: 0.15, loose: true }
 export const LOOSE = new Set(['board', 'cord', 'husk', 'shell', 'leaf'])
 
-export function pieces({ geometry }) {
+export function pieces({ geometry }, joins = () => true) {
   const { rest } = geometry.attributes, { array: corners } = geometry.index, parent = Int32Array.from({ length: rest.count }, (_, i) => i), welded = new Map()
   const root = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i }
   for (let i = 0; i < rest.count; i++) {
+    if (!joins(rest.getX(i), rest.getY(i), rest.getZ(i))) continue
     const key = [rest.getX(i), rest.getY(i), rest.getZ(i)].map(v => Math.round(v * 2000)).join()
     if (welded.has(key)) parent[root(i)] = root(welded.get(key))
     else welded.set(key, i)

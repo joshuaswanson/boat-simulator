@@ -8,10 +8,12 @@ import { createPennants } from './dreadnought-colours.js'
 import { createFlag } from './galleon-colours.js'
 import { createVenting } from './foundering.js'
 import { Galleon } from './galleon-motion.js'
+import { createCordage } from './galleon-cordage.js'
 import { LINES, STERN, WHEEL, breadth, deckAt, deckHeights } from './galleon-plan.js'
 import { createRig } from './galleon-rig.js'
 import { createRopes } from './galleon-ropes.js'
 import { skin, worn } from './galleon-skin.js'
+import { createSpars, segmentOf } from './galleon-spars.js'
 import { createLamps } from './lamps.js'
 import { createMirror } from './mirror.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
@@ -35,7 +37,7 @@ const LAMPS = [
   { x: -18.89, y: 10.95, z: 0, size: 0.62, colour: WARM }, ...[-2.05, 2.05].map(z => ({ x: -18.89, y: 10.45, z, size: 0.56, colour: WARM })),
   ...[-3.35, 3.35].flatMap(z => [{ x: 8.33, y: 4.90, z, size: 0.26, colour: WARM }, { x: -4.33, y: 4.66, z, size: 0.26, colour: WARM }]),
 ]
-const STREAMERS = [[11.4, 29.3, 0, 4.2, 0.42], [-12.4, 22.7, 0, 3.2, 0.36]]
+const STREAMERS = [[11.4, 29.3, 0, 4.2, 0.42], [-12.4, 22.7, 0, 3.2, 0.36]], FLAGSTAFF = [0.86, 32.2, 0]
 
 async function loadLight(renderer, name) {
   const map = await new THREE.TextureLoader().loadAsync(`galleon/${name}.webp`)
@@ -46,9 +48,10 @@ async function loadLight(renderer, name) {
 
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const ship = new Galleon(drift), boat = ship.group, root = new THREE.Group(), model = new THREE.Group(), fromStern = new THREE.Group(), washed = createWash(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
-  const wheel = new THREE.Group(), rig = createRig(light), pennants = createPennants(STREAMERS, worn.uTime), { flag, blow } = createFlag([0.86, 32.2, 0], worn.uTime), running = { uHigh: { value: 1 }, uLit: worn.uLit }
+  const wheel = new THREE.Group(), spars = createSpars(ship), rig = createRig(light, spars), pennants = createPennants(STREAMERS, worn.uTime), { flag, blow } = createFlag(FLAGSTAFF, worn.uTime), running = { uHigh: { value: 1 }, uLit: worn.uLit }
+  const aloft = [{ cloth: flag, segment: segmentOf('main', FLAGSTAFF[1]), place: FLAGSTAFF }, ...pennants.group.children.map((cloth, i) => ({ cloth, segment: segmentOf(i ? 'mizzen' : 'fore', STREAMERS[i][1]), place: STREAMERS[i].slice(0, 3) }))]
   const soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -4.5, high: 7 })
-  let sounder, mirror, ropes, slam = 0, sinceSplash = 9, goneFor = 0
+  let sounder, mirror, ropes, cordage, sinceKnock = 9, slam = 0, sinceSplash = 9, goneFor = 0
   const vent = createVenting(ship, { spray, drift, breadth, stern: STERN, length: LINES.length, low: 0, high: 9, rate: 1700 })
   fromStern.position.x = STERN
   model.position.x = -STERN
@@ -103,6 +106,34 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     })
   }
 
+  function sufferAloft(dt) {
+    for (const { name, part } of ship.strain.events) {
+      spars.topple(name, part)
+      spars.breakAt(name, part, point)
+      for (let i = 0; i < 130; i++) spray.emit(point, velocity.randomDirection().multiplyScalar(2 + 5 * Math.random()), 0.7, 'drop')
+      sound.crack(part === 'low' ? 1 : 0.7)
+    }
+    ship.strain.events = []
+    let struck = 0
+    spars.update(dt, ship.strain.masts, (length, force) => {
+      if (!length.free && force > struck) struck = force
+      if (!length.free && force > 0.5 && sinceKnock > 0.8) ship.strain.knock(length.name, length.part, force)
+    })
+    sinceKnock += dt
+    if (struck > 0.25 && sinceKnock > 0.8) {
+      sinceKnock = 0
+      sound.crack(0.3 * struck)
+    }
+    ship.wreckage = spars.lengths.reduce((sum, l) => sum + (l.fallen && !l.free && l.wet ? l.side * (l.part === 'low' ? 1 : 0.4) : 0), 0)
+    cordage.update(dt)
+    for (const { cloth, segment, place } of aloft) {
+      cloth.position.set(...place).applyMatrix4(spars.matrices[segment])
+      if (!spars.broken) continue
+      model.localToWorld(point.copy(cloth.position))
+      cloth.visible = point.y > seenHeight(point.x, point.z)
+    }
+  }
+
   function work(t, dt) {
     const gloom = Math.max(1 - weather.fair, squall.value), soaking = Math.max(rainfall(), 0.7 * slam), drowned = ship.deep > DECKS_UNDER || ship.over > 7
     worn.uLit.value = damp(worn.uLit.value, drowned ? 0 : lerp(0.12, 1, gloom), drowned ? 4 : 1, dt)
@@ -115,6 +146,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     blow.value = breeze
     flag.rotation.y = Math.atan2(-z, x) - ship.heading
     pennants.stream(drift, ship.heading)
+    sufferAloft(dt)
     rig.update(dt, ship, breeze)
     ropes.update(dt, worn.uWet.value)
   }
@@ -124,8 +156,10 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     get slam() { return slam },
     get wrecked() { return goneFor > SECONDS_BEFORE_ANOTHER },
     get ropes() { return ropes },
+    get spars() { return spars },
+    get cordage() { return cordage },
     async load() {
-      const cordage = []
+      const loose = []
       const [{ scene: timbers }, day, lamps] = await Promise.all([new GLTFLoader().setPath('galleon/').setMeshoptDecoder(MeshoptDecoder).loadAsync('galleon.glb'), loadLight(renderer, 'day'), loadLight(renderer, 'lamps')]), skins = {}, turning = []
       worn.uDay.value = day
       worn.uLamps.value = lamps
@@ -137,12 +171,13 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
         part.receiveShadow = true
         part.frustumCulled = false
         if (name.startsWith('wheel')) turning.push(part)
-        if (name === 'rope') cordage.push(part)
+        if (name === 'rope') loose.push(part)
       })
       timbers.add(wheel)
       timbers.updateMatrixWorld(true)
       for (const part of turning) wheel.attach(part)
-      ropes = createRopes(cordage, model, flow)
+      cordage = createCordage(timbers.children.flatMap(o => o.isMesh ? [o] : o.children), model, spars, ship)
+      ropes = createRopes(loose, model, flow)
       model.add(timbers, rig.group, pennants.group, flag, createLamps(LAMPS, running))
       sounder = createSounder(renderer, boat, model)
       mirror = createMirror(renderer, scene, root, deckWater.meshes, { sunlit: true })
@@ -155,6 +190,9 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     },
     renew() {
       ship.renew()
+      spars.raise()
+      cordage.settle()
+      for (const { cloth } of aloft) cloth.visible = true
       rig.refresh()
       ropes.stow()
       soaking.forget()

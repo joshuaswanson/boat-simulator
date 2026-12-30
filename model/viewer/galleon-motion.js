@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { advanceBreaker } from './breaker.js'
 import { Vulnerable } from './foundering.js'
 import { breadth, deckAt } from './galleon-plan.js'
+import { Strain } from './galleon-strain.js'
 import { WIND, advanceSea, weather } from './sea.js'
 
 const { clamp, damp, degToRad, lerp, radToDeg, smoothstep } = THREE.MathUtils
@@ -9,6 +10,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 const POLAR = [[0, -0.4], [50, 0.1], [68, 2.3], [90, 4.5], [120, 5.7], [150, 5.5], [180, 4.7]]
 const CLOSEST = degToRad(76), RUNS_OFF_FROM = 8.5, QUARTERING = 0.75, SHORTENS_PER_SECOND = 0.22
 const HULL_LEAN = 0.10, SAIL_LEAN = 0.95
+const QUICKER = 0.55, LIVELIER = 0.35, DRAGS = 0.10, SLEWS = 0.05
 
 const GALLEON = {
   breadth, stations: { from: -15.2, step: 2.2, count: 15 }, narrowest: 0.2, shortest: 4, swell: false,
@@ -34,10 +36,12 @@ export function canvasFor(blow) {
 }
 
 export class Galleon extends Vulnerable {
-  constructor(velocity) { super(velocity, { ...GALLEON, lean: { ...GALLEON.lean } }) }
+  constructor(velocity) { super(velocity, { ...GALLEON, lean: { ...GALLEON.lean }, roll: { ...GALLEON.roll } }) }
 
   renew() {
-    Object.assign(this, { power: 1, shortened: weather.force, brace: 0 })
+    Object.assign(this, { power: 1, shortened: weather.force, brace: 0, wreckage: 0 })
+    this.strain ??= new Strain(this)
+    this.strain.mend()
     super.renew()
   }
 
@@ -54,6 +58,11 @@ export class Galleon extends Vulnerable {
     this.course = Math.abs(off) < CLOSEST ? upwind + CLOSEST * (Math.sign(off) || 1) : this.heading
   }
 
+  step(t, dt, helm, throttle) {
+    super.step(t, dt, helm, throttle)
+    this.strain.update(dt)
+  }
+
   autopilot() {
     if (weather.force < RUNS_OFF_FROM) return super.autopilot()
     const downwind = Math.atan2(-WIND.y, WIND.x), off = wrap(this.heading - downwind), wanted = downwind + QUARTERING * (Math.sign(off) || 1)
@@ -67,19 +76,23 @@ export class Galleon extends Vulnerable {
     this.side = damp(this.side, this.tack, 0.9, dt)
     this.power = clamp(this.power + throttle * 0.3 * dt, 0, 1)
     this.shortened += clamp(weather.force - this.shortened, -SHORTENS_PER_SECOND * dt, SHORTENS_PER_SECOND * dt)
-    const { course, topsail, topgallant, spanker, staysail } = this.sails, area = 0.36 * course + 0.36 * topsail + 0.12 * topgallant + 0.10 * spanker + 0.06 * staysail
+    const { course, topsail, topgallant, spanker, staysail } = this.sails, area = 0.36 * course + 0.36 * topsail + 0.12 * topgallant + 0.10 * spanker + 0.06 * staysail, left = 1 - this.strain.lost
     this.flog = damp(this.flog, Math.max(kept(angle, 48, 64), 0.35 * kept(this.power, 0.05, 0.4)), 1.6, dt)
     this.brace = damp(this.brace, this.side * lerp(0.42, 0, smoothstep(angle, 75, 172)), 0.7, dt)
     this.ease = damp(this.ease, smoothstep(angle, 60, 170), 1, dt)
-    const drawing = Math.sqrt(area) * this.power, under = polarSpeed(angle) * smoothstep(weather.force, -1.5, 5.2) * smoothstep(weather.force, 0, 1) * drawing, bare = 3.4 * Math.max(fair, 0) * smoothstep(weather.force, 7, 12) * (1 - drawing)
+    const drawing = Math.sqrt(area * left) * this.power, under = polarSpeed(angle) * smoothstep(weather.force, -1.5, 5.2) * smoothstep(weather.force, 0, 1) * drawing, bare = 3.4 * Math.max(fair, 0) * smoothstep(weather.force, 7, 12) * (1 - drawing)
     const surfing = -2.2 * Math.sin(this.pitch.value) * smoothstep(weather.force, 5, 9)
     this.speed = damp(this.speed, under + bare + surfing, 1 / speed.seconds, dt)
     this.rudder = damp(this.rudder, helm, turn.rudder, dt)
+    this.speed *= Math.exp(-DRAGS * Math.abs(this.wreckage) * dt)
     const steerage = (this.speed < -1 ? -1 : 1) * clamp(Math.abs(this.speed) / turn.at, 0.25 + 0.4 * smoothstep(weather.force, 7, 10), 1.15)
     this.turning = damp(this.turning, this.rudder * turn.sharpest * steerage, 1 / turn.seconds, dt)
+    this.turning -= SLEWS * this.wreckage * clamp(this.speed / 3, 0, 1) * dt
     this.heading += this.turning * dt
     const beamwind = abeam * weather.wind, leeway = blown.aside * beamwind * (1 + 0.5 * drawing)
-    this.spec.lean.wind = HULL_LEAN + SAIL_LEAN * area * this.power * (1 - 0.7 * this.flog)
+    this.spec.lean.wind = HULL_LEAN * (1 - 0.6 * this.strain.lost) + SAIL_LEAN * area * left * this.power * (1 - 0.7 * this.flog)
+    this.spec.roll.stiffness = GALLEON.roll.stiffness * (1 + QUICKER * this.strain.lost)
+    this.spec.roll.damping = GALLEON.roll.damping * (1 - LIVELIER * this.strain.lost)
     this.velocity.set(this.speed * c + leeway * s, -this.speed * s + leeway * c)
     advanceSea(this.velocity.x * dt, this.velocity.y * dt, dt)
     advanceBreaker(this.velocity.x * dt, this.velocity.y * dt, dt, weather.force, WIND, this.velocity, false)

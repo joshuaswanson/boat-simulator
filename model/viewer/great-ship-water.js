@@ -156,6 +156,8 @@ const LANDINGCRAFT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side 
 
 const GONDOLA_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 0.75').replace('> 0.2) return false', '> 0.06) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.006), vec3(0.016), uFair)')
 
+const STOCHERKAHN_SEEN = GONDOLA_SEEN.replace('p.z * side - 0.75', 'p.z * side - 0.85').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.034, 0.016, 0.009), vec3(0.110, 0.048, 0.022), uFair)')
+
 const SUBMERSIBLE_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1.4').replace('> 0.2) return false', '> 0.12) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.17, 0.18, 0.18), vec3(0.34, 0.35, 0.35), uFair)')
 
 const LIFEBOAT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 2.3').replace('> 0.2) return false', '> 0.15) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.012), mix(vec3(0.15, 0.16, 0.165), vec3(0.34, 0.35, 0.355), uFair), step(0.33, h.y))')
@@ -315,6 +317,7 @@ export const GREAT_SHIPS = {
   vaka: { ...SCALED, dives: true, apart: APART_VAKA, lifts: true, metAt: 0.12, size: 0.0681, longer: 1.9, taller: 1.3, alongside: 1.1, wake: 13, jets: 4, step: 0.16, taper: 'mix(0.7, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.60, begins: 'smoothstep(70.0, 10.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: VAKA_SEEN, glow: NO_GLOW },
   landingcraft: { ...SCALED, lifts: true, blunt: true, metAt: 0.12, size: 0.0342, longer: 2.0, taller: 1.6, alongside: 1.5, wake: 44, jets: 24, step: 0.12, taper: 'mix(0.84, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.66, begins: 'smoothstep(6.0, -30.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', screws: { x: 0.2, z: 0, r: 0.62 }, seen: LANDINGCRAFT_SEEN, glow: NO_GLOW },
   gondola: { ...SCALED, planking: 0.008, lifts: true, metAt: 0.06, size: 0.0342, longer: 1.7, taller: 1.3, alongside: 1.15, wake: 15, jets: 8, step: 0.12, taper: 'mix(0.6, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.34, begins: 'smoothstep(105.0, 20.0, b.x + 60.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: GONDOLA_SEEN, glow: NO_GLOW },
+  stocherkahn: { ...SCALED, planking: 0.008, lifts: true, metAt: 0.06, size: 0.0342, longer: 1.7, taller: 1.3, alongside: 1.15, wake: 15, jets: 8, step: 0.12, taper: 'mix(0.6, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.26, begins: 'smoothstep(105.0, 20.0, b.x + 60.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: STOCHERKAHN_SEEN, glow: NO_GLOW },
   submersible: { ...SCALED, dives: true, submerges: true, size: 0.0199, longer: 2.0, taller: 1.5, alongside: 1.1, wake: 21, jets: 12, step: 0.12, taper: 'mix(0.5, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.40, begins: 'smoothstep(80.0, 20.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: SUBMERSIBLE_SEEN, glow: NO_GLOW },
   airboat: { skims: true, seen: AIRBOAT_SEEN },
   jetski: { skims: true, entry: 2.5, seen: JETSKI_SEEN },

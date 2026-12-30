@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { WIND, seenHeight, weather } from './sea.js'
 
-const UP = new THREE.Vector3(0, 1, 0), OUT_OF_SIGHT = 170
+const UP = new THREE.Vector3(0, 1, 0), UPRIGHT = new THREE.Quaternion(), OUT_OF_SIGHT = 170, SUNK = 6
 
 /** deck cargo that can be tossed over the side, then floats and drifts astern */
 export function createFlotsam(things, { root, model, ship, drift, breadth, long, afloat }) {
@@ -38,7 +38,7 @@ export function createFlotsam(things, { root, model, ship, drift, breadth, long,
     stow(thing) {
       model.add(thing.group)
       thing.group.position.copy(thing.at)
-      thing.group.quaternion.identity()
+      thing.group.quaternion.copy(thing.turn ?? UPRIGHT)
       thing.group.visible = true
       thing.loose = false
     },
@@ -55,7 +55,10 @@ export function createFlotsam(things, { root, model, ship, drift, breadth, long,
       adrift().forEach((thing, i) => {
         const { group, speed, spin } = thing, { position: at } = group, sea = seenHeight(at.x, at.z), high = thing.afloat ?? afloat
         speed.y -= 9.81 * dt
-        if (at.y < sea + high) {
+        if (thing.sinks && at.y < sea) {
+          speed.multiplyScalar(Math.exp(-3 * dt))
+          if (at.y < sea - SUNK) group.visible = false
+        } else if (at.y < sea + high) {
           const hold = 1 - Math.exp(-2 * dt)
           speed.x += (0.045 * WIND.x * weather.wind - drift.x - speed.x) * hold
           speed.z += (0.045 * WIND.y * weather.wind - drift.y - speed.z) * hold

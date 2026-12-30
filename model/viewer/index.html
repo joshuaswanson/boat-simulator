@@ -74,9 +74,15 @@
   #pad i { position: absolute; left: 38px; top: 38px; width: 60px; height: 60px; border-radius: 50%; background: #f7f9f9; box-shadow: 0 2px 10px #0008; transition: transform .16s ease-out; }
   #pad.held i { transition: none; }
   @media (orientation: landscape) and (max-height: 520px) {
-    #storm { bottom: calc(10px + env(safe-area-inset-bottom)); transition: opacity .8s, left .3s; }
-    #pad { bottom: calc(22px + env(safe-area-inset-bottom)); }
-    .touch.steering #storm { width: min(460px, 100vw - 190px); left: max(50%, calc(176px + env(safe-area-inset-left) + min(460px, 100vw - 190px) / 2)); }
+    #storm { left: calc(22px + env(safe-area-inset-left)); right: calc(22px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); width: auto; transform: none; display: grid; grid-template: "steering force view" auto "steering wind view" auto / 1fr minmax(0, 280px) 1fr; column-gap: 20px; align-items: center; pointer-events: none; }
+    #storm > * { pointer-events: auto; }
+    #storm [role=group], .touch #storm [role=group] { margin: 0; }
+    #steering { grid-area: steering; justify-self: start; }
+    #view { grid-area: view; justify-self: end; }
+    #storm output { grid-area: force; white-space: nowrap; justify-self: center; pointer-events: none; }
+    #storm input { grid-area: wind; }
+    .touch #storm input { height: 32px; }
+    #pad { left: calc(22px + env(safe-area-inset-left)); bottom: calc(66px + env(safe-area-inset-bottom)); }
   }
   #boats { position: fixed; left: calc(22px + env(safe-area-inset-left)); top: calc(22px + env(safe-area-inset-top)); opacity: 0; transition: opacity .8s; }
   .sailing #boats { opacity: 1; }
@@ -89,6 +95,8 @@
   #boats [role=menu] button { width: 100%; scroll-snap-align: start; touch-action: pan-y; min-height: 42px; padding: 0 14px; border-radius: 13px; background: none; white-space: nowrap; }
   #boats [role=menu] button[aria-checked=true] { color: #1c262b; background: #f7f9f9; }
   @media (hover: hover) { #boats > button:hover { background: #3b474d; } #boats [role=menu] button:not([aria-checked=true]):hover { background: #ffffff1f; } }
+  @media (orientation: landscape) and (max-height: 520px) { #boats [role=menu] { background: #27323a; } }
+  @media (orientation: landscape) and (max-height: 520px) and (max-width: 760px) { #storm { column-gap: 12px; } .touch #storm button { padding: 11px 12px; } }
   #depth { --long: min(300px, 100vh - 330px); position: fixed; right: calc(22px + env(safe-area-inset-right)); top: calc(50% - 22px); width: 88px; height: var(--long); transform: translateY(-50%); color: #f2f5f6; font: 500 14px system-ui; text-shadow: 0 1px 5px #0008; text-align: center; opacity: 0; visibility: hidden; transition: opacity .5s, visibility .5s; }
   .sailing:is(.dives, .flies, .freezes) #depth { opacity: 1; visibility: visible; }
   #depth input { position: absolute; left: 50%; top: 50%; width: var(--long); height: 32px; margin: 0; transform: translate(-50%, -50%) rotate(90deg); appearance: none; background: none; cursor: grab; touch-action: none; }

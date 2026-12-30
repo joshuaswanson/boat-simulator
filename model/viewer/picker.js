@@ -1,4 +1,5 @@
 const CONTROLS = '#storm [role=group], #storm output, #storm input, #depth, #pad, #sound, #pause', APART = 10, FEWEST = 1.5
+const covers = matchMedia('(orientation: landscape) and (max-height: 520px)')
 
 export function createPicker(boats, chosen, choose) {
   const picker = document.getElementById('boats'), opener = picker.querySelector('button'), name = opener.querySelector('span'), list = picker.querySelector('[role=menu]')
@@ -13,7 +14,7 @@ export function createPicker(boats, chosen, choose) {
   function fit() {
     list.style.maxHeight = ''
     const { left, right } = list.getBoundingClientRect(), top = opener.getBoundingClientRect().bottom + 8
-    const below = [...document.querySelectorAll(CONTROLS)].filter(control => getComputedStyle(control).visibility === 'visible').map(control => control.getBoundingClientRect())
+    const below = covers.matches ? [] : [...document.querySelectorAll(CONTROLS)].filter(control => getComputedStyle(control).visibility === 'visible').map(control => control.getBoundingClientRect())
     const floor = below.filter(box => box.width && box.right > left - APART && box.left < right + APART && box.top > top).reduce((lowest, box) => Math.min(lowest, box.top), innerHeight)
     const room = floor - APART - top
     if (list.offsetHeight <= room) return

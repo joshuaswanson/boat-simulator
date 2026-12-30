@@ -379,11 +379,12 @@ function ringGrid(rings, spokes, radius) {
 }
 
 export const nearby = {
-  uPond: { value: null }, uPondAt: { value: new THREE.Vector4() }, uMirror: { value: null }, uMirrored: { value: 0 },
+  uPond: { value: null }, uPondAt: { value: new THREE.Vector4() }, uMirror: { value: null }, uMirrored: { value: 0 }, uOverhead: { value: null }, uOverheadView: { value: new THREE.Matrix4() },
   uEddies: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 1, 1)) }, uEddySpin: { value: new Array(10).fill(1) },
 }
 const NEARBY_GLSL = /* glsl */`
-  uniform sampler2D uPond, uMirror;
+  uniform sampler2D uPond, uMirror, uOverhead;
+  uniform mat4 uOverheadView;
   uniform vec4 uPondAt, uEddies[10];
   uniform float uMirrored, uEddySpin[10];
   vec4 pondAt(vec2 world) {
@@ -750,7 +751,8 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       ${LEGS_GLSL}
       #endif
       #ifdef SHIP
-      uniform sampler2D uMirror;
+      uniform sampler2D uMirror, uOverhead;
+      uniform mat4 uOverheadView;
       uniform float uMirrored;
       ${greatShip}
       #endif
@@ -931,7 +933,22 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
             above += vec3(1.0, 0.93, 0.80) * uFair * (3.5 * smoothstep(0.9990, 0.9998, sun) + 0.9 * pow(sun, 420.0) + 0.30 * pow(sun, 24.0));
           }
           above *= vec3(0.72, 0.95, 0.94) * mix(1.0, 1.25, uStill);
-          vec3 c = mix(murk(normalize(vec3(mirrored.x, 0.16 * mirrored.y, mirrored.z))) * mix(1.15, 1.45, uStill), above, smoothstep(0.0, 0.3, escape));
+          vec3 below = murk(normalize(vec3(mirrored.x, 0.16 * mirrored.y, mirrored.z))) * mix(1.15, 1.45, uStill);
+          #if defined(SMALL) || defined(SHIP) && !defined(VAST)
+          if (uMirrored > 0.0 && far < 120.0) {
+            vec2 look = gl_FragCoord.xy / vec2(textureSize(uBeneath, 0)), sway = (viewMatrix * vec4(n.x, 0.0, n.z, 0.0)).xy, inward = normalize(-cameraPosition.xz + 1e-4);
+            vec4 double_ = texture2D(uMirror, clamp(look + sway * vec2(0.30, 0.55) * clamp(3.0 / far, 0.03, 0.5), 0.001, 0.999));
+            below = mix(below, double_.rgb / max(double_.a, 1e-3) * vec3(0.36, 0.54, 0.56), double_.a * uMirrored * exp(-1.5 * far * waterSeen.x));
+            vec3 ray = normalize(leaving);
+            float nearing = dot(ray.xz, inward), run = -dot(vPos.xz, inward) / max(nearing, 1e-3);
+            vec4 spot = uOverheadView * vec4(vPos + ray * run, 1.0);
+            if (escape > 0.0 && nearing > 0.0 && run > 0.0 && spot.w > 0.0 && all(lessThan(abs(spot.xy), vec2(spot.w)))) {
+              vec4 over = texture2D(uOverhead, spot.xy / spot.w * 0.5 + 0.5);
+              above = mix(above, over.rgb / max(over.a, 1e-3) * vec3(0.78, 0.96, 0.95), over.a * uMirrored);
+            }
+          }
+          #endif
+          vec3 c = mix(below, above, smoothstep(0.0, 0.3, escape));
           float bubbles = texture2D(uLace, world / 2.7).r * 0.6 + texture2D(uLace, world.yx / 1.1 + 0.3).r * 0.4;
           c = mix(c, murk(vec3(0.0, 1.0, 0.0)) * 1.5, smoothstep(0.45, 0.95, vFold) * smoothstep(0.35, 0.7, bubbles) * 0.75);
           #ifndef ABOARD

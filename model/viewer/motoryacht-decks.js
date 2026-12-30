@@ -29,5 +29,5 @@ export function deckHeights() {
     inside.push(aboard ? 1 : 0)
     top.push(height * 1000)
   }
-  return { cell: CELL, start, columns, rows, inside, hooded: Array(columns * rows).fill(0), top, below: top, cockpit: false, unrailed: true, heaves: false, soundings: 26, amidships: [12, 24, 36], overwhelmed: [6.5, 7.5], fastest: 7 }
+  return { cell: CELL, start, columns, rows, inside, hooded: Array(columns * rows).fill(0), top, below: top, cockpit: false, unrailed: true, undecked: true, heaves: false, soundings: 26, amidships: [12, 24, 36], overwhelmed: [6.5, 7.5], fastest: 7 }
 }

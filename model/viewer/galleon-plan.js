@@ -32,5 +32,5 @@ export function deckHeights() {
     inside.push(aboard ? 1 : 0)
     top.push(1000 * (!aboard ? -4 : Math.abs(z) > wide - 0.30 ? deck + RAIL : Math.max(deck + 0.05, stairAt(x, z))))
   }
-  return { cell: CELL, start, columns, rows, inside, hooded: Array(columns * rows).fill(0), top, below: top, cockpit: false, heaves: false, freeing: 0.5, soundings: 28, amidships: [14, 19, 25], overwhelmed: [6.5, 7.5], fastest: 6 }
+  return { cell: CELL, start, columns, rows, inside, hooded: Array(columns * rows).fill(0), top, below: top, cockpit: false, undecked: true, heaves: false, freeing: 0.5, soundings: 28, amidships: [14, 19, 25], overwhelmed: [6.5, 7.5], fastest: 6 }
 }

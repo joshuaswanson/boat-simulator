@@ -7,7 +7,10 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils
 const LOOPS = ['wind', 'rigging', 'sea', 'rain', 'downpour', 'flogging', 'underwater']
 const SHOTS = ['thunder-1', 'thunder-2', 'thunder-3', 'thunder-4', 'splash-1', 'splash-2']
 const LOOP_SECONDS = { wind: 30, rigging: 36, sea: 30, rain: 20, downpour: 20, flogging: 24, underwater: 24 }
-const SPEED_OF_SOUND = 343
+const SPEED_OF_SOUND = 343, HALVES_WITHIN = 12
+
+/** how much of the surface's noise still carries down to a depth in metres */
+export const carriesDown = depth => 1 / (1 + Math.max(depth, 0) / HALVES_WITHIN)
 
 function openAudio(files) {
   const context = new AudioContext({ latencyHint: 'playback' })
@@ -72,7 +75,7 @@ export function createSound(button) {
   for (const gesture of ['pointerup', 'keydown']) addEventListener(gesture, wake)
   document.addEventListener('visibilitychange', () => document.hidden ? audio?.context.suspend() : resume())
 
-  let hush = 1
+  let hush = 1, carried = 1
   const set = (name, level, rate = 1, pan = 0, ease = 0.25) => {
     const loop = audio.loops[name], now = audio.context.currentTime
     if (!loop) return
@@ -120,7 +123,7 @@ export function createSound(button) {
     thunder({ distance, bearing, forked, power, camera }) {
       const near = clamp(1 - (distance - 1000) / 1100, 0, 1), choices = forked ? ['thunder-1', 'thunder-2'] : ['thunder-3', 'thunder-4']
       play(choices[Math.floor(Math.random() * 2)], {
-        level: power * lerp(0.45, 1, near), rate: 0.88 + 0.2 * Math.random(), delay: distance / SPEED_OF_SOUND,
+        level: carried * power * lerp(0.45, 1, near), rate: 0.88 + 0.2 * Math.random(), delay: distance / SPEED_OF_SOUND,
         pan: 0.7 * sideOf(camera, Math.cos(bearing), Math.sin(bearing)), cutoff: lerp(700, 5000, near),
       })
     },
@@ -196,7 +199,8 @@ export function createSound(button) {
       if (!audio) return
       const blow = clamp(weather.wind / 30, 0, 1.16), gust = 0.82 + 0.18 * Math.sin(t * 0.43) + 0.10 * Math.sin(t * 0.91 + 1.3)
       const near = aboard ? 1 : clamp(13 / camera.position.length(), 0.22, 1), sunk = depth > 0 ? 1 : 0
-      hush = 1 - 0.985 * enclosed
+      carried = carriesDown(Math.max(depth, enclosed === 1 ? ship.deep ?? 0 : 0))
+      hush = (1 - 0.985 * enclosed) * carried
       const windward = -0.45 * sideOf(camera, WIND.x, WIND.y), capsized = smoothstep(-Math.cos(ship.roll.value), -0.2, 0.4)
       audio.air.frequency.setTargetAtTime(sunk ? 260 : 20000, audio.context.currentTime, 0.07)
       set('wind', (0.03 + 1.15 * blow ** 1.25) * gust, 0.82 + 0.34 * blow * gust, windward)

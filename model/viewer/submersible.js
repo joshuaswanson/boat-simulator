@@ -8,6 +8,7 @@ import { createLamps } from './lamps.js'
 import { createMirror } from './mirror.js'
 import { openWater } from './open-water.js'
 import { WIND, createWash, nearby, seenHeight, squall, weather } from './sea.js'
+import { carriesDown } from './sound.js'
 import { createDeepWater } from './submarine-deep.js'
 import { hum, rush } from './submarine-sounds.js'
 import { createSeaFloor } from './submersible-floor.js'
@@ -164,8 +165,8 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     beside = damp(beside, ship.nearFloor ? clamp(1 - floor.nearestSpire() / 24, 0, 1) : 0, 2, dt)
     sound.motor('whirr', whirr, near * (0.02 + 0.20 * working) * (ship.aboard ? 0.7 : 1), 0.55 + 0.75 * working, ship.aboard ? 700 : lerp(2200, 900, sunk))
     sound.motor('hum', hum, ship.aboard ? 0.11 : 0, 1.6, 700)
-    sound.motor('burble', burble, near * Math.max(ship.venting, ship.blowing) * 0.22, 0.9, ship.aboard ? 900 : 2200)
-    sound.motor('rush', rush, (0.35 * ship.venting + 0.4 * ship.blowing) * near * (ship.aboard ? 0.4 : 0.8), 1.3, ship.aboard ? 800 : 4200)
+    sound.motor('burble', burble, near * Math.max(ship.venting * carriesDown(ship.deep), ship.blowing) * 0.22, 0.9, ship.aboard ? 900 : 2200)
+    sound.motor('rush', rush, (0.35 * ship.venting * carriesDown(ship.deep) + 0.4 * ship.blowing) * near * (ship.aboard ? 0.4 : 0.8), 1.3, ship.aboard ? 800 : 4200)
     sound.motor('rumble', rumble, 0.55 * beside ** 1.6, 1, 420)
     sinceSounding += dt
     if (ship.deep > 40 && sinceSounding > BETWEEN_SOUNDINGS) {

@@ -7,6 +7,7 @@ import { createField } from './field.js'
 import { createLamps } from './lamps.js'
 import { openWater } from './open-water.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
+import { carriesDown } from './sound.js'
 import { createDeepWater } from './submarine-deep.js'
 import { Submarine } from './submarine-motion.js'
 import { createPeriscope } from './submarine-periscope.js'
@@ -214,7 +215,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     const hoot = [0.1, 1.5].some(from => alarm > from && alarm < from + 1.05) ? 1 : 0, at = alarm > 1.45 ? alarm - 1.5 : alarm - 0.1
     const near = ship.aboard ? 1 : clamp(60 / Math.max(heardFrom, 60), 0.15, 1), pace = clamp(Math.abs(ship.speed) / 12, 0, 1)
     sound.motor('klaxon', klaxon, hoot * (ship.aboard ? 0.20 : 0.10 * near), 0.78 + 0.34 * smoothstep(at, 0.05, 0.4) - 0.28 * smoothstep(at, 0.75, 1.05), 2600)
-    sound.motor('rush', rush, (0.75 * ship.venting + 0.9 * ship.blowing) * near * (inside ? 0.35 : 0.8), 0.9 + 0.15 * ship.blowing, inside ? 700 : 5200)
+    sound.motor('rush', rush, (0.75 * ship.venting * carriesDown(ship.deep) + 0.9 * ship.blowing) * near * (inside ? 0.35 : 0.8), 0.9 + 0.15 * ship.blowing, inside ? 700 : 5200)
     sound.motor('hum', hum, inside ? 0.20 : 0, 1, 1400)
     sound.motor('thrum', thrum, (inside ? 0.16 : ship.aboard ? 0 : 0.45 * near * ship.under) * (0.25 + pace), 0.55 + 0.6 * pace, inside ? 220 : 420)
     sinceCreak += dt * Math.min(Math.abs(ship.sinking), 1.5) * smoothstep(ship.deep, 20, 60)

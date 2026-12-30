@@ -8,6 +8,7 @@ import { createLamps } from './lamps.js'
 import { createMirror } from './mirror.js'
 import { openWater } from './open-water.js'
 import { WIND, createWash, nearby, seenHeight, squall, sunlit, weather } from './sea.js'
+import { carriesDown } from './sound.js'
 import { createDeepWater } from './submarine-deep.js'
 import { rush } from './submarine-sounds.js'
 import { rainfall } from './weather.js'
@@ -215,8 +216,8 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     const tooted = [0.1, 0.55].some(from => tooting > from && tooting < from + 0.28) ? 1 : 0
     sound.motor('toot', toot, tooted * 0.22 * near, 1, ship.aboard ? 1500 : 3200)
     sound.motor('putter', putter, near * working * (ship.aboard ? 0.24 : 0.34) * (1 - 0.4 * sunk), 0.55 + 0.75 * pace, ship.aboard ? 520 : lerp(1500, 420, sunk))
-    sound.motor('burble', burble, near * sunk * (0.03 + 0.09 * pace + 0.16 * ship.blowing), 0.8 + 0.3 * pace, ship.aboard ? 900 : 2200)
-    sound.motor('rush', rush, (0.45 * ship.venting + 0.55 * ship.blowing) * near * (ship.aboard ? 0.4 : 0.8), 1.25, ship.aboard ? 800 : 4600)
+    sound.motor('burble', burble, near * sunk * ((0.03 + 0.09 * pace) * carriesDown(ship.deep) + 0.16 * ship.blowing), 0.8 + 0.3 * pace, ship.aboard ? 900 : 2200)
+    sound.motor('rush', rush, (0.45 * ship.venting * carriesDown(ship.deep) + 0.55 * ship.blowing) * near * (ship.aboard ? 0.4 : 0.8), 1.25, ship.aboard ? 800 : 4600)
   }
 
   function dress(scene, inside, moving) {

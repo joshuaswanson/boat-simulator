@@ -271,11 +271,11 @@ addEventListener('pointerdown', e => { if (e.pointerType === 'touch') document.b
 
 const SECONDS_TO_CAST_OFF = 3.2
 const sailingView = new THREE.Spherical(), between = new THREE.Spherical()
+const CLEAR_OF_THE_CONTROLS = 0.1
 let sailing = false, castOff = 0
 function compose() {
   const beside = 1 - smoothstep(castOff, 0, 1), upright = innerHeight > innerWidth
-  if (beside) camera.setViewOffset(innerWidth, innerHeight, upright ? 0 : -0.21 * innerWidth * beside, upright ? -0.17 * innerHeight * beside : 0, innerWidth, innerHeight)
-  else camera.clearViewOffset()
+  camera.setViewOffset(innerWidth, innerHeight, upright ? 0 : -0.21 * innerWidth * beside, upright ? lerp(CLEAR_OF_THE_CONTROLS, -0.17, beside) * innerHeight : 0, innerWidth, innerHeight)
   camera.updateProjectionMatrix()
 }
 function approach(dt) {

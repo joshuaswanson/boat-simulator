@@ -6,13 +6,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from motoryacht_kit import *
 from room_bake import assemble, bake, look
+from uboat_guns import aiming_glasses, flak
 from yellowsub import hoop
 from uboat_lines import BOW, BRIDGE, KEEL, KEEL_ENDS, RAMPART, STERN, TANKS, belly, blister, clamp, deck, ease, fair, girth, keel_depth, keel_half, lerp, section, tank, tower, tower_half, waist, walkway
 
 GREY, DARK = ((0.27, 0.29, 0.29), 0.6), ((0.075, 0.082, 0.085), 0.6)
 COLOURS = {
     "hull": GREY, "tank": GREY, "keel": DARK, "slats": ((0.055, 0.050, 0.045), 0.85), "gap": ((0.004, 0.004, 0.004), 0.9), "fitting": GREY, "dark": DARK, "tower": GREY, "lining": ((0.16, 0.12, 0.08), 0.7), "grid": ((0.05, 0.052, 0.054), 0.7), "gun": GREY, "bore": ((0.08, 0.082, 0.085), 0.35, 1.0),
-    "steel": ((0.45, 0.45, 0.44), 0.35, 1.0), "brass": ((0.45, 0.31, 0.12), 0.35, 1.0), "wire": ((0.06, 0.06, 0.06), 0.5), "ceramic": ((0.32, 0.20, 0.13), 0.3), "leather": ((0.05, 0.03, 0.02), 0.6), "rubber": ((0.02, 0.02, 0.02), 0.8), "red": ((0.42, 0.03, 0.02), 0.45), "white": ((0.62, 0.62, 0.58), 0.6), "black": ((0.02, 0.02, 0.02), 0.5),
+    "optic": ((0.36, 0.38, 0.37), 0.45), "steel": ((0.45, 0.45, 0.44), 0.35, 1.0), "brass": ((0.45, 0.31, 0.12), 0.35, 1.0), "wire": ((0.06, 0.06, 0.06), 0.5), "ceramic": ((0.32, 0.20, 0.13), 0.3), "leather": ((0.05, 0.03, 0.02), 0.6), "rubber": ((0.02, 0.02, 0.02), 0.8), "red": ((0.42, 0.03, 0.02), 0.45), "black": ((0.02, 0.02, 0.02), 0.5),
     "lens": ((0.01, 0.012, 0.02), 0.05), "dial": ((0.5, 0.5, 0.46), 0.3), "lamp": ((1.0, 0.86, 0.62), 0.5), "navRed": ((0.6, 0.02, 0.01), 0.3), "navGreen": ((0.02, 0.45, 0.1), 0.3),
     "screwport": ((0.40, 0.27, 0.11), 0.35, 1.0), "screwstar": ((0.40, 0.27, 0.11), 0.35, 1.0), "rudderport": DARK, "rudderstar": DARK, "planes": DARK, "bowplanes": DARK, "attack": ((0.30, 0.31, 0.31), 0.45), "attacklens": ((0.01, 0.012, 0.02), 0.05), "sky": ((0.30, 0.31, 0.31), 0.45), "skylens": ((0.01, 0.012, 0.02), 0.05), "loop": GREY, "lid": GREY,
 }
@@ -40,6 +41,10 @@ def hull():
         rim = [[V((x, s * (walkway(x) - d), deck(x) + h)) for d, h in ((0, 0), (0.004, 0.012), (min(0.07, walkway(x) * 0.6), 0.012), (min(0.07, walkway(x) * 0.6), -0.05))] for x in xs]
         sheet("hull", rim, (0, 0, -1.6))
     sheet("gap", [[V((x, y * walkway(x), deck(x) - 0.045)) for y in (-1, 1)] for x in xs], (0, 0, -5))
+    for end, way in ((BOW, 1), (STERN, -1)):
+        lip = [(walkway(end) - 0.006, deck(end) + 0.012), (walkway(end), deck(end))]
+        turned = [[V((end + way * y * math.cos(t), y * math.sin(t), z)) for y, z in [(0.0, lip[0][1]), *lip, *section(end)[1:]]] for t in np.linspace(-math.pi / 2, math.pi / 2, 15)]
+        sheet("hull", turned, (end - way * 2, 0, 0.6))
 
 
 def slats():
@@ -49,7 +54,7 @@ def slats():
         return x > 27.6 or x < -30.6
     solid = [x for x in xs if x > 27.6]
     for part in (solid, [x for x in xs if x < -30.6]):
-        sheet("fitting", [[V((x, y * max(walkway(x) - 0.05, 0.005), deck(x) + 0.008)) for y in np.linspace(-1, 1, 5)] for x in part], (0, 0, -5))
+        sheet("fitting", [[V((x, y * max(walkway(x) - 0.05, 0.6 * walkway(x)), deck(x) + 0.008)) for y in np.linspace(-1, 1, 5)] for x in part], (0, 0, -5))
     for k in range(-18, 19):
         y = k * pitch
         run = []
@@ -514,34 +519,6 @@ def nav_lamp(mat):
     f.lathe(mat, (0.03, 0, 0.09), (0.03, 0, 0.145), [(0.055, 0), (0.05, 0.6), (0.001, 1)], 18)
 
 
-def emblem():
-    """the boat's own mark: a grinning sawfish on either side of the tower"""
-    outline = [(-0.62, 0.02), (-0.44, 0.05), (-0.36, 0.13), (-0.20, 0.20), (0.02, 0.22), (0.10, 0.34), (0.17, 0.21), (0.34, 0.13), (0.46, 0.05), (0.60, 0.20), (0.64, 0.16), (0.55, 0.0), (0.64, -0.17), (0.59, -0.21), (0.45, -0.06), (0.30, -0.10), (0.16, -0.14), (0.10, -0.26), (0.02, -0.16), (-0.20, -0.14), (-0.34, -0.06), (-0.44, -0.02)]
-    for s in SIDES:
-        for (x, y), mat, grow, proud in [((0, 0), "white", 1.0, 0.004)]:
-            rows = [V((-a * s, b)) for a, b in outline]
-            rows = rows if s < 0 else rows
-            def lay():
-                verts = [V((p.x * grow * 0.72, p.y * grow * 0.72, proud)) for p in rows]
-                bm = bmesh.new()
-                ring = [bm.verts.new(v) for v in verts]
-                bm.faces.new(ring)
-                bmesh.ops.triangulate(bm, faces=bm.faces[:])
-                bm.normal_update()
-                for face in bm.faces:
-                    if face.normal.z < 0:
-                        face.normal_flip()
-                f.take(mat, bm)
-                w = -s * 0.72
-                for k in range(5):
-                    for up in SIDES:
-                        f.box(mat, (w * (-0.49 - 0.026 * k), 0.72 * (0.02 + up * (0.034 - 0.002 * k)), proud), (0.008, 0.018, 0.002), 0.0005, 1)
-                f.lathe("black", (w * -0.24, 0.72 * 0.09, proud), (w * -0.24, 0.72 * 0.09, proud + 0.003), [(0.019, 0), (0.018, 1), (0.001, 1)], 16)
-                f.tube("black", [(w * u, 0.72 * v, proud + 0.001) for u, v in ((-0.36, 0.045), (-0.30, -0.02), (-0.20, -0.055), (-0.09, -0.03), (-0.06, 0.02))], 0.0045, 6)
-                f.tube("black", [(w * u, 0.72 * v, proud + 0.001) for u, v in ((-0.02, 0.10), (0.01, 0.03), (-0.01, -0.05))], 0.0035, 6)
-            on_tower(2.55, 2.10, s, lay)
-
-
 def flak_platform():
     """the round winter garden behind the bridge, its rails and the 20 millimetre gun"""
     c = FLAK
@@ -578,31 +555,7 @@ def flak_platform():
     for h in np.arange(1.35, 2.9, 0.29):
         f.rod("fitting", (-2.045, -0.17, h), (-2.045, 0.17, h), 0.012, 10)
 
-    foot, axis = c, c + UP * 1.36
-    f.lathe("gun", foot, foot + UP * 0.80, [(0.30, 0), (0.30, 0.05), (0.21, 0.10), (0.16, 0.45), (0.115, 0.80), (0.14, 0.88), (0.14, 1), (0.001, 1)], 36)
-    for a in np.linspace(0, math.tau, 8, endpoint=False):
-        f.lathe("steel", foot + V((0.265 * math.cos(a), 0.265 * math.sin(a), 0.03)), foot + V((0.265 * math.cos(a), 0.265 * math.sin(a), 0.065)), [(0.018, 0), (0.017, 1), (0.001, 1)], 6)
-    f.lathe("gun", foot + UP * 0.80, foot + UP * 0.98, [(0.10, 0), (0.12, 0.2), (0.12, 0.8), (0.08, 1), (0.001, 1)], 28)
-    for s in SIDES:
-        f.tube("gun", f.curve([foot + V((0, s * 0.08, 0.92)), foot + V((0.03, s * 0.17, 1.08)), axis + PORT * s * 0.13], 6), 0.030, 12)
-        f.lathe("steel", axis + PORT * s * 0.08, axis + PORT * s * 0.17, [(0.040, 0), (0.040, 0.8), (0.025, 1), (0.001, 1)], 18)
-    aft = -FORE
-    f.box("bore", axis + FORE * 0.10, (0.88, 0.125, 0.155), 0.018, 4)
-    f.box("gun", axis + V((-0.05, 0, -0.10)), (0.62, 0.10, 0.07), 0.012, 2)
-    f.lathe("bore", axis + aft * 0.33, axis + aft * 1.62, [(0.046, 0), (0.046, 0.10), (0.030, 0.12), (0.024, 0.86), (0.036, 0.865), (0.042, 0.99), (0.024, 1.0), (0.012, 1.0), (0.012, 0.9), (0.001, 0.9)], 24)
-    drum = axis + V((0.05, 0, 0.12))
-    f.box("black", drum + UP * 0.05, (0.20, 0.10, 0.26), 0.025, 4)
-    f.tube("gun", f.curve([axis + V((0.52, 0, -0.04)), axis + V((0.80, 0, -0.10)), axis + V((0.985, 0, 0.01))], 6), 0.022, 10)
-    f.tube("leather", [axis + V((0.95 + 0.04 * math.cos(a), 0.19 * math.sin(a), 0.02)) for a in np.linspace(-1.5, 1.5, 11)], 0.030, 12)
-    for s in SIDES:
-        f.tube("gun", [axis + V((0.48, s * 0.05, -0.08)), axis + V((0.58, s * 0.17, -0.13)), axis + V((0.68, s * 0.17, -0.13))], 0.013, 8)
-        f.lathe("rubber", axis + V((0.66, s * 0.17, -0.13)), axis + V((0.80, s * 0.17, -0.13)), [(0.017, 0), (0.021, 0.3), (0.018, 1), (0.001, 1)], 12)
-    sight = axis + V((-0.10, 0.02, 0.36))
-    f.tube("gun", [axis + V((-0.10, 0.02, 0.07)), sight - UP * 0.11], 0.010, 8)
-    for r in (0.11, 0.06):
-        f.torus("steel", sight, FORE, r, 0.0045, 36, 6)
-    for a in (0, math.pi / 2):
-        f.rod("steel", sight + V((0, 0.11 * math.cos(a), 0.11 * math.sin(a))), sight - V((0, 0.11 * math.cos(a), 0.11 * math.sin(a))), 0.0025, 6)
+    flak(f, c)
 
 
 def bridge_fittings():
@@ -615,17 +568,7 @@ def bridge_fittings():
         out = V((math.cos(a), math.sin(a), 0))
         with f.wall(base + out * 0.24 + UP * 0.35, out, UP):
             f.prism("fitting", [(-0.02, -0.30), (0.09, -0.30), (0.035, 0.02), (-0.01, 0.28), (-0.045, 0.28)], -0.010, 0.010, 0.004, 1)
-    column = V((UZO.x, 0, BRIDGE))
-    f.lathe("fitting", column, column + UP * 1.12, [(0.17, 0), (0.17, 0.03), (0.085, 0.07), (0.062, 0.5), (0.070, 0.82), (0.105, 0.86), (0.115, 0.95), (0.105, 1), (0.001, 1)], 30)
-    f.lathe("brass", column + UP * 1.12, column + UP * 1.135, [(0.100, 0), (0.095, 1), (0.001, 1)], 30)
-    top = column + UP * 1.135
-    for s in SIDES:
-        f.box("fitting", top + V((0, s * 0.055, 0.045)), (0.05, 0.022, 0.09), 0.006, 2)
-        eye, front = top + V((-0.13, s * 0.043, 0.135)), top + V((0.16, s * 0.058, 0.135))
-        f.lathe("black", eye, front, [(0.020, 0), (0.024, 0.08), (0.027, 0.3), (0.034, 0.5), (0.044, 0.7), (0.050, 0.85), (0.050, 1.0), (0.044, 1.0), (0.043, 0.95), (0.001, 0.94)], 26)
-        f.lathe("lens", front - FORE * 0.018, front - FORE * 0.012, [(0.043, 0), (0.038, 0.8), (0.001, 1)], 24)
-        f.torus("rubber", eye, FORE, 0.021, 0.008, 20, 8)
-    f.box("black", top + V((0.02, 0, 0.135)), (0.10, 0.09, 0.045), 0.012, 2)
+    aiming_glasses(f, V((UZO.x, 0, BRIDGE)))
     sleeve = V((SKY.x, 0, BRIDGE))
     f.lathe("fitting", sleeve, sleeve + UP * 1.18, [(0.20, 0), (0.20, 0.04), (0.145, 0.08), (0.130, 0.85), (0.150, 0.88), (0.150, 0.97), (0.135, 1), (0.090, 1), (0.090, 0.94)], 34)
     pipe = V((3.35, 0.72, BRIDGE))
@@ -710,10 +653,11 @@ def stern_light():
     f.lathe("lamp", p + UP * 0.16, p + UP * 0.25, [(0.05, 0), (0.05, 0.6), (0.001, 1)], 16)
 
 
-PARTS = (hull, slats, saddle_tanks, flooding_slots, ballast_keel, stern_gear, bow_gear, deck_gear, gun_rails, deck_gun, conning_tower, emblem, flak_platform, bridge_fittings, lid, masts, jumping_wires, stern_light)
+PARTS = (hull, slats, saddle_tanks, flooding_slots, ballast_keel, stern_gear, bow_gear, deck_gear, gun_rails, deck_gun, conning_tower, flak_platform, bridge_fittings, lid, masts, jumping_wires, stern_light)
 VIEWS = {
+    "stem": ((36.6, 0.5, 2.6), (33.2, 0, 1.2), 40), "sternpost": ((-36.4, 0.6, 1.5), (-33.2, 0, 0.2), 40),
     "whole": ((38, 34, 15), (0, 0, 0), 40), "side": ((0, 60, 2), (0, 0, 0.5), 32), "bow": ((41, 12, 3.4), (26, 0, -0.6), 36), "stern": ((-38, 9.5, 0.6), (-28, 0, -1.4), 34), "under": ((-34, 7, -6), (-27, 0, -2), 34), "tower": ((-6.5, 9.5, 6.6), (1.6, 0, 2.9), 36), "front": ((13.5, 6.0, 5.2), (3.4, 0, 2.6), 32),
-    "gun": ((11.6, 3.6, 3.3), (8.2, 0, 1.6), 36), "flak": ((-4.4, 2.6, 5.6), (0, 0, 3.4), 30), "bridge": ((1.3, -0.4, 5.6), (3.4, 0, 3.3), 20), "deck": ((-14, 3.5, 5), (-4, 0, 1), 28), "belly": ((8, 13, -7), (0, 0, -2), 30), "helm": ((3.05, 0, 4.62), (20, 0, 1.6), 20), "aftwards": ((3.1, 0, 4.62), (-20, 0, 1.4), 20),
+    "gun": ((11.6, 3.6, 3.3), (8.2, 0, 1.6), 36), "flak": ((-3.0, 2.0, 5.2), (-0.72, 0, 3.75), 42), "flakright": ((0.6, -1.9, 4.9), (-0.72, 0, 3.75), 42), "glasses": ((3.05, 0.55, 4.55), (3.74, 0, 4.0), 60), "glassesfront": ((4.15, 0.75, 4.45), (3.74, 0, 4.05), 50), "bridge": ((1.3, -0.4, 5.6), (3.4, 0, 3.3), 20), "deck": ((-14, 3.5, 5), (-4, 0, 1), 28), "belly": ((8, 13, -7), (0, 0, -2), 30), "helm": ((3.05, 0, 4.62), (20, 0, 1.6), 20), "aftwards": ((3.1, 0, 4.62), (-20, 0, 1.4), 20),
 }
 
 

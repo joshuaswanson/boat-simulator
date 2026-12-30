@@ -12,9 +12,9 @@ const WHITE = [0.50, 0.48, 0.395], enamel = { tone: WHITE, roughness: 0.42, face
 const LOOKS = {
   hull: { ...painted, face: 'plated' }, tank: { ...painted, face: 'plated' }, tower: painted, fitting: painted, gun: { ...painted, roughness: 0.48 }, loop: painted, lid: painted, keel: painted, dark: painted, planes: painted, bowplanes: painted, rudderport: painted, rudderstar: painted,
   attack: { tone: [0.19, 0.205, 0.20], roughness: 0.40 }, sky: { tone: [0.19, 0.205, 0.20], roughness: 0.40 }, attacklens: { tone: [0.008, 0.010, 0.020], roughness: 0.04 }, skylens: { tone: [0.008, 0.010, 0.020], roughness: 0.04 }, lens: { tone: [0.008, 0.010, 0.020], roughness: 0.04 },
-  slats: { tone: [0.048, 0.043, 0.038], roughness: 0.82, face: 'planked' }, lining: { tone: [0.135, 0.092, 0.056], roughness: 0.75, face: 'planked' }, gap: { tone: [0.004, 0.004, 0.004], roughness: 0.95 }, grid: { tone: [0.05, 0.052, 0.054], roughness: 0.6 }, bore: { tone: [0.055, 0.057, 0.060], roughness: 0.33, metalness: 0.8 },
+  slats: { tone: [0.048, 0.043, 0.038], roughness: 0.82, face: 'planked' }, lining: { tone: [0.135, 0.092, 0.056], roughness: 0.75, face: 'planked' }, gap: { tone: [0.004, 0.004, 0.004], roughness: 0.95 }, grid: { tone: [0.05, 0.052, 0.054], roughness: 0.6 }, bore: { tone: [0.088, 0.091, 0.096], roughness: 0.38, metalness: 0.62, face: 'blued' }, optic: { tone: [0.235, 0.250, 0.243], roughness: 0.50, face: 'chipped' },
   steel: metal, brass: { tone: [0.56, 0.38, 0.14], roughness: 0.30, metalness: 0.9 }, wire: { tone: [0.05, 0.05, 0.05], roughness: 0.5 }, ceramic: { tone: [0.24, 0.135, 0.075], roughness: 0.22 }, leather: { tone: [0.115, 0.050, 0.024], roughness: 0.48, face: 'hide' }, rubber: { tone: [0.018, 0.018, 0.018], roughness: 0.75 },
-  red: { tone: [0.40, 0.028, 0.016], roughness: 0.4 }, white: { tone: [0.60, 0.59, 0.54], roughness: 0.6, face: 'stencilled' }, black: { tone: [0.018, 0.018, 0.019], roughness: 0.5 }, dial: { tone: [0.85, 0.85, 0.85], roughness: 0.2, printed: true }, screwport: bronze, screwstar: bronze,
+  red: { tone: [0.40, 0.028, 0.016], roughness: 0.4 }, black: { tone: [0.018, 0.018, 0.019], roughness: 0.5 }, dial: { tone: [0.85, 0.85, 0.85], roughness: 0.2, printed: true }, screwport: bronze, screwstar: bronze,
   lamp: { tone: [0.9, 0.86, 0.74], roughness: 0.3, glows: [1, 0.86, 0.64], glow: 2.4 }, navRed: { tone: [0.5, 0.02, 0.01], roughness: 0.3, glows: [1, 0.03, 0.01], glow: 2.0 }, navGreen: { tone: [0.02, 0.40, 0.10], roughness: 0.3, glows: [0.01, 1, 0.2], glow: 1.6 },
 }
 const BELOW = {
@@ -56,15 +56,32 @@ const FACES = {
       diffuseColor.rgb *= (0.70 + 0.55 * chance(own)) * mix(1.0, 0.72 + 0.56 * grain, fine);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.13, 0.12), 0.22 * smoothstep(0.45, 0.8, drift_(vShip.xz * 1.3)) * (1.0 - soaked_));
     }`,
+  blued: /* glsl */`
+    {
+      float sharp_ = length(fwidth(facing_)) / max(length(fwidth(vShip)), 1e-6), cloud = drift_((vShip.xy + vShip.z) * 7.0) * 0.6 + drift_((vShip.xz - vShip.y) * 41.0) * 0.4, near_ = 1.0 - smoothstep(0.002, 0.008, length(fwidth(vShip)));
+      float rubbed = near_ * smoothstep(110.0, 260.0, sharp_) * smoothstep(0.30, 0.62, cloud);
+      diffuseColor.rgb = mix(diffuseColor.rgb * (0.80 + 0.45 * cloud), vec3(0.30, 0.30, 0.29), 0.62 * rubbed);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.095, 0.050, 0.026), 0.30 * smoothstep(0.60, 0.78, drift_((vShip.xy + vShip.zx) * 23.0)) * (1.0 - rubbed));
+      gloss_ = 0.82 + 0.55 * cloud - 0.25 * rubbed;
+    }`,
+  chipped: /* glsl */`
+    {
+      float sharp_ = length(fwidth(facing_)) / max(length(fwidth(vShip)), 1e-6), near_ = 1.0 - smoothstep(0.0015, 0.007, length(fwidth(vShip)));
+      vec2 along_ = vec2(vShip.x * 1.3 + vShip.z, vShip.y + vShip.z * 0.8);
+      float cloud = drift_(along_ * 14.0), flakes = drift_(along_ * 95.0) * 0.55 + drift_(along_ * 210.0 + 5.0) * 0.45;
+      float worn_ = near_ * smoothstep(0.63, 0.665, flakes * 0.62 + cloud * 0.36 + 0.13 * smoothstep(90.0, 320.0, sharp_));
+      float primer = near_ * smoothstep(0.605, 0.635, flakes * 0.62 + cloud * 0.36 + 0.13 * smoothstep(90.0, 320.0, sharp_));
+      diffuseColor.rgb *= 0.84 + 0.26 * cloud;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.052, 0.030), 0.75 * primer);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.24, 0.115), worn_);
+      gloss_ = 0.90 + 0.30 * cloud - 0.35 * worn_;
+    }`,
   bronze: /* glsl */`
     {
       float cloud = drift_(vShip.xy * 2.9 + vShip.z) * 0.6 + drift_(vShip.zy * 11.0 + vShip.x) * 0.4;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.085, 0.052), 0.55 * smoothstep(0.35, 0.72, cloud));
       gloss_ = 0.8 + 0.9 * cloud;
     }`,
-  stencilled: /* glsl */`
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${PAINT.map(n)}), 0.75 * smoothstep(0.62, 0.74, drift_((vShip.xy + vShip.z) * 17.0) * 0.5 + drift_(vShip.xy * 53.0) * 0.5));
-    diffuseColor.rgb *= 0.80 + 0.28 * drift_(vec2(vShip.x * 9.0, vShip.y * 1.4));`,
   hide: 'diffuseColor.rgb *= 0.72 + 0.5 * drift_((vShip.xz + vShip.y) * 9.0) + 0.2 * (drift_((vShip.xy + vShip.z) * 240.0) - 0.5);',
   timber: 'diffuseColor.rgb *= 0.70 + 0.58 * drift_(vec2(vShip.x * 3.0, (vShip.z + vShip.y) * 80.0));',
   handled: /* glsl */`

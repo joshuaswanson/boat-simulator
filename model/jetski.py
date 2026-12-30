@@ -230,15 +230,15 @@ def mirrors():
     for s in SIDES:
         foot = V((0.80, s * 0.335, hood(0.80, 0.335 / rail_y(0.80)) - 0.012))
         head = V((0.735, s * 0.455, 0.815))
-        f.tube("gloss", f.curve([foot, foot.lerp(head, 0.45) + V((0.02, -s * 0.012, 0.015)), head], 7), 0.021, 12)
         facing = V((-0.985, -s * 0.15, 0.06)).normalized()
+        socket = head + V((0, 0, 0.022)) - facing * 0.040
+        f.tube("gloss", f.curve([foot, foot.lerp(socket, 0.45) + V((0.02, -s * 0.012, 0.015)), socket], 7), 0.018, 14)
         right = UP.cross(facing).normalized()
         with f.wall(head + V((0.0, 0, 0.022)), right, facing.cross(right)):
             outline = [p for p, _ in f.rounded_path(0.190, 0.098, 0.040, 7)]
-            for k, (z, grow) in enumerate([(-0.004 - 0.074 * math.sin(a), max(math.cos(a), 0.05) ** 0.55) for a in np.linspace(0, math.pi / 2, 9)]):
-                if k:
-                    sheet("lime", [[V((p.x * g, p.y * g, zz)) for p in outline] for zz, g in ((before, grown), (z, grow))], (0, 0, -0.02), closed=True)
-                before, grown = z, grow
+            bowl = [(-0.004 - 0.074 * math.sin(a), max(math.cos(a), 0.05) ** 0.55) for a in np.linspace(0, math.pi / 2, 13)]
+            sheet("lime", [[V((p.x * grown, p.y * grown, z)) for p in outline] for z, grown in bowl], (0, 0, -0.02), closed=True)
+            before, grown = bowl[-1]
             f.add("lime", [V((p.x * grown, p.y * grown, before)) for p in outline], [list(range(len(outline)))[::-1]])
             f.surround("gloss", (0, 0, 0), 0.190, 0.098, 0.040, [(-0.010, -0.005), (-0.009, 0.002), (-0.002, 0.002), (0.002, -0.005)], 7)
             f.add("mirror", [V((p.x * 0.93, p.y * 0.87, -0.002)) for p in outline], [list(range(len(outline)))])

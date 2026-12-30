@@ -230,7 +230,7 @@ export function createDolphins(renderer, scene, ship, splash, sound) {
     get pod() { return visiting ? pod : [] },
     update(dt, camera) {
       foam.update(dt)
-      const calm = weather.force < CALM_ENOUGH
+      const calm = weather.force < CALM_ENOUGH && !ship.iced
       if (!visiting) {
         if (!calm) return
         wait -= ship.aloft ? 0 : dt

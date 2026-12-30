@@ -23,6 +23,9 @@ const SWELL = [[268, 1, 0.16], [193, 0.62, -0.30]].map(([length, share, turn], i
 })
 const SWELL_HEIGHT = [[0, 0.018], [1, 0.03], [4, 0.14], [7, 0.55], [9, 1.3], [11, 2.7], [12, 3.7]]
 export const swell = { runs: false }
+export const iced = { over: false, cover: 0.9 }
+const DAMPED_BY_ICE = [[0, 1], [0.2, 0.90], [0.45, 0.62], [0.7, 0.32], [0.85, 0.17], [1, 0.11]]
+export const calm = () => iced.over ? table(DAMPED_BY_ICE, iced.cover) : 1
 
 export function swellAt(x, z) {
   return swell.runs ? SWELL.reduce((y, w) => y + w.amplitude * Math.cos(w.k * (w.x * x + w.z * z) + w.phase), 0) : 0
@@ -38,15 +41,21 @@ const table = (rows, x) => {
 const HEIGHT = [[0, 0.003], [1, 0.03], [3, 0.16], [5, 0.50], [7, 1], [9, 1.55], [11, 2.1], [12, 2.6]]
 const LENGTH = [[0, 0.24], [1, 0.26], [3, 0.40], [5, 0.72], [7, 1], [9, 1.28], [11, 1.6], [12, 1.78]]
 
+/** how much of the sea is frozen over, from open water at 0 to an unbroken sheet at 1 */
+export function setIce(cover) {
+  iced.cover = cover
+  setForce(weather.force)
+}
+
 export function setForce(force) {
-  const height = table(HEIGHT, force), stretch = table(LENGTH, force)
+  const calmed = calm(), height = table(HEIGHT, force), stretch = table(LENGTH, force) * (1 + 0.6 * (1 - calmed))
   let fold = 0
   for (const w of WAVES) {
     w.k = 2 * Math.PI / (w.length * stretch)
-    w.amplitude = w.height * height
+    w.amplitude = w.height * height * calmed ** (w.length < 12 ? 1.8 : 1)
     fold += w.k * w.amplitude
   }
-  for (const w of SWELL) w.amplitude = w.share * table(SWELL_HEIGHT, force)
+  for (const w of SWELL) w.amplitude = w.share * table(SWELL_HEIGHT, force) * calmed ** 0.6
   Object.assign(weather, {
     force, steepness: Math.min(0.82, 0.92 / fold), wind: 0.836 * force ** 1.5,
     gale: THREE.MathUtils.clamp((force - 3) / 4, 0, 2), fair: 1 - THREE.MathUtils.smoothstep(force, 2.5, 6.3),
@@ -160,6 +169,7 @@ function tint(depth) {
 }
 tint(0)
 
+const whiteout = { value: 0 }
 const haze = { hazeAir: { value: new Float32Array(4) }, hazeSun: { value: new Float32Array(3) }, hazeFlash: { value: new Float32Array(3) } }
 const HAZE_GLSL = /* glsl */`
   uniform vec4 hazeAir;
@@ -175,7 +185,9 @@ const FAINT_AT = 0.62
 function thicken(light, clearing, farthest) {
   const { fair, gale } = weather, pour = squall.value, { lerp, smoothstep } = THREE.MathUtils, level = Math.hypot(light.x, light.z)
   const horizon = [[0.30, 0.60, 0.205], [0.335, 0.70, 0.228], [0.36, 0.78, 0.242]].map(([stormy, bright, rainy]) => lerp(lerp(stormy, bright, fair) * (1 - 0.38 * smoothstep(gale, 1, 2)), rainy, 0.75 * pour))
-  haze.hazeAir.value.set([...horizon, Math.max(lerp(560 - 130 * gale, 1500, fair) * (1 - 0.74 * pour) * clearing(pour), FAINT_AT * farthest)])
+  const blizzard = iced.over ? smoothstep(weather.force, 8, 12) : 0
+  whiteout.value = blizzard
+  haze.hazeAir.value.set([...horizon.map((c, i) => lerp(c, [0.40, 0.425, 0.45][i], 0.7 * blizzard)), Math.max(lerp(560 - 130 * gale, 1500, fair) * (1 - 0.74 * pour) * clearing(pour), FAINT_AT * farthest) * (1 - 0.56 * blizzard)])
   haze.hazeSun.value.set([light.x / level, light.z / level, Math.exp(-1) * (1 - 0.8 * pour)])
   haze.hazeFlash.value.set([flash.value.x, flash.value.y, flash.value.z])
 }
@@ -911,7 +923,12 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
             ripple = ripple * (1.0 - 0.45 * clamp(-whirl * 30.0, 0.0, 1.0)) - push * 1.15 / (1.0 + 0.7 * length(push));
           }
         #endif
-        vec3 rain = uPour > 0.01 && far < 18.0 ? rainOn(world) * (1.0 - smoothstep(5.0, 18.0, far)) : vec3(0.0);
+        #ifdef SNOWED_ON
+        const bool raining = false;
+        #else
+        bool raining = uPour > 0.01;
+        #endif
+        vec3 rain = raining && far < 18.0 ? rainOn(world) * (1.0 - smoothstep(5.0, 18.0, far)) : vec3(0.0);
         ripple += rain.xy;
         #ifdef ABOARD
         vec3 n = normalize(normalize(vSlope) + vec3(ripple.x, 0.0, ripple.y) * 0.6);
@@ -1155,19 +1172,24 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       }`,
   })
   if (aboard) aboard.material = water({ SMALL: 1, ABOARD: 1 })
-  const surface = new THREE.Mesh(vast ? farRings : ship ? shipRings : rings, water({ ...small && { SMALL: 1 }, ...vast && { VAST: 1 }, ...ship && { SHIP: 1 }, ...ship?.skims && { SKIMMER: 1 }, ...ship?.dives && { DIVES: 1 }, ...deck.undecked && { UNDECKED: 1 }, ...legs }))
+  const surface = new THREE.Mesh(vast ? farRings : ship ? shipRings : rings, water({ ...small && { SMALL: 1 }, ...vast && { VAST: 1 }, ...hull.frozen && { SNOWED_ON: 1 }, ...ship && { SHIP: 1 }, ...ship?.skims && { SKIMMER: 1 }, ...ship?.dives && { DIVES: 1 }, ...deck.undecked && { UNDECKED: 1 }, ...legs }))
   surface.frustumCulled = false
   surface.renderOrder = -1
   surface.onBeforeRender = lookBeneath
+  if (hull.frozen) surface.add(...hull.frozen(uniforms, surface.geometry))
   return {
     mesh: surface,
     update(t, boat, slam, trail, speed = 0) {
       const steady = uniforms.uWakeWay.value, sinceLast = THREE.MathUtils.clamp(t - uniforms.uTime.value, 0, 0.1)
       uniforms.uWakeWay.value += (Math.abs(speed) - steady) * (1 - Math.exp(-(Math.abs(speed) > steady + 1.5 ? 1.5 : 0.25) * sinceLast))
       swell.runs = vast
+      if (iced.over !== Boolean(hull.frozen)) {
+        iced.over = Boolean(hull.frozen)
+        setForce(weather.force)
+      }
       thicken(light, pour => (vast ? 2 + 3 * pour : 1) * (hull.legs ? 1 + 1.6 * pour : 1), farthest)
       if (vast) SWELL.forEach((w, i) => { uniforms.uRolling.value[i].set(w.x * w.k, w.z * w.k, w.amplitude, w.phase) })
-      uniforms.uGale.value = weather.gale
+      uniforms.uGale.value = weather.gale * calm()
       uniforms.uFair.value = weather.fair
       uniforms.uSteepness.value = weather.steepness
       uniforms.uTime.value = t
@@ -1188,14 +1210,15 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
 }
 
 export function createSky(light) {
-  const uniforms = { uFlash: flash, uPour: squall, uLight: { value: light }, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSubmerged: submerged, uEngulfed: engulfed, ...clearness }
+  const uniforms = { uFlash: flash, uPour: squall, uLight: { value: light }, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSubmerged: submerged, uEngulfed: engulfed, uWhiteout: whiteout, hazeAir: haze.hazeAir, ...clearness }
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms,
     vertexShader: `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }`,
     fragmentShader: /* glsl */`
       ${SKY_GLSL}
       ${MURK_GLSL}
-      uniform float uTime, uSubmerged, uEngulfed;
+      uniform float uTime, uSubmerged, uEngulfed, uWhiteout;
+      uniform vec4 hazeAir;
       varying vec3 vDir;
       float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1; a *= 0.5; } return s; }
       void main() {
@@ -1210,6 +1233,7 @@ export function createSky(light) {
         vec3 stormy = c * shade, broken = mix(c, vec3(0.74, 0.77, 0.80) * mix(0.75, 1.12, lit), body * 0.9);
         c = mix(c, mix(stormy, broken, uFair), smoothstep(0.015, 0.2, h));
         c = mix(c, skyBase(d), uPour * 0.7);
+        c = mix(c, hazeAir.rgb, smoothstep(0.0, 0.35, uWhiteout) * mix(exp(-h * 7.0), 1.0, 0.72 * uWhiteout));
         c = mix(c, murk(d), uSubmerged * (1.0 - smoothstep(-0.02, 0.03, d.y - 0.3 * max(uEngulfed, smoothstep(0.8, 3.0, -cameraPosition.y)))));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>

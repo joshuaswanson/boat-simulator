@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { clearTheCard } from './ashore.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { createMurk, createSea, createSky, flash, seenHeight, squall, submerged, sunlit, updateSquall, setForce, weather } from './sea.js'
+import { createMurk, createSea, createSky, flash, seenHeight, squall, submerged, sunlit, updateSquall, setForce, setIce, iced, weather } from './sea.js'
 import { createSunShafts } from './sun-shafts.js'
 import { createSpray, createSpindrift, createRain, raiseBulwarks, shelter } from './weather.js'
 import { createLightning } from './lightning.js'
@@ -115,7 +115,7 @@ async function fitOut({ vessel, framing }, progress) {
   return createSea(hull, deck, LIGHT, vessel.washed, vessel.aboardWater.surface, framing.farthest)
 }
 let { name: berthed, framing, vessel, helm } = await hire(FIRST), { ship } = vessel, boat = ship.group, sea
-const aboutShip = { velocity: drift, get heading() { return ship.heading }, get room() { return framing.room ?? 0 }, get beam() { return framing.beam ?? this.room }, get keel() { return framing.keel ?? 3 }, get speed() { return Math.abs(ship.speed) }, get deep() { return ship.deep ?? 0 }, get aloft() { return Boolean(ship.aloft) } }
+const aboutShip = { velocity: drift, get heading() { return ship.heading }, get room() { return framing.room ?? 0 }, get iced() { return Boolean(framing.iced) }, get beam() { return framing.beam ?? this.room }, get keel() { return framing.keel ?? 3 }, get speed() { return Math.abs(ship.speed) }, get deep() { return ship.deep ?? 0 }, get aloft() { return Boolean(ship.aloft) } }
 function frameBoat() {
   aimSun()
   controls.minDistance = framing.nearest
@@ -365,7 +365,14 @@ function showHeight() {
 }
 depthInput.addEventListener('pointerdown', () => { flown = true })
 for (const end of ['pointerup', 'pointercancel', 'change']) depthInput.addEventListener(end, () => { flown = false })
+const ICE = [[0.03, 'Open water'], [0.35, 'Scattered floes'], [0.68, 'Drift ice'], [0.89, 'Pack ice'], [1, 'Solid ice']]
+function orderIce() {
+  const cover = Number(depthInput.value) / 100
+  setIce(cover)
+  depthLabel.textContent = ICE.find(([most]) => cover <= most)[1]
+}
 function orderDepth() {
+  if (framing.iced) return orderIce()
   if (framing.heights) return orderHeight()
   const { periscope, shallowest = 0 } = framing.depths, wanted = Number(depthInput.value), order = wanted < Math.max(periscope * 0.4, shallowest * 0.5) ? 0 : wanted < periscope * 1.6 ? periscope : Math.max(wanted, shallowest)
   depthLabel.textContent = order === 0 ? 'Surface' : order === periscope ? 'Periscope' : `${Math.round(order)} m`
@@ -375,13 +382,20 @@ function orderDepth() {
 }
 depthInput.addEventListener('input', orderDepth)
 for (const end of ['pointerup', 'change']) depthInput.addEventListener(end, () => {
-  if (framing.heights || ship.order <= Math.max(framing.depths.periscope, framing.depths.shallowest ?? 0)) depthInput.value = ship.order
+  if (!framing.iced && (framing.heights || ship.order <= Math.max(framing.depths.periscope, framing.depths.shallowest ?? 0))) depthInput.value = ship.order
   depthInput.blur()
 })
 controls.addEventListener('start', () => { leveling = false })
 function fitDepthDial() {
   document.body.classList.toggle('dives', Boolean(framing.depths))
   document.body.classList.toggle('flies', Boolean(framing.heights))
+  document.body.classList.toggle('freezes', Boolean(framing.iced))
+  if (framing.iced) {
+    depthInput.max = 100
+    depthInput.setAttribute('aria-label', 'Ice')
+    depthInput.value = 100 * iced.cover
+    return orderIce()
+  }
   if (!framing.depths && !framing.heights) return
   depthInput.max = framing.depths?.deepest ?? framing.heights.highest
   depthInput.setAttribute('aria-label', framing.depths ? 'Depth' : 'Height')
@@ -515,6 +529,8 @@ async function start() {
     }
     spray.update(dt)
     sky.update(t)
+    rain.snows = Boolean(framing.iced)
+    rain.resize(renderer.domElement.height)
     rain.update(dt)
     sea.update(t, vessel.model, vessel.slam, ship.trail, ship.speed)
     turnWithBoat(dt)

@@ -90,7 +90,7 @@
   #boats [role=menu] button[aria-checked=true] { color: #1c262b; background: #f7f9f9; }
   @media (hover: hover) { #boats > button:hover { background: #3b474d; } #boats [role=menu] button:not([aria-checked=true]):hover { background: #ffffff1f; } }
   #depth { --long: min(300px, 100vh - 330px); position: fixed; right: calc(22px + env(safe-area-inset-right)); top: calc(50% - 22px); width: 88px; height: var(--long); transform: translateY(-50%); color: #f2f5f6; font: 500 14px system-ui; text-shadow: 0 1px 5px #0008; text-align: center; opacity: 0; visibility: hidden; transition: opacity .5s, visibility .5s; }
-  .sailing:is(.dives, .flies) #depth { opacity: 1; visibility: visible; }
+  .sailing:is(.dives, .flies, .freezes) #depth { opacity: 1; visibility: visible; }
   #depth input { position: absolute; left: 50%; top: 50%; width: var(--long); height: 32px; margin: 0; transform: translate(-50%, -50%) rotate(90deg); appearance: none; background: none; cursor: grab; touch-action: none; }
   #depth input:active { cursor: grabbing; }
   #depth input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #a9d4ea, #2b7f98 30%, #06202c); box-shadow: 0 0 0 1px #ffffff40; }
@@ -101,6 +101,10 @@
   .flies #depth input { --sky: linear-gradient(90deg, #1d6f8c 7%, #a9d4ea 7%, #3f86c4); transform: translate(-50%, -50%) rotate(-90deg); }
   .flies #depth input::-webkit-slider-runnable-track { background: var(--sky); }
   .flies #depth input::-moz-range-track { background: var(--sky); }
+  .freezes #depth input { --ice: linear-gradient(90deg, #0d4a5c, #3f8fa6 30%, #cfe6ee 75%, #ffffff); transform: translate(-50%, -50%) rotate(-90deg); }
+  .freezes #depth output { left: 50%; right: auto; transform: translateX(-50%); padding: 4px 10px; border-radius: 999px; background: #20282c80; text-shadow: none; }
+  .freezes #depth input::-webkit-slider-runnable-track { background: var(--ice); }
+  .freezes #depth input::-moz-range-track { background: var(--ice); }
   .touch #depth input { height: 44px; }
   .touch #depth input::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -12px; }
   .touch #depth input::-moz-range-thumb { width: 28px; height: 28px; }

@@ -253,7 +253,7 @@ export function createWhale(renderer, scene, ship, spray, sound) {
       foam.update(dt)
       for (const e of echoes) if ((e.wait -= dt) <= 0) sound(e.level)
       for (let i = echoes.length - 1; i >= 0; i--) if (echoes[i].wait <= 0) echoes.splice(i, 1)
-      const calm = weather.force < CALM_ENOUGH
+      const calm = weather.force < CALM_ENOUGH && !ship.iced
       if (!act) {
         if (!calm) return
         wait -= ship.aloft ? 0 : dt

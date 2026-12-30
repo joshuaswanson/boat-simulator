@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { flash, weather } from './sea.js'
+import { flash, iced, weather } from './sea.js'
 
 const FIRST_FORCE = 8.6
 const SECTIONS = 700
@@ -94,7 +94,7 @@ export function createLightning(onStrike) {
     update(dt, camera) {
       const fury = THREE.MathUtils.clamp((weather.force - FIRST_FORCE) / (11 - FIRST_FORCE), 0, 1)
       age += dt
-      if (fury > 0 && (wait -= dt) < 0) {
+      if (fury > 0 && !iced.over && (wait -= dt) < 0) {
         strike(camera)
         wait = THREE.MathUtils.lerp(11, 3.2, fury) * (0.5 + Math.random())
       }

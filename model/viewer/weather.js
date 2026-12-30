@@ -241,7 +241,10 @@ export function createSpindrift(spray, drift) {
   }
 }
 
-export const rainfall = () => THREE.MathUtils.clamp((weather.gale - 0.6) * 1.2, 0, 1)
+export const frost = { snows: false }
+const SNOWFLAKES = 44000
+const downfall = () => THREE.MathUtils.clamp((weather.gale - 0.6) * 1.2, 0, 1)
+export const rainfall = () => frost.snows ? 0 : downfall()
 
 export function createRain(drift, count = 30000) {
   const seed = new Float32Array(count * 6), end = new Float32Array(count * 2), order = new Float32Array(count * 2)
@@ -255,7 +258,7 @@ export function createRain(drift, count = 30000) {
   geometry.setAttribute('position', new THREE.BufferAttribute(seed, 3))
   geometry.setAttribute('tail', new THREE.BufferAttribute(end, 1))
   geometry.setAttribute('order', new THREE.BufferAttribute(order, 1))
-  const uniforms = { uAmount: { value: 0 }, uPour: squall, uFallen: { value: new THREE.Vector3() }, uFall: { value: new THREE.Vector3(0, -9.5, 0) }, ...shelter }
+  const uniforms = { uAmount: { value: 0 }, uPour: squall, uFallen: { value: new THREE.Vector3() }, uFall: { value: new THREE.Vector3(0, -9.5, 0) }, uSnow: { value: 0 }, ...shelter }
   const lines = new THREE.LineSegments(geometry, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
     vertexShader: `attribute float tail; uniform vec3 uFall, uFallen; attribute float order; uniform float uAmount, uPour; varying float vAlpha; ${INDOORS.vertex}
@@ -265,14 +268,43 @@ export function createRain(drift, count = 30000) {
         vec4 at = vec4(p + cameraPosition - uFall * tail * (0.035 + 0.02 * uPour), 1.0);
         vSheltered = (uToShelter * at).xyz;
         gl_Position = projectionMatrix * viewMatrix * at; }`,
-    fragmentShader: `varying float vAlpha; uniform float uPour; ${INDOORS.fragment} void main() { if (indoors()) discard; gl_FragColor = vec4(vec3(0.72, 0.76, 0.79), vAlpha * (0.30 + 0.12 * uPour)); }`,
+    fragmentShader: `varying float vAlpha; uniform float uPour, uSnow; ${INDOORS.fragment} void main() { if (indoors()) discard; gl_FragColor = vec4(mix(vec3(0.72, 0.76, 0.79), vec3(0.88, 0.91, 0.94), uSnow), vAlpha * mix(0.30 + 0.12 * uPour, 0.62, uSnow)); }`,
   }))
   lines.frustumCulled = false
-  return { lines, fall: uniforms.uFall.value, amount: () => uniforms.uAmount.value, update(dt) {
-      uniforms.uAmount.value = 0.3 * rainfall() + 0.7 * squall.value
+  const falling = { uAmount: { value: 0 }, uFallen: { value: new THREE.Vector3() }, uHigh: { value: 1 }, uTime: { value: 0 }, ...shelter }, flakes = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+    uniforms: falling, transparent: true, depthWrite: false,
+    vertexShader: `uniform vec3 uFallen; attribute float order; uniform float uAmount, uHigh, uTime; varying float vAlpha; ${INDOORS.vertex}
+      void main() { vec3 box = vec3(46.0, 26.0, 46.0);
+        float own = fract(order * 977.0);
+        vec3 p = mod(position * box + uFallen - cameraPosition + 0.35 * vec3(sin(uTime * (0.9 + own) + 40.0 * own), 0.0, cos(uTime * (0.7 + own) + 90.0 * own)), box) - box * 0.5;
+        float far = length(p);
+        vec4 at = vec4(p + cameraPosition, 1.0);
+        vSheltered = (uToShelter * at).xyz;
+        gl_Position = projectionMatrix * viewMatrix * at;
+        float wide = (0.006 + 0.010 * own * own) * uHigh * projectionMatrix[1][1] / gl_Position.w;
+        gl_PointSize = max(wide, 1.3);
+        vAlpha = (1.0 - smoothstep(13.0, 23.0, far)) * smoothstep(0.5, 1.6, far) * step(order, uAmount) * min(wide / 1.3, 1.0); }`,
+    fragmentShader: `varying float vAlpha; ${INDOORS.fragment} void main() { if (indoors()) discard; float r = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(0.90, 0.93, 0.96), vAlpha * 0.85 * (1.0 - smoothstep(0.22, 0.5, r))); }`,
+  }))
+  flakes.geometry.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: 3 * SNOWFLAKES }, Math.random), 3))
+  flakes.geometry.setAttribute('order', new THREE.BufferAttribute(Float32Array.from({ length: SNOWFLAKES }, (_, i) => i / SNOWFLAKES), 1))
+  flakes.frustumCulled = false
+  lines.add(flakes)
+  function snow(dt) {
+    falling.uAmount.value = Math.max(0.10 * THREE.MathUtils.smoothstep(weather.force, 3, 5), 0.95 * downfall()) + 0.25 * squall.value
+    falling.uTime.value += dt
+    falling.uFallen.value.add({ x: (WIND.x * weather.wind * 0.6 - drift.x) * dt, y: -1.5 * dt, z: (WIND.y * weather.wind * 0.6 - drift.y) * dt })
+  }
+  return { lines, snows: false, resize(high) { falling.uHigh.value = high }, fall: uniforms.uFall.value, amount() { return this.snows ? 0 : uniforms.uAmount.value }, update(dt) {
+      frost.snows = this.snows
+      flakes.visible = this.snows
+      if (this.snows) snow(dt)
+      uniforms.uAmount.value = this.snows ? 0.9 * THREE.MathUtils.smoothstep(weather.force, 6.5, 11.5) : 0.3 * rainfall() + 0.7 * squall.value
+      uniforms.uSnow.value = Number(this.snows)
       const fall = uniforms.uFall.value
       fall.x = WIND.x * weather.wind * 0.58 - drift.x
       fall.z = WIND.y * weather.wind * 0.58 - drift.y
+      fall.y = this.snows ? -2.2 : -9.5
       uniforms.uFallen.value.addScaledVector(fall, dt)
     } }
 }

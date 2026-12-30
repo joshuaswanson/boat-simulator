@@ -7,7 +7,7 @@ import { WIND, advanceSea, waterHeight, weather } from './sea.js'
 const { clamp, damp, degToRad, lerp, radToDeg, smoothstep } = THREE.MathUtils
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 const POLAR = [[0, 0], [48, 0.1], [62, 2.6], [80, 4.9], [105, 6.1], [135, 6.3], [160, 5.4], [180, 4.7]]
-const CLOSEST = degToRad(70), RUNS_OFF_FROM = 7.5, QUARTERING = 0.6, SECONDS_TO_BRAIL = 7, SCULLED = 1.0, STROKES_PER_SECOND = 0.42
+const CLOSEST = degToRad(70), RUNS_OFF_FROM = 7.5, QUARTERING = 0.6, SECONDS_TO_BRAIL = 7, SCULLED = 0.7, STROKES_PER_SECOND = 0.27
 const RESPITE = 8, TURNS_OVER_AT = [0.92, 0.40], SECONDS_TO_CAPSIZE = 5, CAPSIZED = 3.02, FLOATS_OVER = -0.28, SHOVE = 0.62
 const HOLDS = 24, WATERPLANE = 27.6, FILLS_PER_SECOND = 0.34, BAILED_PER_SECOND = 0.06, MASTS_STAND = [15, 8], SECONDS_TO_FALL = 1.5
 const FALLS = 7, LIFTS = 11, NODS = 1.6
@@ -70,7 +70,7 @@ export class Vaka extends Displacement {
     this.flog = damp(this.flog, (1 - smoothstep(angle, 40, 56)) * drawing, 2.5, dt)
     this.ease = damp(this.ease, smoothstep(angle, 55, 170), 1.2, dt)
     const under = polarSpeed(angle) * smoothstep(weather.force, 0, 5) * drawing, bare = 3.2 * Math.max(fair, 0) * smoothstep(weather.force, 7, 12) * (1 - drawing), surfing = -4.5 * Math.sin(this.pitch.value) * smoothstep(weather.force, 5, 9)
-    this.sculling = damp(this.sculling, able * smoothstep(this.power, 0.1, 0.5) * (1 - smoothstep(under, 0.3, 1.4)), 0.9, dt)
+    this.sculling = damp(this.sculling, able * smoothstep(this.power, 0.1, 0.5) * (1 - smoothstep(under, 0.05, 0.45)), 0.9, dt)
     this.stroke = (this.stroke + dt * STROKES_PER_SECOND) % 1
     this.speed = damp(this.speed, able * (1 - 0.6 * clamp(this.hold / HOLDS, 0, 1)) * (under + SCULLED * this.sculling + bare + surfing), 1 / speed.seconds, dt)
     this.rudder = damp(this.rudder, helm, turn.rudder, dt)

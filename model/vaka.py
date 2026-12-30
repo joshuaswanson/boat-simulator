@@ -269,7 +269,7 @@ def mast_steps():
 
 def steering():
     hinge = V(STEER)
-    loom, foot = hinge + V((1.62, 0, 0.98)), hinge + V((-2.55, 0, -1.55))
+    loom, foot = hinge + V((0.95, 0, 0.576)), hinge + V((-2.55, 0, -1.55))
     way = (foot - loom).normalized()
     path = [loom, loom + way * 0.10, *(loom.lerp(foot, t) for t in np.linspace(0.08, 1, 12))]
     taper("steer", path, [0.030, 0.040, *([0.036] * 3), *np.linspace(0.042, 0.050, 9)], 14)

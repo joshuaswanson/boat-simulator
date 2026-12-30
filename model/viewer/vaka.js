@@ -27,7 +27,7 @@ export const framing = {
   outside: new THREE.Vector3(26, 6.5, 31), target: new THREE.Vector3(0, 4.4, 0), nearest: 6, farthest: 170, lowest: 0.9,
   astern: new THREE.Vector3(-34, 10, 14), asternTarget: new THREE.Vector3(0, 3.6, 0), arrived: 0.5, riding: [6, 38],
   shadow: { left: -17, right: 17, top: 17, bottom: -14, near: -10, far: 80 }, sunTarget: 4.5,
-  seat: { eye: new THREE.Vector3(-6.75, DECK + 1.62, 0.55), roundTheSheet: 0, lookAhead: -0.10, steadying: 0.3 },
+  seat: { eye: new THREE.Vector3(-7.3, DECK + 1.62, 0.55), roundTheSheet: 0, lookAhead: -0.10, steadying: 0.3 },
 }
 
 async function loadMaps(renderer) {
@@ -114,10 +114,10 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   /** the paddle trails as a rudder under sail and sweeps from side to side when there is no wind */
   function ply(dt) {
     const sweep = Math.sin(2 * Math.PI * ship.stroke), swing = Math.cos(2 * Math.PI * ship.stroke), sculling = ship.sculling
-    steer.rotation.set(0.45 * swing * sculling, -HARD_OVER * ship.rudder + 0.42 * sweep * sculling, ship.over ? 0.35 : 0)
+    steer.rotation.set(0.24 * swing * sculling, -HARD_OVER * ship.rudder + 0.20 * sweep * sculling, ship.over ? 0.35 : 0)
     const entering = swing > 0
     if (sculling > 0.3 && entering !== dipped) for (let i = 0; i < 5; i++) {
-      boat.localToWorld(point.set(-9.4 + 0.5 * Math.random(), 0, -0.9 * sweep + 0.3 * (Math.random() - 0.5)))
+      boat.localToWorld(point.set(-9.4 + 0.5 * Math.random(), 0, -0.45 * sweep + 0.3 * (Math.random() - 0.5)))
       point.y = seenHeight(point.x, point.z) + 0.03
       velocity.set(0.6 * (Math.random() - 0.5) - drift.x, 0.2 + 0.5 * Math.random(), 0.6 * (Math.random() - 0.5) - drift.y)
       spray.emit(point, velocity, 0.12, Math.random() < 0.25 ? 'spatter' : 'drop', 0.4)

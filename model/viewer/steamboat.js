@@ -11,6 +11,7 @@ import { createWalls } from './motoryacht-rain.js'
 import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { createSoaking } from './soaking.js'
 import { createSplashes } from './spectacle.js'
+import { createCargo } from './steamboat-cargo.js'
 import { Steamboat } from './steamboat-motion.js'
 import { AXLE, BOILER_DECK, CALLIOPE, HELM, LINES, MAIN_DECK, PILOTHOUSE, PILOT_FLOOR, ROOF, SCAPES, STACKS, STERN, WHEEL, WHISTLE, breadth, deckHeights } from './steamboat-plan.js'
 import { skin, steered, worn } from './steamboat-skin.js'
@@ -38,6 +39,7 @@ const LAMPS = SIDES.flatMap(side => [
   ...[[-15, 5.2], [-10, 5.2], [4, 5.2], [11.6, 3.6]].map(([x, z]) => ({ x, y: 3.86, z: z * side, size: 0.24, colour: WARM })),
   { x: 11.6, y: ROOF + 0.28, z: 5.05 * side, size: 0.3, colour: side > 0 ? 0x18ff60 : 0xff2a18 },
 ])
+const SLEWS = 0.29
 const STANDING = SIDES.map(side => new THREE.Vector3(STACKS.x, STACKS.top + 0.2, STACKS.aside * side))
 
 async function loadPicture(renderer, name) {
@@ -87,7 +89,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   root.add(boat, smoke.mesh)
   washed.uWay = { value: 0 }
   washed.uRun = { value: ship.run }
-  const hull = { ...LINES, kind: 'steamboat' }, deck = deckHeights(), deckWater = createDeckWater(deck, hull, light, -STERN, washed), { flow } = deckWater
+  const hull = { ...LINES, kind: 'steamboat' }, deck = deckHeights(), deckWater = createDeckWater(deck, hull, light, -STERN, washed), { flow } = deckWater, cargo = createCargo({ root, model, ship, drift, flow, deck })
   deckWater.meshes.forEach((mesh, i) => { mesh.renderOrder = -0.45 + 0.1 * i })
   fromStern.add(...deckWater.meshes)
 
@@ -165,14 +167,15 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     steamAt(spot.set(CALLIOPE.x, CALLIOPE.y, CALLIOPE.wide * (1 - 2 * steps / HIGHEST)), 5, 0.35, 3.4)
   }
 
+  /** the stack to windward slews forward as it comes down, to land clear of the other, which keeps the torn bracing */
   function lowerTheStacks() {
-    const angle = ship.falling * ship.fallSide, long = STACKS.top + 0.2 - STACKS.foot, flat = Math.sin(Math.min(ship.falling, Math.PI / 2))
+    const side = ship.fallSide, angle = ship.falling * side, long = STACKS.top + 0.2 - STACKS.foot, flat = Math.sin(Math.min(ship.falling, Math.PI / 2)), leeward = side > 0 ? 1 : 0
     stacks.forEach((stack, k) => {
-      if (k < 2) stack.rotation.x = angle
+      stack.rotation.set(angle, k === 1 - leeward ? SLEWS * side * smoothstep(ship.falling, 0, 0.9) : 0, 0, 'YXZ')
       stack.position.y = STACKS.foot + 0.6 * flat
     })
-    const hung = 14.1 - STACKS.foot
-    stacks[2].position.set(STACKS.x, STACKS.foot + 0.6 * flat - hung * (1 - Math.cos(angle)), hung * Math.sin(angle))
+    stacks[2].position.z = STACKS.aside * side * (1 - Math.cos(angle))
+    stacks[2].position.y += STACKS.aside * flat
     mouths.forEach((mouth, k) => ship.falling > 0.5 ? mouth.set(STACKS.x, ROOF + 0.4, STANDING[k].z) : mouth.set(STACKS.x, STACKS.foot + long * Math.cos(angle), STANDING[k].z + long * Math.sin(angle)))
     for (const guy of guys) guy.visible = !ship.falling
     if (!ship.crashed) return
@@ -259,6 +262,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   return {
     ship, washed, root, model: fromStern, aboardWater: deckWater,
     get slam() { return slam },
+    get cargo() { return cargo.items },
     get wrecked() { return goneFor > SECONDS_BEFORE_ANOTHER },
     keepDry({ uToShelter, uShelter }) {
       model.updateWorldMatrix(true, false)
@@ -295,6 +299,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
         else if (name.startsWith('star')) rods[1].attach(part)
         else if (name.startsWith('stack')) parted(part, stacks)
       }
+      cargo.take(parts)
       model.add(whole, wet, createLamps(LAMPS, running), createSplashes(roofs, running, { count: 6000, above: ROOF - 0.2, dry: INSIDE, smallest: 0 }))
       sounder = createSounder(renderer, boat, model)
       mirror = createMirror(renderer, scene, root, [...deckWater.meshes, smoke.mesh], { sunlit: true })
@@ -310,6 +315,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       flow.depth.fill(0)
       smoke.clear()
       soaking.forget()
+      cargo.restow()
       tune = undefined
       slam = goneFor = 0
       washed.uFoundered.value = false
@@ -331,6 +337,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       model.updateWorldMatrix(true, false)
       deckWater.update(t, dt, ship, fromStern)
       ship.carry(flow, dt)
+      cargo.advance(t, dt)
       work(t, dt)
       soaking.update(model, dt)
       splashAboard(dt)

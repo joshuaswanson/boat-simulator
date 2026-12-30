@@ -5,7 +5,7 @@ import { SOAKING_GLSL } from './soaking.js'
 import { AXLE, HELM } from './steamboat-plan.js'
 
 export const worn = {
-  uDay: { value: null }, uLamps: { value: null }, uToShip: { value: new THREE.Matrix4() }, uLit: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uTurned: { value: 0 }, uSoaking: { value: null }, uSoakedAlong: { value: new THREE.Vector2() },
+  uDay: { value: null }, uLamps: { value: null }, uToShip: { value: new THREE.Matrix4() }, uLit: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uTurned: { value: 0 }, uSoaking: { value: null }, uSoakedAlong: { value: new THREE.Vector2() }, uBared: { value: new THREE.Vector4() },
 }
 
 const WHITE = 0xe9e6dc, IRON = { color: 0x2a2a2b, roughness: 0.55, metalness: 0.4, face: 'forged' }, GOLD = { color: 0xe0a83c, roughness: 0.28, metalness: 1, face: 'gilded' }, RED = 0xa3170e, WARM = 0xffb45c
@@ -137,26 +137,39 @@ const FACES = {
 }
 const THREAD = 'transformed += normal * max(0.0007 * -(modelViewMatrix * vec4(position, 1.0)).z / projectionMatrix[1][1] - 0.012, 0.0) / length(modelMatrix[0].xyz);\n'
 const v = value => value.toFixed(4)
+const OUT_IN_THE_OPEN = 'float day_() { return 0.97; }\nfloat lamp_() { return 0.0; }\n'
+/** the baked light has the cargo's shadow in it, which lifts as the cargo goes: uBared is how much of the cotton and the wood has gone from each side */
+const WHERE_CARGO_STOOD = /* glsl */`
+  uniform vec4 uBared;
+  float bared_() {
+    vec3 p = vec3(vShip.xy, abs(vShip.z)), cotton = smoothstep(vec3(-7.4, 0.9, 1.7), vec3(-6.9, 1.0, 1.85), p) * (1.0 - smoothstep(vec3(1.2, 3.5, 4.7), vec3(1.9, 4.3, 5.5), p)), wood = smoothstep(vec3(4.3, 0.9, 2.0), vec3(4.9, 1.0, 2.2), p) * (1.0 - smoothstep(vec3(6.7, 1.9, 3.9), vec3(7.3, 2.6, 4.5), p));
+    vec2 gone = vShip.z < 0.0 ? uBared.xz : uBared.yw;
+    return max(cotton.x * cotton.y * cotton.z * gone.x, wood.x * wood.y * wood.z * gone.y);
+  }
+  float day_() { return max(texture2D(uDay, vLight).r, bared_() * mix(0.62, 0.76, smoothstep(1.8, 4.6, abs(vShip.z)))); }
+  float lamp_() { return max(texture2D(uLamps, vLight).r, bared_() * 0.42); }
+`
 const unturned = ({ spins, steers }) => spins ? /* glsl */`{ vec2 off = vShip.xy - vec2(${v(spins.x)}, ${v(spins.y)}); float c = cos(uTurned), s = sin(uTurned); vShip.xy = vec2(${v(spins.x)}, ${v(spins.y)}) + vec2(c * off.x - s * off.y, s * off.x + c * off.y); }`
   : steers ? /* glsl */`{ vec2 off = vShip.yz - vec2(${v(HELM.y)}, 0.0); float c = cos(uSteered), s = sin(uSteered); vShip.yz = vec2(${v(HELM.y)}, 0.0) + vec2(c * off.x + s * off.y, c * off.y - s * off.x); }` : ''
 export const steered = { value: 0 }
 
-export function skin(name) {
+/** a skin for the ship, or for a piece cut from her when given the matrix that placed it aboard */
+export function skin(name, home) {
   const { face, glow = 0, thread, always, clear, spins, steers, emissive = 0, ...look } = LOOKS[name] ?? LOOKS.white
   const material = new THREE.MeshStandardMaterial({ ...look, emissive, emissiveIntensity: glow, transparent: Boolean(clear), opacity: clear ?? 1, depthWrite: !clear })
   material.name = name
-  material.customProgramCacheKey = () => `steamboat ${face ?? ''}${glow ? 'glow' : ''}${always ? 'always' : ''}${thread ? 'thread' : ''}${spins ? 'spins' : ''}${steers ? 'steers' : ''}`
+  material.customProgramCacheKey = () => `steamboat ${face ?? ''}${glow ? 'glow' : ''}${always ? 'always' : ''}${thread ? 'thread' : ''}${spins ? 'spins' : ''}${steers ? 'steers' : ''}${home ? 'adrift' : ''}`
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, worn, { uSteered: steered })
+    Object.assign(shader.uniforms, worn, { uSteered: steered, uHome: { value: home } })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nuniform float uTurned, uSteered;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}vLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\n${unturned({ spins, steers })}\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
+      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip, uHome;\nuniform float uTurned, uSteered;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}vLight = uv1;\nmat4 toShip = ${home ? 'uHome' : 'uToShip * modelMatrix'};\nvShip = (toShip * vec4(position, 1.0)).xyz;\n${unturned({ spins, steers })}\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}${NOISE}${face === 'strakes' ? SOAKING_GLSL : ''}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0)) * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0, lively_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${FACES[face] ?? ''}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${home ? OUT_IN_THE_OPEN : WHERE_CARGO_STOOD}${FACES_GLSL.shared}${NOISE}${face === 'strakes' ? SOAKING_GLSL : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * smoothstep(0.25, 0.75, pow(day_(), 3.0)) * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0, lively_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${FACES[face] ?? ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(roughness * gloss_, min(roughness, 0.30), 0.85 * soaked_), 0.04, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);')
-      .replace('#include <aomap_fragment>', LIGHTING)
+      .replace('#include <aomap_fragment>', LIGHTING.replace('texture2D(uDay, vLight).r', 'day_()').replace('texture2D(uLamps, vLight).r', 'lamp_()'))
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= lively_ * ${always ? '(0.25 + 0.75 * uLit)' : glow ? 'uLit * uLit' : '0.0'};`)
   }
   return material

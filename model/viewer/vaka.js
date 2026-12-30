@@ -188,7 +188,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
         for (const mesh of meshes) group.attach(mesh)
         cargo.push({ group, at, shaken: 0, held: 0.6 + 0.9 * Math.random() })
       }
-      flotsam = createFlotsam(cargo, { root, model, ship, drift, long: 0.7, afloat: 0.02 })
+      flotsam = createFlotsam(cargo, { root, model, ship, drift, breadth, long: 0.7, afloat: 0.02 })
       cargo.forEach(flotsam.stow)
       rig = createRig(light, skins)
       model.add(timbers, rig.group)

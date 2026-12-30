@@ -4,11 +4,11 @@ import { seenHeight } from './sea.js'
 import { ATTACK, PERISCOPE } from './uboat-plan.js'
 
 const { clamp, damp, smoothstep } = THREE.MathUtils
-const SIZE = 768, FRAMES_BETWEEN = 2, FIELD = 34, CUP = 0.0705, INSET = 0.236, FILLS = CUP / (ATTACK.reach - INSET)
+const SIZE = 768, FRAMES_BETWEEN = 2, FIELD = 34, CUP = 0.0705, INSET = 0.236, FILLS = CUP / (ATTACK.reach - INSET), AWASH = 0.05
 
 /** the picture in the attack periscope's eyepiece, painted by direction of view as an eye at the glass sees it */
 export function createPeriscope(renderer, model) {
-  const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType, samples: 4 }), camera = new THREE.PerspectiveCamera(FIELD, 1, 0.2, 4000)
+  const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType, samples: 4 }), camera = new THREE.PerspectiveCamera(FIELD, 1, 0.02, 4000)
   const nothing = new THREE.DataTexture(new Float32Array([1]), 1, 1, THREE.RedFormat, THREE.FloatType), lens = new THREE.Vector3(), upright = new THREE.Quaternion(), aim = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
   nothing.needsUpdate = true
   const uniforms = { uSeen: { value: target.texture }, uDrowned: { value: 0 }, uHoused: { value: 1 }, uTime: { value: 0 }, uBearing: { value: 0 } }
@@ -28,8 +28,10 @@ export function createPeriscope(renderer, model) {
         float r = length(p);
         vec2 runs = vec2(noise(at * vec2(16.0, 4.0) + vec2(0.0, uTime * 1.6)), noise(at * vec2(15.0, 5.0) + vec2(9.0, uTime * 1.9))) - 0.5;
         vec3 c = texture2D(uSeen, clamp(at + runs * 0.09 * uDrowned, 0.002, 0.998)).rgb;
-        float froth = smoothstep(0.55, 0.8, noise(p * 5.0 + uTime * vec2(0.7, 1.9)) * 0.6 + noise(p * 13.0 - uTime * vec2(1.1, 2.7)) * 0.4);
-        c = mix(c, vec3(0.018, 0.070, 0.068) + 0.22 * froth, smoothstep(0.75, 1.0, uDrowned)) * vec3(0.90, 0.97, 0.90);
+        vec2 swirl = p + 0.35 * vec2(noise(p * 2.3 + vec2(0.0, uTime * 0.9)), noise(p * 2.1 + vec2(7.0, -uTime * 0.7))) + uTime * vec2(0.12, -0.55);
+        float cloud = noise(swirl * 2.6) * 0.46 + noise(swirl * 6.1 + 3.0) * 0.27 + noise(swirl * 14.0 + 8.0) * 0.16 + noise(swirl * 33.0) * 0.11, fizz = pow(noise(swirl * vec2(70.0, 46.0)), 5.0) * smoothstep(0.42, 0.72, cloud);
+        vec3 murk = mix(vec3(0.010, 0.046, 0.050), vec3(0.046, 0.135, 0.130), smoothstep(-1.0, 1.0, p.y)) * (0.55 + 0.95 * cloud) + 0.16 * fizz;
+        c = mix(c, murk, smoothstep(0.75, 1.0, uDrowned)) * vec3(0.90, 0.97, 0.90);
         float mark = max(stroke(p.x, 0.0016) * step(0.04, abs(p.y)), stroke(p.y, 0.0016) * step(0.04, abs(p.x)));
         for (int k = 1; k < 9; k++) mark = max(mark, max(stroke(abs(p.x) - float(k) * 0.10, 0.0016) * step(abs(p.y), k == 4 || k == 8 ? 0.034 : 0.016), stroke(abs(p.y) - float(k) * 0.10, 0.0016) * step(abs(p.x), k == 4 || k == 8 ? 0.034 : 0.016)));
         float turn = uBearing + p.x * ${(FIELD / 2).toFixed(1)}, wide = max(fwidth(turn), 1e-4), degree = abs(fract(turn + 0.5) - 0.5), tall = abs(fract(turn / 10.0 + 0.5) - 0.5) < 0.05 ? 0.075 : abs(fract(turn / 5.0 + 0.5) - 0.5) < 0.1 ? 0.052 : 0.030;
@@ -50,9 +52,9 @@ export function createPeriscope(renderer, model) {
     look(scene, root, ship, yaw, t, dt) {
       model.localToWorld(lens.set(ATTACK.x, ATTACK.eye, ATTACK.z))
       const above = lens.y - seenHeight(lens.x, lens.z)
-      wash = above < 0 ? 1 : Math.max(damp(wash, 0, 1.1, dt), 0)
+      wash = above < AWASH ? 1 : Math.max(damp(wash, 0, 1.1, dt), 0)
       uniforms.uTime.value = t
-      uniforms.uDrowned.value = above < 0 ? 1 : clamp(wash, 0, 0.74)
+      uniforms.uDrowned.value = above < AWASH ? 1 : clamp(wash, 0, 0.74)
       uniforms.uHoused.value = smoothstep(ship.deep, PERISCOPE + 1.2, PERISCOPE + 2.4)
       uniforms.uBearing.value = 90 - THREE.MathUtils.radToDeg(ship.heading + yaw)
       if (uniforms.uHoused.value === 1 || above < -1 || frame++ % FRAMES_BETWEEN) return

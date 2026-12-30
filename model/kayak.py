@@ -3,6 +3,8 @@ Run: blender -b --factory-startup --python kayak.py -- look|draft|final [views]"
 import sys
 from pathlib import Path
 
+from mathutils.bvhtree import BVHTree
+
 sys.path.insert(0, str(Path(__file__).parent))
 from kayak_lines import AFT_BULKHEAD, COCKPIT, COMPASS, FORE_BULKHEAD, HATCHES, RIM, SEAT, STEM, STERN, breadth, clamp, deck, ease, fullness, keel, lerp, opening, rim, sheer, wide
 from motoryacht_kit import *
@@ -145,7 +147,7 @@ def hatch_base(at, aside, long, across):
     return lambda x: deck(at, aside + 0.3 * across) + slope * (x - at)
 
 
-def laid(a, b, r, over=lid, steps=40):
+def laid(a, b, r, over=lid, steps=110):
     """a line pulled tight from one eye to another, bent only over what stands in its way"""
     spots = [a.lerp(b, t) for t in np.linspace(0, 1, steps)]
     spots = [spots[0], *(V((p.x, p.y, over(p.x, p.y) + r + 0.0008)) for p in spots[1:-1]), spots[-1]]
@@ -177,10 +179,14 @@ def rigging():
         for s in SIDES:
             fitting(x, s * edge(x) * 0.80)
     for where, xs in (("fore", FORE_EYES), ("aft", AFT_EYES)):
-        crossings = [(at(a, s), at(b, -s)) for a, b in zip(xs, xs[1:]) for s in SIDES] + [(at(x, 1), at(x, -1)) for x in xs]
-        for state, over in (("laden", heaped), ("bare", lid)):
-            for a, b in crossings:
-                f.tube(f"{state}{where}", laid(a, b, 0.0034, over), 0.0034, 8)
+        r = 0.0034
+        for state, cargo_ in (("laden", stowed()), ("bare", [])):
+            for a, b in zip(xs, xs[1:]):
+                under = laid(at(a, 1), at(b, -1), r, draped(cargo_, r))
+                f.tube(f"{state}{where}", under, r, 8)
+                f.tube(f"{state}{where}", laid(at(a, -1), at(b, 1), r, draped([*cargo_, tube_mesh(under, r)], r)), r, 8)
+            for x in xs:
+                f.tube(f"{state}{where}", laid(at(x, 1), at(x, -1), r, draped(cargo_, r)), r, 8)
     for x, s in ((2.44, 1), (-2.44, -1)):
         root = on_deck(x, 0, 0.002)
         f.lathe("fitting", root - UP * 0.004, root + UP * 0.010, [(0.012, 0), (0.012, 0.6), (0.007, 1)], 14)
@@ -321,8 +327,8 @@ def paddle():
     f.lathe("paddlering", c - PORT * 0.034, c + PORT * 0.034, [(0.0155, 0), (0.0165, 0.1), (0.0165, 0.9), (0.0155, 1)], 18)
 
 
-PUMP = (V((0.52, 0.105, deck(0.52, 0.105) + 0.0345)), V((0.98, 0.088, deck(0.98, 0.088) + 0.0345)))
-CHART = {"x": 0.70, "y": -0.085, "half": (0.140, 0.095)}
+PUMP = (V((0.52, 0.105, deck(0.52, 0.105) + 0.0368)), V((0.98, 0.088, deck(0.98, 0.088) + 0.0368)))
+CHART = {"x": 0.70, "y": -0.056, "half": (0.140, 0.083)}
 
 
 SPARE_BLADE = {"long": 0.42, "high": 0.150}
@@ -349,8 +355,8 @@ def topped(half, x, y):
     return height
 
 
-LOWER = resting((-1.68, 0.055), (-0.80, 0.150), 0.0145, lid)
-UPPER = resting((-1.63, -0.045), (-0.78, -0.140), 0.0145, lambda x, y: max(lid(x, y), topped(LOWER, x, y)))
+LOWER = resting((-1.68, 0.028), (-0.80, 0.150), 0.0145, lid)
+UPPER = resting((-1.63, -0.026), (-0.78, -0.140), 0.0145, lambda x, y: max(lid(x, y), topped(LOWER, x, y)))
 SPARES = {"sparea": LOWER, "spareb": UPPER}
 
 
@@ -359,18 +365,32 @@ def chart_plane(x, y):
     return deck(CHART["x"], CHART["y"]) + 0.013 + slope_x * (x - CHART["x"]) - slope_y * (y - CHART["y"])
 
 
-def heaped(x, y):
-    """the top of the cargo or, beside it, of the deck"""
-    height = lid(x, y)
-    a, b = PUMP
-    t = clamp((x - a.x) / (b.x - a.x))
-    p = a.lerp(b, t)
-    off = math.hypot(x - p.x, y - p.y)
-    if off < 0.0345:
-        height = max(height, p.z + math.sqrt(0.0345 ** 2 - off * off))
-    if abs(x - CHART["x"]) < CHART["half"][0] + 0.004 and abs(y - CHART["y"]) < CHART["half"][1] + 0.006:
-        height = max(height, chart_plane(x, y) + 0.008)
-    return max(height, *(topped(half, x, y) for half in SPARES.values()))
+def draped(meshes, r):
+    """the height at which the underside of a cord of radius `r` clears the boat and everything in `meshes`"""
+    ring = [(0, 0, 0), *((d * math.cos(a), d * math.sin(a), r - math.sqrt(max(r * r - d * d, 0))) for d in (0.5 * r, 0.8 * r, r) for a in np.linspace(0, math.tau, 12, endpoint=False))]
+
+    def over(x, y):
+        height = lid(x, y)
+        for dx, dy, sunk in ring:
+            for mesh in meshes:
+                hit = mesh.ray_cast(V((x + dx, y + dy, 1)), -UP)[0]
+                if hit:
+                    height = max(height, hit.z - sunk)
+        return height
+    return over
+
+
+def stowed():
+    """the meshes of the cargo already built"""
+    return [BVHTree.FromPolygons([tuple(p) for p in points], faces) for mat, (points, faces, _) in f.parts.items() if mat.startswith("loose_")]
+
+
+def tube_mesh(points, r):
+    around = np.linspace(0, math.tau, 12, endpoint=False)
+    aside = (points[-1] - points[0]).cross(UP).normalized()
+    rows = [[tuple(p + aside * r * math.cos(a) + UP * r * math.sin(a)) for a in around] for p in points]
+    n = len(around)
+    return BVHTree.FromPolygons([p for row in rows for p in row], [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(len(rows) - 1) for k in range(n)])
 
 
 def cargo():
@@ -403,7 +423,7 @@ VIEWS = {
     "whole": ((3.9, 3.0, 1.9), (0, 0, 0.05), 40), "side": ((0, 6.4, 0.7), (0, 0, 0.1), 42), "top": ((0.01, 0, 6.2), (0, 0, 0), 42), "cockpit": ((-1.25, 0.35, 1.05), (0.0, 0, 0.08), 38), "helm": ((-0.36, 0, 0.80), (1.6, 0, 0.12), 22), "down": ((-0.55, 0, 0.9), (0.12, 0, 0.0), 24),
     "fore": ((0.05, -0.75, 0.95), (0.95, 0, 0.2), 38), "aft": ((-0.75, 0.95, 0.95), (-1.6, 0, 0.15), 38), "stern": ((-3.35, 0.8, 0.65), (-2.4, 0, 0.12), 45), "bow": ((3.3, 1.3, 0.55), (1.95, 0, 0.12), 45), "compass": ((0.82, 0.0, 0.62), (1.16, 0, 0.22), 60), "spares": ((-1.25, 0.55, 0.95), (-1.85, 0, 0.2), 38), "under": ((2.6, 2.4, -1.5), (0, 0, 0), 38), "blade": ((-1.3, 1.6, 9.5), (0, 0.6, 9.0), 45), "seat": ((0.45, 0.2, 0.75), (-0.35, 0, 0.02), 32),
 }
-PARTS = (hull, topside, coaming, hatches, rigging, seating, footrests, rudder, compass, name, paddle, cargo)
+PARTS = (hull, topside, coaming, hatches, cargo, rigging, seating, footrests, rudder, compass, name, paddle)
 
 
 def picture_it(chosen):

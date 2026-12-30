@@ -59,7 +59,7 @@ const OWN_FACES = {
   nicked: /* glsl */`{ diffuseColor.rgb *= 0.93 + 0.12 * drift_(vLight * 900.0); gloss_ = 1.0 + 1.3 * smoothstep(0.55, 0.85, drift_(vLight * vec2(2100.0, 500.0))); }`,
   pored: /* glsl */`{ diffuseColor.rgb *= 0.55 + 0.6 * smoothstep(0.25, 0.5, drift_((vShip.xz + vShip.y) * 240.0)); }`,
   charted: /* glsl */`{
-    vec2 at_ = (vShip.xz - vec2(0.70, 0.085)) * vec2(1.0, 1.0) * 26.0;
+    vec2 at_ = (vShip.xz - vec2(0.70, 0.056)) * vec2(1.0, 1.0) * 26.0;
     float land_ = drift_(at_ * 0.55 + 3.0) * 0.62 + drift_(at_ * 1.6) * 0.26 + drift_(at_ * 5.0) * 0.12, soft_ = fwidth(land_) + 0.004;
     vec3 sea_ = mix(vec3(0.34, 0.52, 0.62), vec3(0.66, 0.74, 0.75), smoothstep(0.50, 0.38, land_));
     vec3 paper_ = mix(sea_, vec3(0.62, 0.52, 0.28), smoothstep(0.56 - soft_, 0.56 + soft_, land_));

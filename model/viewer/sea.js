@@ -1092,7 +1092,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
           if (far < 900.0) {
             if (uToBoat[1].y > 0.0 && meetsShip(vPos, normalize(r), plating)) mirror = mix(mirror, plating, sketched);
             vec3 blocked;
-            if (uToBoat[1].y > 0.0 && meetsShip(vPos, uLight, blocked)) shaded = 1.0;
+            if (uToBoat[1].y > 0.0 && meetsShip(vPos, normalize(uLight + 0.30 * vec3(n.x, 0.0, n.z)), blocked)) shaded = 1.0;
           }
           float hidden = shaded;
           #ifndef VAST

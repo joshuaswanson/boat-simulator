@@ -6,7 +6,7 @@ import { rememberRest } from './raft-skin.js'
 import { createTube } from './rope-tube.js'
 
 const { clamp, damp } = THREE.MathUtils
-const TURNS = 5, ROUND = 26, POINTS = TURNS * ROUND, THICK = 0.028, LINK = 2 * Math.PI * 0.264 / ROUND, LAID = 0.052
+const TURNS = 5, ROUND = 26, POINTS = TURNS * ROUND, THICK = 0.028, LINK = 2 * Math.PI * 0.264 / ROUND, LAID = 0.052, SLUMPS_FROM = 0.24, HOPS = 0.8
 const G = 9.81, STEP = 1 / 60, MOST_STEPS = 2, PASSES = 7, NEARLY = 0.16, GRIP = { dry: 0.42, wet: 0.27 }, FASTEST = 5, KEEPS_ITS_BEND = 5
 const PLANKS = 0.055, FROM_THE_SIDE = 0.24, STILL = 0.02, SETTLES = 1.2
 const COIL_CORNERS = 5448, HANK_CORNERS = 648
@@ -91,7 +91,7 @@ function createCoil(part, { corners, x, z }, material, model, flow) {
     }
     for (let k = 0; k < crossings.length; k += 2) {
       const i = crossings[k], p = at[i], q = at[crossings[k + 1]], dx = p.x - q.x, dz = p.z - q.z, near = dx * dx + dz * dz
-      if (near < LAID * LAID) floors[i] = Math.max(floors[i], Math.min(q.y, p.y + LAID) + Math.sqrt(LAID * LAID - near))
+      if (near < LAID * LAID) floors[i] = Math.max(floors[i], Math.min(q.y, p.y + LAID, decks[i] + SLUMPS_FROM) + Math.sqrt(LAID * LAID - near))
     }
     for (let i = 0; i < POINTS; i++) if (at[i].y <= floors[i]) {
       at[i].y = floors[i]
@@ -122,7 +122,9 @@ function createCoil(part, { corners, x, z }, material, model, flow) {
     let fastest = 0
     for (let i = 0; i < POINTS; i++) {
       const v = going[i].subVectors(at[i], was[i]).divideScalar(dt).clampLength(0, FASTEST)
+      v.y = Math.min(v.y, HOPS)
       if (touching[i]) {
+        v.y = Math.min(v.y, 0)
         const along = Math.hypot(v.x, v.z), cell = water(at[i]), float = cell < 0 ? 0 : Math.min(flow.depth[cell] / 0.12, 1), kept = along > 0 ? Math.max(1 - grip * down * (1 - 0.7 * float) * dt / along, 0) : 0
         v.x *= kept
         v.z *= kept

@@ -837,7 +837,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         if (upright && b.y > uHull.y && b.y < uHull.z && b.x > 5.7 && abs(b.z) < halfBreadth(b) - 0.35) discard;
         hb = -1.0;
         #elif defined(SHIP)
-        if (upright && b.x < uOpenBow && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x && abs(b.z) < halfBreadth(vec3(b.x, min(b.y, rail(b.x)), 0.0)) + (uOpenBow < 1e5 ? 0.05 : -0.03)) {
+        if (upright && b.x < uOpenBow && b.y > uHull.y && b.x > 0.0 && b.x < uHull.x && abs(b.z) < halfBreadth(vec3(b.x, min(b.y, rail(b.x)), 0.0)) + (uOpenBow < 1e5 ? 0.05 : -${(ship?.planking ?? 0.03).toFixed(4)})) {
           float floor_ = texture2D(uSolid, deckAt).r;
           #ifdef UNDECKED
           #ifdef DIVES

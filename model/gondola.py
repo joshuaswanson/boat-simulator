@@ -56,7 +56,8 @@ def hull():
         f.tube("lacquer", [side(x, 0.80, s) + V((0, s * 0.004, 0)) for x in STATIONS[2:-2]], 0.013, 8)
         run = [x for x in STATIONS if WELL[0] <= x <= WELL[1]]
         rail_ = [side(x, 1.0, s) for x in run]
-        sheet("lacquer", [[p + V((0, s * o, z)) for p in rail_] for o, z in ((0.02, 0.012), (0.015, 0.034), (-0.075, 0.034), (-0.08, 0.026), (-0.08, -0.03), (-0.03, -0.034))], (0, 0, 0))
+        for outline, ref in ((((0.02, 0.012), (0.015, 0.034), (-0.075, 0.034)), (0, 0, -50)), (((-0.075, 0.034), (-0.08, 0.026), (-0.08, -0.03)), (0, s * 50, 0)), (((-0.08, -0.03), (-0.024, -0.034)), (0, 0, 50))):
+            sheet("lacquer", [[p + V((0, s * o, z)) for p in rail_] for o, z in outline], ref)
         for x in np.arange(WELL[0] + 0.12, WELL[1], 0.34):
             path = [side(x, t, s, 0.045) for t in np.linspace(0.10, 0.97, 7)]
             f.tube("inner", path, 0.020, 8)

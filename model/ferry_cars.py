@@ -32,16 +32,16 @@ CARS = {
     "truck": {"file": "truck", "front": (-1, 0), "long": 6.35, "materials": {
         "BODY": PAINT, "07_-_Default": solid(0.02, 0.7), "BOTTOM": picture("Image_1", 0.6), "METALL": solid(0.20, 0.45, 0.6), "GLASS": GLASS, "LIGHT": picture("Image_3", 0.2, lamp=True), "material": picture("Image_5", 0.4, 0.5), "PLASTIC": solid(0.018, 0.6), "TIRE": picture("Image_8", 0.85), "VOID": solid(0.03, 0.8, part="inside")},
         "drop": ("LIGHTS_LIGHTS_GLASS",), "wheels": ("wheel_",)},
-    "van": {"file": "van", "far": 3000, "front": (0, -1), "long": 5.90, "materials": {
+    "van": {"file": "van", "budgets": {"far": {"shell": 3000}}, "front": (0, -1), "long": 5.90, "materials": {
         "Autre": picture("Image_12", 0.5), "Carrosserie": picture("Image_6", 0.22, paint="all"), "Carrosserie_5": picture("Image_20", 0.22, paint="all"), "Chassis": picture("Image_9", 0.6), "Chassis_2": picture("Image_23", 0.6), "Interrieur": picture("Image_3", 0.8, part="inside"), "material": picture("Image_18", 0.5, 0.2), "Phare": picture("Image_0", 0.12, 0.4, lamp=True), "Porte_2__0": solid(0.7, 0.4), "Vitre": GLASS},
         "drop": (), "wheels": ("Cylinder",)},
-    "crossover": {"file": "suv", "inside_out": True, "far": 4200, "front": (0, -1), "long": 4.40, "materials": {
+    "crossover": {"file": "suv", "inside_out": True, "budgets": {"near": {"shell": 26000, "inside": 7000}, "mid": {"shell": 11000}, "far": {"shell": 6000}}, "weld": 0.0025, "front": (0, -1), "long": 4.40, "materials": {
         "Jeep_Compass_mat_0": picture("Image_0", 0.15, lamp=True), "Jeep_Compass_mat_0_1": solid(0.10, 0.5), "Jeep_Compass_mat_10": solid(0.014, 0.6), "Jeep_Compass_mat_10_1": solid(0.62, 0.4), "Jeep_Compass_mat_10_3": solid(0.012, 0.25), "Jeep_Compass_mat_11": solid(0.35, 0.28, 0.9), "Jeep_Compass_mat_11_1": solid(0.70, 0.2, 0.9), "Jeep_Compass_mat_11_2": solid(0.6, 0.08, 0.9), "Jeep_Compass_mat_13": solid(0.014, 0.2), "Jeep_Compass_mat_13_1": PAINT, "Jeep_Compass_mat_16": solid(0.045, 0.8, part="inside"), "Jeep_Compass_mat_17": solid(0.026, 0.6), "Jeep_Compass_mat_18": picture("Image_2", 0.6), "Jeep_Compass_mat_18_1": solid(0.03, 0.6), "Jeep_Compass_mat_19": picture("Image_3", 0.5), "Jeep_Compass_mat_20": solid(0.02, 0.8, part="inside"), "Jeep_Compass_mat_4_2": GLASS, "Jeep_Compass_mat_4_3": GLASS, "Nissan_Teana_2005_mat_16": solid(0.022, 0.88), "Nissan_Teana_2005_mat_16_1": solid(0.022, 0.88)},
         "drop": ("Object_36",), "wheels": ("Object_10", "Object_11", "Object_33", "Object_39", "Object_40"), "exactly": True},
     "oldpickup": {"file": "pickup", "front": (-1, 0), "long": 5.02, "materials": {
         "body": PAINT, "GEN4DR_INTERIOR": picture("Image_0", 0.8, part="inside"), "Numberplates": picture("Image_11", 0.4), "RB4_StampedEuro_black": picture("Image_8", 0.6, wheel=True), "Riverside88_lights": picture("Image_6", 0.12, lamp=True), "UCB_BOTTOM": picture("Image_3", 0.5), "UCB_GLASS_CLEAN": GLASS},
         "drop": ("Engine", "suspension", "Bullbar", "rollcage", "Hood_inner"), "wheels": ("Wheel_",)},
-    "wagon": {"file": "wagon", "far": 3600, "front": (0, -1), "long": 4.55, "materials": {
+    "wagon": {"file": "wagon", "budgets": {"far": {"shell": 3600}}, "front": (0, -1), "long": 4.55, "materials": {
         "Car_extra_parts.001": picture("Image_2", 0.4), "Car_Rim.001": picture("Image_10", 0.35, 0.6), "Glass.001": GLASS, "hull.001": picture("Image_5", 0.35, paint="hue"), "Interior.001": picture("Image_0", 0.8, part="inside"), "wheel.001": solid(0.024, 0.88)},
         "drop": (), "wheels": ("left_", "right_", "rear ")},
 }
@@ -201,7 +201,8 @@ def build(name):
             if part not in parts:
                 continue
             points, normals, uvs, kinds = parts[part]
-            p, u, k = shared(points, uvs, kinds, CARS[name].get("far", most) if (level, part) == ("far", "shell") else most, WELDS[level])
+            most = CARS[name].get("budgets", {}).get(level, {}).get(part, most)
+            p, u, k = shared(points, uvs, kinds, most, min(WELDS[level], CARS[name].get("weld", 1)))
             p = np.clip(p, points.min(0), points.max(0))
             n = normals if len(p) == len(points) else creased(p)
             for key, value in (("p", p), ("n", n), ("u", u), ("k", k)):

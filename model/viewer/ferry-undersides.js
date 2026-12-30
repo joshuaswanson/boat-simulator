@@ -67,10 +67,10 @@ function wheelsOf(mesh) {
 }
 
 function outlineOf(shell) {
-  const points = pointsOf(shell).filter(p => p.y < 0.95), from = Math.min(...points.map(p => p.x)) + 0.10, to = Math.max(...points.map(p => p.x)) - 0.10
+  const points = pointsOf(shell).filter(p => p.y < 0.95), from = Math.min(...points.map(p => p.x)) + 0.14, to = Math.max(...points.map(p => p.x)) - 0.14, middle = (from + to) / 2, skirt = points.filter(p => p.y < 0.55)
   const stations = Array.from({ length: STATIONS }, (_, i) => {
-    const x = lerp(from, to, i / (STATIONS - 1)), near = points.filter(p => Math.abs(p.x - x) < 0.16), wide = Math.max(0.4, ...near.map(p => Math.abs(p.z))), edge = near.filter(p => Math.abs(p.z) > 0.75 * wide)
-    return { x, wide, low: edge.length ? Math.min(...edge.map(p => p.y)) : undefined }
+    const x = lerp(from, to, i / (STATIONS - 1)), near = points.filter(p => Math.abs(p.x - x) < 0.16), outward = Math.sign(x - middle), wide = Math.max(0.4, ...near.map(p => Math.abs(p.z))), beyond = Math.max(0.3, ...skirt.filter(p => (p.x - x) * outward > 0).map(p => Math.abs(p.z))), edge = near.filter(p => Math.abs(p.z) > 0.75 * wide)
+    return { x, wide, floor: Math.min(wide - 0.05, beyond - 0.10), low: edge.length ? Math.min(...edge.map(p => p.y)) : undefined }
   })
   const usual = stations.map(s => s.low).filter(y => y !== undefined).sort((a, b) => a - b)[Math.floor(0.4 * STATIONS)]
   return stations.map((s, i) => ({ ...s, low: clamp(s.low ?? usual, usual - 0.05, usual + 0.12) + (i && i < STATIONS - 1 ? 0.03 : 0.07) }))
@@ -101,13 +101,14 @@ export function underside(shell, wheelMesh, detailed) {
     const x = w.x + end * (w.radius + off), near = outline.reduce((a, b) => Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)
     return { ...near, x }
   })))].filter(s => s.x >= outline[0].x && s.x <= outline.at(-1).x).sort((a, b) => a.x - b.x)
-  shapes.sheet(stations.map(({ x, wide, low }) => {
-    const wheel = beside(x), half = wheel ? Math.min(wheel.inner - 0.03, wide) : wide - 0.05
+  shapes.sheet(stations.map(({ x, wide, low, floor: across }) => {
+    const wheel = beside(x), half = wheel ? Math.min(wheel.inner - 0.03, wide) : across
     return Array.from({ length: ACROSS }, (_, k) => { const z = half * (2 * k / (ACROSS - 1) - 1); return new THREE.Vector3(x, low + tunnel(z) + RECESS * smoothstep(half - Math.abs(z), 0, 0.12) * (0.92 + 0.08 * Math.cos(9 * x)), z) })
   }), below)
   for (const { x, y, side, radius, inner } of wheels) {
     const wide = outline.reduce((a, b) => Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a).wide - 0.04, r = radius + 0.085, hub = new THREE.Vector3(x, y, side * (inner + wide) / 2)
-    const arc = z => Array.from({ length: ROUND + 4 }, (_, k) => { const a = lerp(-0.25, Math.PI + 0.25, k / (ROUND + 3)); return new THREE.Vector3(x + r * Math.cos(a), y + r * Math.sin(a), side * z) })
+    const lowNear = at => outline.reduce((a, b) => Math.abs(b.x - at) < Math.abs(a.x - at) ? b : a).low, meets = end => Math.asin(clamp((lowNear(x + end * (r + 0.05)) - y) / r, -0.25, 0.6))
+    const arc = z => Array.from({ length: ROUND + 4 }, (_, k) => { const a = lerp(meets(1), Math.PI - meets(-1), k / (ROUND + 3)); return new THREE.Vector3(x + r * Math.cos(a), y + r * Math.sin(a), side * z) })
     const mouth = arc(inner - 0.03)
     shapes.sheet([mouth, arc(wide)], hub)
     shapes.sheet([mouth, mouth.map(() => new THREE.Vector3(x, y, side * (inner - 0.03)))], hub)

@@ -247,6 +247,14 @@ const CRUISE_SEEN = FREIGHTER_SEEN.replace('p.z * side - 16.4', 'p.z * side - 18
     BLOCK(vec3(66.0, 50.2, -4.8), vec3(84.0, 65.0, 4.8), vec3(0.010, 0.045, 0.125) * lit)
 `)
 
+const FERRY_SEEN = FREIGHTER_SEEN.replace('p.z * side - 16.4', 'p.z * side - 14.0').replace(/seen = mix\(vec3.*\* lit;/, 'seen = mix(mix(vec3(0.012), vec3(0.008, 0.135, 0.075), smoothstep(1.9, 2.2, h.y)), vec3(0.58, 0.58, 0.55), smoothstep(4.9, 5.2, h.y)) * lit;').replace(/    BLOCK\(vec3\(52[^]*STOWED\(158.*\n/, `
+    BLOCK(vec3(20.0, 8.5, -13.6), vec3(120.3, 11.9, 13.6), vec3(0.44, 0.45, 0.44) * lit)
+    BLOCK(vec3(54.0, 11.9, -7.8), vec3(86.3, 14.8, 7.8), vec3(0.50, 0.50, 0.48) * lit)
+    BLOCK(vec3(64.0, 14.8, -2.6), vec3(74.0, 23.2, 2.6), vec3(0.50, 0.50, 0.48) * lit)
+    BLOCK(vec3(18.5, 11.9, -5.0), vec3(27.0, 18.2, 5.0), vec3(0.36, 0.40, 0.38) * lit)
+    BLOCK(vec3(113.3, 11.9, -5.0), vec3(121.8, 18.2, 5.0), vec3(0.36, 0.40, 0.38) * lit)
+`)
+
 const SUBMARINE_SEEN = /* glsl */`${MEETS_HOUSE}
   bool meetsShip(vec3 from, vec3 way, out vec3 seen) {
     vec3 p = (uToBoat * vec4(from, 1.0)).xyz, v = mat3(uToBoat) * way + 1e-5, hit;
@@ -284,6 +292,7 @@ export const GREAT_SHIPS = {
   submarine: { ...SCALED, submerges: true, size: 0.5382, longer: 1.15, taller: 1.25, alongside: 1.5, wake: 13, jets: 3.5, step: 0.7, taper: 'mix(0.50, 1.0, smoothstep(0.0, 120.0, aft))', churn: 0.85, begins: 'smoothstep(74.0, 34.0, b.x + 26.0 * (roil - 0.5)) * PATCHY', seen: SUBMARINE_SEEN, glow: NO_GLOW },
   yellowsub: { ...SCALED, dives: true, submerges: true, size: 0.0555, longer: 2.0, taller: 1.5, alongside: 1.1, wake: 21, jets: 12, step: 0.2, taper: 'mix(0.5, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.48, begins: 'smoothstep(80.0, 20.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', screws: { x: 2.58, z: 1.22, r: 0.93 }, seen: YELLOWSUB_SEEN, glow: NO_GLOW },
   freighter: { ...SCALED, size: 0.6562, longer: 1.1, taller: 1.2, alongside: 1.05, wake: 21, jets: 11, step: 0.8, taper: 'mix(0.62, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.85, begins: 'smoothstep(16.0, 2.0, b.x + 12.0 * (roil - 0.5)) * PATCHY', seen: FREIGHTER_SEEN, glow: NO_GLOW },
+  ferry: { ...SCALED, lifts: true, size: 0.4426, longer: 1.3, taller: 1.3, alongside: 1.1, wake: 22, jets: 9, step: 0.7, taper: 'mix(0.58, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.85, begins: 'smoothstep(16.0, 2.0, b.x + 12.0 * (roil - 0.5)) * PATCHY', seen: FERRY_SEEN, glow: NO_GLOW },
   longship: { ...SCALED, size: 0.0751, longer: 1.8, taller: 1.5, alongside: 1.2, wake: 19, jets: 13, step: 0.2, taper: 'mix(0.82, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.62, begins: 'smoothstep(105.0, 20.0, b.x + 60.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d) * (1.0 - smoothstep(0.15, 0.6, texture2D(uDrowned, (from_.xz - uSolidSpan.xy) * uSolidSpan.zw).a)); collar *= ashore; foam *= ashore;', seen: LONGSHIP_SEEN, glow: NO_GLOW },
   landingcraft: { ...SCALED, lifts: true, blunt: true, metAt: 0.12, size: 0.0342, longer: 2.0, taller: 1.6, alongside: 1.5, wake: 44, jets: 24, step: 0.12, taper: 'mix(0.84, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.66, begins: 'smoothstep(6.0, -30.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', screws: { x: 0.2, z: 0, r: 0.62 }, seen: LANDINGCRAFT_SEEN, glow: NO_GLOW },
   gondola: { ...SCALED, planking: 0.008, lifts: true, metAt: 0.06, size: 0.0342, longer: 1.7, taller: 1.3, alongside: 1.15, wake: 15, jets: 8, step: 0.12, taper: 'mix(0.6, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.34, begins: 'smoothstep(105.0, 20.0, b.x + 60.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: GONDOLA_SEEN, glow: NO_GLOW },

@@ -224,7 +224,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       worn.uLamps.value = unlit
       dress(shell, false, moving)
       dress(cabin, true, moving)
-      model.add(shell, cabin, beams, createLamps(LAMPS.map(({ at: [x, y, z], aim }) => ({ x: x + 0.03 * aim[0], y, z, size: 0.13, colour: WHITE })), running), ...props)
+      model.add(shell, cabin, beams, createLamps(LAMPS.map(({ at: [x, y, z], aim }) => ({ x: x + 0.03 * aim[0], y, z, aim, size: 0.13, colour: WHITE })), running), ...props)
       needle.position.set(CREW.x - inward.x * GAUGE.away, CREW.y - inward.y * GAUGE.away, 0)
       model.add(needle)
       model.updateMatrixWorld(true)

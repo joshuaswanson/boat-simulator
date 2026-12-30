@@ -920,8 +920,18 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         if (!gl_FrontFacing && uImmersed) {
           float rise = max(dot(-toEye, n), 0.0), escape = 1.0 - 1.777 * (1.0 - rise * rise);
           vec3 leaving = -toEye * 1.333 + n * (sqrt(max(escape, 0.0)) - 1.333 * rise);
-          vec3 above = skyBase(normalize(vec3(leaving.x, abs(leaving.y) + 0.05, leaving.z))) * vec3(0.62, 0.92, 0.88);
-          vec3 c = mix(murk(reflect(-toEye, -n)) * 1.15, above, smoothstep(0.0, 0.3, escape));
+          vec3 outward = normalize(vec3(leaving.x, abs(leaving.y) + 0.05, leaving.z)), above = skyBase(outward), mirrored = reflect(-toEye, -n);
+          if (escape > 0.0) {
+            vec2 high = outward.xz / (outward.y + 0.16) * 1.15 - wind * uTime * 0.045;
+            float cloud = 0.0, share = 0.5;
+            vec2 at = high + 0.8 * (vnoise(high * 0.7 + 4.0) * 0.5 + vnoise(high * 1.7) * 0.25);
+            for (int i = 0; i < 5; i++) { cloud += share * vnoise(at); at = mat2(1.6, 1.2, -1.2, 1.6) * at + 3.1; share *= 0.5; }
+            above = mix(above * mix(1.0, 0.7 + 0.7 * cloud, 1.0 - uFair), vec3(0.74, 0.77, 0.80), uFair * 0.85 * smoothstep(0.46, 0.80, cloud) * smoothstep(0.02, 0.2, outward.y));
+            float sun = max(dot(outward, normalize(uLight)), 0.0);
+            above += vec3(1.0, 0.93, 0.80) * uFair * (3.5 * smoothstep(0.9990, 0.9998, sun) + 0.9 * pow(sun, 420.0) + 0.30 * pow(sun, 24.0));
+          }
+          above *= vec3(0.72, 0.95, 0.94) * mix(1.0, 1.25, uStill);
+          vec3 c = mix(murk(normalize(vec3(mirrored.x, 0.16 * mirrored.y, mirrored.z))) * mix(1.15, 1.45, uStill), above, smoothstep(0.0, 0.3, escape));
           float bubbles = texture2D(uLace, world / 2.7).r * 0.6 + texture2D(uLace, world.yx / 1.1 + 0.3).r * 0.4;
           c = mix(c, murk(vec3(0.0, 1.0, 0.0)) * 1.5, smoothstep(0.45, 0.95, vFold) * smoothstep(0.35, 0.7, bubbles) * 0.75);
           #ifndef ABOARD

@@ -1,4 +1,5 @@
 export const BOATS = {
+  kayak: { title: 'Kayak', fetch: () => import('./kayak.js') },
   rowboat: { title: 'Rowboat', fetch: () => import('./rowboat.js') },
   raft: { title: 'Raft', fetch: () => import('./raft.js') },
   pedalboat: { title: 'Pedal boat', fetch: () => import('./pedalboat.js') },

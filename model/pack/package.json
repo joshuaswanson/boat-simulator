@@ -17,6 +17,7 @@
     "motorlifeboat": "node solid.mjs /tmp/lv1/motorlifeboat-raw.glb ../viewer/motorlifeboat/motorlifeboat.glb",
     "pedalboat": "node solid.mjs /tmp/lv1/pedalboat-raw.glb ../viewer/pedalboat/pedalboat.glb",
     "gondola": "node solid.mjs /tmp/lv1/gondola-raw.glb ../viewer/gondola/gondola.glb",
+    "kayak": "node solid.mjs /tmp/lv1/kayak-raw.glb ../viewer/kayak/kayak.glb",
     "stocherkahn": "node solid.mjs /tmp/lv1/stocherkahn-raw.glb ../viewer/stocherkahn/stocherkahn.glb",
     "deep-life": "node flock.mjs ../viewer/submersible/life.glb /tmp/lv1/deep-{rattail,eelpout,crab,shrimp,octopus,jelly,seapig,brittlestar,sealily,sponge,skeleton,wreck}.glb",
     "submersible": "node solid.mjs /tmp/lv1/submersible-raw.glb ../viewer/submersible/submersible.glb && node solid.mjs /tmp/lv1/submersible-room-raw.glb ../viewer/submersible/cabin.glb",

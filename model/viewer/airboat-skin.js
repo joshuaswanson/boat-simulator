@@ -84,7 +84,7 @@ export const LIGHTING = /* glsl */`
   reflectedLight.indirectDiffuse += warm_ * diffuseColor.rgb;
   reflectedLight.indirectSpecular += warm_ * 0.55 * metalnessFactor * diffuseColor.rgb;`
 
-export function skin(name, looks = LOOKS, lights = worn) {
+export function skin(name, looks = LOOKS, lights = worn, faces = FACES) {
   const { tone, face, glow = 0, glows = [0, 0, 0], clear, fades, ...look } = looks[name] ?? LOOKS.tube
   const material = new THREE.MeshStandardMaterial({ ...look, color: new THREE.Color(...tone), emissive: new THREE.Color(...glows), emissiveIntensity: glow, transparent: Boolean(clear || fades), depthWrite: !clear })
   material.name = name
@@ -96,7 +96,7 @@ export function skin(name, looks = LOOKS, lights = worn) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);')
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace), bump_ = vec3(0.0);\nfloat soaked_ = uWet * smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0)) * smoothstep(-0.6, 0.5, facing_.y), gloss_ = 1.0, metal_ = 0.0;\n${FACES[face] ?? ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace), bump_ = vec3(0.0);\nfloat soaked_ = uWet * smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0)) * smoothstep(-0.6, 0.5, facing_.y), gloss_ = 1.0, metal_ = 0.0;\n${faces[face] ?? ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(roughness * gloss_, 0.03, 1.0), min(roughness, 0.24), 0.8 * soaked_);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(metalness + metal_, 0.0, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);')

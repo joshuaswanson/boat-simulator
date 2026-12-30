@@ -38,9 +38,10 @@ export class OpenBoat extends Displacement {
     let volume = 0, across = 0, along = 0
     for (let i = 0; i < count; i++) {
       if (open[i]) continue
-      volume += depth[i]
-      across += depth[i] * z[i]
-      along += depth[i] * (x[i] + this.open.stern)
+      const held = this.held(depth[i], i)
+      volume += held
+      across += held * z[i]
+      along += held * (x[i] + this.open.stern)
     }
     const area = cell ** 2, laden = this.open.tonnes + volume * area, ease = 1 - Math.exp(-dt / SECONDS_TO_SETTLE)
     this.flood = volume * area
@@ -50,6 +51,9 @@ export class OpenBoat extends Displacement {
     const kept = this.respite ? Math.exp(-0.5 * dt) : Math.max(1 - DRAINED_PER_SECOND * dt / this.flood, 0)
     for (let i = 0; i < count; i++) if (!open[i]) depth[i] *= kept
   }
+
+  /** how much of the water standing over one spot weighs on her */
+  held(depth) { return depth }
 
   takeOnWater(dt) {
     this.respite = Math.max(this.respite - dt, 0)

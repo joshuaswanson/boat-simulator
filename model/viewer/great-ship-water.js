@@ -143,6 +143,8 @@ const AIRBOAT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1.2
 
 const JETSKI_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 0.7').replace('> 0.2) return false', '> 0.06) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.012), mix(vec3(0.09, 0.14, 0.012), vec3(0.24, 0.36, 0.02), uFair), step(0.24, h.y))')
 
+const SPEEDBOAT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1.3').replace('> 0.2) return false', '> 0.10) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(mix(vec3(0.30, 0.31, 0.32), vec3(0.62, 0.63, 0.63), uFair), mix(vec3(0.008, 0.035, 0.12), vec3(0.010, 0.060, 0.23), uFair), smoothstep(0.0, 0.03, h.y - mix(0.43, 0.68, smoothstep(0.4, 5.0, h.x))) * step(h.y, rail(h.x) - 0.12))')
+
 const LANDINGCRAFT_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 1.75').replace('> 0.2) return false', '> 0.12) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.010), mix(vec3(0.075, 0.088, 0.096), vec3(0.165, 0.195, 0.212), uFair), step(0.085, h.y))')
 
 const GONDOLA_SEEN = LONGSHIP_SEEN.replace('p.z * side - 2.6', 'p.z * side - 0.75').replace('> 0.2) return false', '> 0.06) return false').replace(/seen = mix\(vec3.*uFair\)/, 'seen = mix(vec3(0.006), vec3(0.016), uFair)')
@@ -308,6 +310,7 @@ export const GREAT_SHIPS = {
   submersible: { ...SCALED, dives: true, submerges: true, size: 0.0199, longer: 2.0, taller: 1.5, alongside: 1.1, wake: 21, jets: 12, step: 0.12, taper: 'mix(0.5, 1.0, smoothstep(0.0, 95.0, aft))', churn: 0.40, begins: 'smoothstep(80.0, 20.0, b.x + 40.0 * (roil - 0.5)) * PATCHY', clearBeneath: 'float ashore = smoothstep(-5.0, -0.8, d); collar *= ashore; foam *= ashore;', seen: SUBMERSIBLE_SEEN, glow: NO_GLOW },
   airboat: { skims: true, seen: AIRBOAT_SEEN },
   jetski: { skims: true, entry: 2.5, seen: JETSKI_SEEN },
+  speedboat: { skims: true, entry: 4.7, size: 1.7, seen: SPEEDBOAT_SEEN },
   motorlifeboat: { skims: true, entry: 4.4, size: 2.6, seen: LIFEBOAT_SEEN },
   seaplane: { skims: true, twin: APART, seen: SEAPLANE_SEEN },
   galleon: { ...SCALED, size: 0.1186, longer: 1.9, taller: 1.7, alongside: 1.25, wake: 20, jets: 13, step: 0.3, taper: 'mix(0.80, 1.0, smoothstep(0.0, 110.0, aft))', churn: 0.60, begins: 'smoothstep(70.0, 8.0, b.x + 44.0 * (roil - 0.5)) * PATCHY', seen: GALLEON_SEEN, glow: NO_GLOW },

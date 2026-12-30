@@ -1036,9 +1036,12 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         #endif
         #ifdef SHIP
           vec3 plating;
-          float shaded = 0.0;
+          float shaded = 0.0, sketched = mix(1.0, 0.28, smoothstep(0.45, 1.2, uGale));
+          #ifdef SKIMMER
+          sketched *= 1.0 - uMirrored;
+          #endif
           if (far < 900.0) {
-            if (uToBoat[1].y > 0.0 && meetsShip(vPos, normalize(r), plating)) mirror = mix(mirror, plating, mix(1.0, 0.28, smoothstep(0.45, 1.2, uGale)));
+            if (uToBoat[1].y > 0.0 && meetsShip(vPos, normalize(r), plating)) mirror = mix(mirror, plating, sketched);
             vec3 blocked;
             if (uToBoat[1].y > 0.0 && meetsShip(vPos, uLight, blocked)) shaded = 1.0;
           }

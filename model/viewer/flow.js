@@ -52,9 +52,9 @@ export class SeaAlongside {
 
 export class DeckFlow {
   constructor(deck, rail) {
-    const { cell, start, columns, rows, inside, hooded, top, below, amidships = AMIDSHIPS, overwhelmed = OVERWHELMED, fastest = FASTEST, cockpit = true, freeing = FREEING_PORTS, unrailed = false, undecked = false } = deck, n = columns * rows
+    const { cell, start, columns, rows, inside, hooded, top, below, amidships = AMIDSHIPS, overwhelmed = OVERWHELMED, fastest = FASTEST, cockpit = true, freeing = FREEING_PORTS, unrailed = false, undecked = false, holds = false } = deck, n = columns * rows
     this.rail = rail
-    Object.assign(this, { cell, start, columns, rows, inside, hooded, n, amidships, overwhelmed, fastest, freeing, unrailed, undecked, overcome: 0, volume: 0, stir: 0, shipped: 0, tumbled: false, owed: 0 })
+    Object.assign(this, { cell, start, columns, rows, inside, hooded, n, amidships, overwhelmed, fastest, freeing, unrailed, undecked, holds, overcome: 0, volume: 0, stir: 0, shipped: 0, tumbled: false, owed: 0 })
     this.under = new Int32Array(n).fill(-1)
     const sheltered = []
     hooded.forEach((h, i) => { if (h) { this.under[i] = n + sheltered.length; sheltered.push(i) } })
@@ -303,7 +303,7 @@ export class DeckFlow {
     this.aim(up, sea, dt)
     this.owed = Math.min(this.owed + dt, 0.05)
     for (; this.owed >= STEP; this.owed -= STEP) this.step(STEP, up, sea, stream)
-    this.toss(dt, up, sea.crest - base)
+    if (!this.holds) this.toss(dt, up, sea.crest - base)
     this.letSeaIn(dt, up, sea)
     this.drain(dt)
     const energy = clamp(this.motion() * 1.1, 0, 1)

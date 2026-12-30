@@ -79,7 +79,7 @@ export function createLens() {
       void main() {
         if (drowned(vScreen)) discard;
         float reach = vDrop.y, behind = clamp(-vAt.x / max(reach, 0.01), 0.0, 1.0), stretched = smoothstep(0.0, 1.5, reach);
-        float width = mix(1.0, mix(1.0, 0.10, pow(behind, 0.3)), stretched) * mix(1.0, 0.7 + 0.5 * noise(vec2(vAt.x * 1.3 + vDrop.z, vDrop.z)), smoothstep(0.15, 0.4, behind) * stretched);
+        float tail = mix(0.34, 0.10, behind), width = mix(1.0, mix(1.0, tail, smoothstep(0.0, clamp(reach, 1.5, 3.4), -vAt.x)), stretched) * mix(1.0, 0.7 + 0.5 * noise(vec2(vAt.x * 1.3 + vDrop.z, vDrop.z)), smoothstep(0.15, 0.4, behind) * stretched);
         vec2 p = vec2(vAt.x > 0.0 ? vAt.x : min(vAt.x + reach, 0.0), vAt.y / width);
         p += vec2(sin(vAt.y * 1.7 + vDrop.z), sin(vAt.x * 1.9 + vDrop.z * 1.7)) * 0.13 * smoothstep(0.004, 0.014, vDrop.x) * (1.0 - stretched);
         float r = length(p), edge = fwidth(r) * 1.2, body = 1.0 - smoothstep(1.0 - edge, 1.0 + edge * 0.3, r);

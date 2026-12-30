@@ -8,6 +8,7 @@ const G = 9.81
 const WET = 0.002
 const CARRIED = 1.25
 const LAPS = 0.13
+const EVENS_OUT = 0.6
 const DRAINS = 0.5
 const HEAPED = 0.1
 const LIFTED = 0.04
@@ -362,11 +363,11 @@ export function createOverflow(flow, hull, light, time, uUp) {
           foam[g] = Math.min(foam[g] + 9 * lands * dt, 1.1)
           foam[g] = Math.max(foam[g], pour * 0.62 * smoothstep(dropped[g], 0.12, 0.5))
         }
-        if (under > 0.05) y = lerp(y, sea.at(X[g], Z[g]), smoothstep(under, 0.1, 0.5))
+        if (under > 0.05) y = lerp(y, sea.at(X[g], Z[g]) + r.offset * (1 - smoothstep(away[g], 0, EVENS_OUT)), smoothstep(under, 0.1, 0.5))
       } else {
         const rises = r.sea - r.top
-        if (away[g] < LAPS * 1.6 && rises > -0.08) {
-          const level = sea.at(X[g], Z[g]) + r.offset
+        if (rises > -0.08) {
+          const level = sea.at(X[g], Z[g]) + r.offset * (1 - smoothstep(away[g], 0, EVENS_OUT))
           y = lerp(pool, level, smoothstep(rises, -0.08, 0))
           pour = (1 - smoothstep(away[g], 0.3 * LAPS, LAPS)) * smoothstep(rises, 0, 0.03)
           thick = sheet[r.at] + away[g] * 6

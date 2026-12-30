@@ -94,7 +94,7 @@ def sail():
         return [V((middle + long * signed_(math.cos(a), 0.78) - 0.05 * (1 - abs(math.cos(a))), (half - shrink) * signed_(math.sin(a), 0.80), z)) for a in angles]
     levels = [(0.34, 0.0), *[(z, 0.0) for z in np.linspace(0.45, 1.50, 10)], (1.56, 0.012), (1.60, 0.045), (1.605, 0.085), (1.56, 0.095), (1.30, 0.10), (1.12, 0.10)]
     sheet("orange", [ring(z, s) for z, s in levels[:14]], (0.2, 0, 0.9))
-    sheet("orange", [ring(z, s) for z, s in levels[13:]], (0.2, 0, 9), flip=False)
+    sheet("orange", [ring(z, s) for z, s in levels[13:]], (0.2, 0, 1.3), flip=True)
     f.add("black", ring(1.12, 0.10)[:-1], [list(range(64)), list(range(64))[::-1]])
     f.lathe("titanium", (0.32, 0, 1.10), (0.32, 0, 1.36), [(0.36, 0), (0.36, 0.30), (0.33, 0.36), (0.33, 0.55), (0.37, 0.60), (0.37, 0.80), (0.30, 0.92), (0.16, 0.99), (0.001, 1)], 56)
     f.torus("steel", (0.32, 0, 1.45), UP, 0.155, 0.013, 40, 10)

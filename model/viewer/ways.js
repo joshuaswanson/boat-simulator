@@ -1,44 +1,8 @@
 import * as THREE from 'three'
-import { TILE, TRUNK, bankAt, channelAt, level, knees, logs, stilts, trees } from './swamp-land.js'
 
 const { smoothstep } = THREE.MathUtils
-const CELL = 0.5, ACROSS = TILE / CELL, CELLS = ACROSS * ACROSS, FELT = 8, NEVER = 1e9, FINEST = 4
-const KNEE = 0.19, LOG = { half: 3.1, girth: 0.24, every: 0.8 }
-const flare = up => 1 + 1.6 * Math.exp(-Math.max(up + 0.4, 0) / 1.25)
-export const trunkGirth = tree => TRUNK[tree.kind] * tree.size * 1.75 * flare(level.value - tree.y) / flare(-tree.y)
-export const kneeGirth = knee => knee.y + knee.size > level.value ? KNEE * knee.size : 0
-/** a log is felt as a row of posts along it */
-export function postsOf(log, each) {
-  if (log.y + LOG.girth * log.size < level.value - 0.15) return
-  const c = Math.cos(log.turn) * log.size, s = Math.sin(log.turn) * log.size
-  for (let along = -LOG.half; along <= LOG.half; along += LOG.every) each(along * c, -along * s, LOG.girth * log.size)
-}
-
-const round = i => ((i % ACROSS) + ACROSS) % ACROSS
-const cellAt = (x, z) => round(Math.floor(z / CELL)) * ACROSS + round(Math.floor(x / CELL))
-
-let felt = null, feltAt = NaN
-/** how far each place is from the nearest solid thing, and from the nearest that stands tall */
-function roomEverywhere() {
-  if (feltAt === level.value) return felt
-  feltAt = level.value
-  const tall = new Float32Array(CELLS).fill(FELT)
-  const mark = (room, x, z, girth) => {
-    const span = Math.ceil((FELT + girth) / CELL), ci = Math.floor(x / CELL), cj = Math.floor(z / CELL)
-    for (let j = -span; j <= span; j++) for (let i = -span; i <= span; i++) {
-      const o = round(cj + j) * ACROSS + round(ci + i), far = Math.hypot((ci + i + 0.5) * CELL - x, (cj + j + 0.5) * CELL - z) - girth
-      if (far < room[o]) room[o] = far
-    }
-  }
-  for (const tree of trees) mark(tall, tree.x, tree.z, trunkGirth(tree))
-  for (const post of stilts) if (post.tall) mark(tall, post.x, post.z, post.girth)
-  const low = tall.slice()
-  for (const post of stilts) if (!post.tall) mark(low, post.x, post.z, post.girth)
-  for (const knee of knees) if (kneeGirth(knee)) mark(low, knee.x, knee.z, kneeGirth(knee))
-  for (const log of logs) postsOf(log, (dx, dz, girth) => mark(low, log.x + dx, log.z + dz, girth))
-  return felt = { tall, low }
-}
-
+export const CELL = 0.5
+const NEVER = 1e9, FINEST = 4
 const SPARE = 0.12, STRIDE = 0.6, BEARINGS = 48, BEARING = 2 * Math.PI / BEARINGS
 const HANDLINGS = [1, -1].flatMap(gear => [0, 1, -1, 2, -2].map(turn => [gear, turn * BEARING])).concat([[0, BEARING], [0, -BEARING]])
 /** the least `owes` is always taken first */
@@ -65,21 +29,23 @@ function pop(heap) {
 }
 
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
-/** the best way to open water from everywhere in the swamp, for one boat */
-export function findWays({ hullWide, broad, draught, slides, parts, folds }) {
-  const { low: free, tall } = roomEverywhere(), toll = new Float32Array(CELLS), left = new Float32Array(CELLS), shoal = slides ? 0.06 : -draught - 0.05
+/** The best way back to her lane from everywhere on the land, for one boat. `land.room` says how far each cell is from the nearest solid thing, and from the nearest that stands tall. */
+export function findWays(shape, land, lane) {
+  const { hullWide, broad, draught, slides, parts, folds } = shape, { bankAt, tile } = land, ACROSS = tile / CELL, CELLS = ACROSS * ACROSS
+  const round = i => ((i % ACROSS) + ACROSS) % ACROSS, cellAt = (x, z) => round(Math.floor(z / CELL)) * ACROSS + round(Math.floor(x / CELL))
+  const { low: free, tall } = land.room(shape), toll = new Float32Array(CELLS), left = new Float32Array(CELLS), shoal = slides ? 0.06 : -draught - 0.05
   for (let j = 0, o = 0; j < ACROSS; j++) for (let i = 0; i < ACROSS; i++, o++) {
     const x = (i + 0.5) * CELL, z = (j + 0.5) * CELL, over = bankAt(x, z) - shoal, spare = free[o] - hullWide
     toll[o] = (spare < -0.15 ? 400 : 1) + 2.5 * (1 - smoothstep(spare, 0.2, 2.2)) + (spare < 0.12 ? 40 : 0) + (free[o] < broad ? 3 : 0) + (over > -0.1 ? 4 : 0) + (over > 0 ? 25 + 120 * Math.min(over, 1.5) : 0)
   }
 
-  /** spreads out from the middle of the bayou in order of effort */
+  /** spreads out from the lane in order of effort */
   function spread() {
     left.fill(NEVER)
     const waiting = []
     const wait = (o, effort) => { (waiting[Math.floor(effort * FINEST)] ??= []).push(o) }
-    for (let x = 0; x < TILE; x += CELL / 2) {
-      const o = cellAt(x, channelAt(x))
+    for (const [x, z] of lane.points) {
+      const o = cellAt(x, z)
       if (left[o]) { left[o] = 0; wait(o, 0) }
     }
     for (let k = 0; k < waiting.length; k++) {
@@ -90,8 +56,8 @@ export function findWays({ hullWide, broad, draught, slides, parts, folds }) {
         if (Math.floor(effort * FINEST) !== k) continue
         const i = o % ACROSS, j = (o - i) / ACROSS
         for (let n = 0; n < 8; n++) {
-          const [di, dj] = AROUND[n], p = round(j + dj) * ACROSS + round(i + di), next = effort + (n < 4 ? CELL : CELL * Math.SQRT2) * 0.5 * (toll[o] + toll[p])
-          if (next < left[p] - 1e-4) { left[p] = next; wait(p, next) }
+          const [di, dj] = AROUND[n], p = round(j + dj) * ACROSS + round(i + di), next = Math.fround(effort + (n < 4 ? CELL : CELL * Math.SQRT2) * 0.5 * (toll[o] + toll[p]))
+          if (next < left[p]) { left[p] = next; wait(p, next) }
         }
       }
       waiting[k] = null

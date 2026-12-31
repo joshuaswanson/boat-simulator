@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { bankAt, carcasses, indexed, level, midges, stiltsNear, trunksNear } from './swamp-land.js'
 import { flowAt } from './swamp-flow.js'
 import { Shape } from './swamp-plants.js'
-import { UNREFLECTED } from './swamp-water.js'
+import { UNREFLECTED } from './ripples.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils, TAU = 2 * Math.PI
 /** what lies over the picture leaves alone the alpha in which solid things mark their cover */

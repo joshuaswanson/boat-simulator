@@ -19,6 +19,23 @@ function swap(chunk, ...pairs) {
   }
 }
 
+/** leaves high overhead cast blurred shadows, since the sun is not a point: a round average about three texels wide each way */
+export function softenShadows() {
+  const whole = THREE.ShaderChunk.shadowmap_pars_fragment, start = whole.indexOf('#if defined( SHADOWMAP_TYPE_PCF )'), end = whole.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', start)
+  THREE.ShaderChunk.shadowmap_pars_fragment = `${whole.slice(0, start)}#if defined( SHADOWMAP_TYPE_PCF )
+    vec2 texel_ = 1.0 / shadowMapSize, spot_ = shadowCoord.xy * shadowMapSize - 0.5, corner_ = floor(spot_);
+    float whole_ = 0.0;
+    shadow = 0.0;
+    for (int j = -2; j <= 3; j++) for (int i = -2; i <= 3; i++) {
+      vec2 at_ = corner_ + vec2(i, j), off_ = at_ - spot_;
+      float share_ = max(1.0 - dot(off_, off_) / 9.0, 0.0);
+      shadow += share_ * texture2DCompare(shadowMap, (at_ + 0.5) * texel_, shadowCoord.z);
+      whole_ += share_;
+    }
+    shadow /= whole_;
+  ${whole.slice(end)}`
+}
+
 /** The first light's shadows are sharp and drawn anew each time. The second light gives none: it only brings the canopy's shadows to every material. */
 export function shadeByCanopy() {
   swap('shadowmap_pars_fragment', ['unpackRGBAToDepth( texture2D( depths, uv ) )', 'texture2D( depths, uv ).r'])

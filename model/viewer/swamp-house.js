@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { HOUSE, aboutHouse, chance, inHouse, level } from './swamp-land.js'
 import { Shape } from './swamp-plants.js'
 import { dressed } from './swamp-skin.js'
-import { UNREFLECTED } from './swamp-water.js'
+import { UNREFLECTED } from './ripples.js'
 
 const { clamp, lerp } = THREE.MathUtils, TAU = 2 * Math.PI
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z), SEEN = 260

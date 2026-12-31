@@ -1,5 +1,7 @@
 import * as THREE from 'three'
+import { level } from './level.js'
 
+export { level }
 export const TILE = 256
 const { smoothstep, lerp } = THREE.MathUtils
 const TAU = 2 * Math.PI, CELL = 0.5, SIZE = TILE / CELL
@@ -60,9 +62,6 @@ function shape(x, z) {
   const bed = -1.5 + 0.35 * rough - 2.4 * (1 - smoothstep(open, 0.12, 0.66))
   return lerp(bed, Math.min(forest, 0.62 + 0.2 * (rough - 0.5)), smoothstep(open, 0.62, 1.32))
 }
-
-/** how high the water stands above its usual height, at which the land is measured */
-export const level = { value: 0 }
 
 const heights = new Float32Array(SIZE * SIZE)
 for (let j = 0, o = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++, o++) heights[o] = shape(i * CELL, j * CELL)

@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { level } from './level.js'
 import { NOISE_GLSL } from './swamp-sky.js'
 
-export const ACROSS = 512, CELL = 0.1, SPAN = ACROSS * CELL
+export const ACROSS = 512
+const FINE = 0.1
 const STEP = 1 / 60
 export const UNREFLECTED = 1
 
@@ -14,8 +15,20 @@ function fullScreen(fragmentShader, uniforms) {
   return { uniforms, render: renderer => renderer.render(scene, eye) }
 }
 
+/** the bow shoulders water aside, and the screw or the oars churn what closes in astern */
+const WAKE = /* glsl */`
+      float bow = smoothstep(0.62, 0.95, along) * (1.0 - smoothstep(1.0, 1.0 + 0.9 / uSpan.y, along)) * smoothstep(-0.15, 0.10, off_) * (1.0 - smoothstep(0.25, 0.75, off_));
+      v += bow * min(pace * pace * 0.05, 1.0) * min(uSpan.z, 2.2) * 0.9 * (0.45 + 1.25 * sin(uTime * 6.2831853 * pace / (0.9 + 0.045 * min(pace * pace, 60.0)) + 2.0 * smooth_(land * 0.6)));
+      float churned = smoothstep(0.0, 0.4, astern) * (1.0 - smoothstep(1.0, 3.0 + 0.9 * pace, astern)) * (1.0 - smoothstep(0.25, 0.85, abs(at.y) / (0.75 * broad + 0.05 * astern))), quick = smoothstep(0.7, 5.0, pace);
+      v += churned * uWash * quick * 0.75 * (hash_(floor(land * 5.0) + floor(uTime * 20.0)) + 0.6 * smooth_(land * 2.3 + uTime * 5.0) - 0.8);`
+const TRAIL = /* glsl */`
+      float breaks = smoothstep(0.55, 1.6, abs(v)) * smoothstep(1.5, 5.0, pace), slaps = smoothstep(0.35, 1.1, abs(v)) * (1.0 - smoothstep(0.1, 0.5, bed.b)), spot = hash_(floor(land * 7.0) + floor(uTime * 24.0));
+      froth = mix(c.a, (l.a + r.a + d.a + u.a) * 0.25, 0.10) * mix(0.9925, 0.9965, smoothstep(0.1, 0.6, c.a)) + (1.0 - smoothstep(0.45, 0.95, c.a)) * (churned * uWash * (0.010 + 0.030 * quick) * quick * (1.0 + 0.10 * pace) * (0.35 + 1.3 * smooth_(vec2(at.x * 0.35 + uTime * pace * 0.35, at.y * 2.2))) + bow * 0.060 * smoothstep(1.8, 5.5, pace) + 0.030 * breaks + 0.030 * slaps) * spot;`
+
 /** ripples about the boat: height, its speed, how far weed has been pushed aside, and froth */
-export function createRipples(renderer, ground, tile) {
+/** `cell` is how finely the water is felt; with `wakes`, boats that move under power raise real waves and leave a white trail */
+export function createRipples(renderer, ground, tile, { cell: CELL = FINE, wakes = false } = {}) {
+  const SPAN = ACROSS * CELL
   const target = () => new THREE.WebGLRenderTarget(ACROSS, ACROSS, { type: THREE.FloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false })
   let now = target(), next = target(), owed = 0
   const corner = new THREE.Vector2(NaN, NaN), wanted = new THREE.Vector2(), plops = Array.from({ length: 4 }, () => new THREE.Vector4())
@@ -25,29 +38,30 @@ export function createRipples(renderer, ground, tile) {
     uniform vec2 uShift, uCorner, uBoat;
     uniform vec4 uSpan;
     uniform vec4 uWay, uPlops[4];
-    uniform float uTime, uLevel;
+    uniform float uTime, uLevel, uWash;
     varying vec2 vUv;
     ${NOISE_GLSL}
     vec4 was(vec2 at) { vec2 p = at + uShift; return p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0 ? vec4(0.0) : texture2D(uWas, p); }
     void main() {
       const float e = 1.0 / ${ACROSS}.0;
       vec4 c = was(vUv), l = was(vUv - vec2(e, 0.0)), r = was(vUv + vec2(e, 0.0)), d = was(vUv - vec2(0.0, e)), u = was(vUv + vec2(0.0, e));
-      vec2 land = uCorner + vUv * ${SPAN.toFixed(1)}, off = land - uBoat, at = vec2(off.x * uWay.x - off.y * uWay.y, off.x * uWay.y + off.y * uWay.x);
+      vec2 land = uCorner + vUv * ${SPAN.toFixed(3)}, off = land - uBoat, at = vec2(off.x * uWay.x - off.y * uWay.y, off.x * uWay.y + off.y * uWay.x);
       vec4 bed = texture2D(uGround, land / ${tile}.0);
       bed.r -= uLevel;
       float open = (1.0 - smoothstep(0.35, 0.75, bed.g)) * (1.0 - smoothstep(-0.10, 0.02, bed.r));
       float v = c.g + (l.r + r.r + d.r + u.r - 4.0 * c.r) * ${(2.1 ** 2 / CELL ** 2 * STEP).toFixed(4)}, pace = uWay.z, blown = uWay.w;
-      v = v * 0.9935 + (l.g + r.g + d.g + u.g - 4.0 * c.g) * 0.045;
+      v = v * 0.9935 + (l.g + r.g + d.g + u.g - 4.0 * c.g) * ${wakes ? '0.018' : '0.045'};
       float h = c.r + v * ${STEP.toFixed(6)};
       h *= 0.9990;
       float along = (at.x - uSpan.x) / uSpan.y, lies = step(0.0, along) * step(along, 1.0), body = texture2D(uBody, vec2(clamp(along, 0.0, 1.0), 0.5)).r, off_ = abs(abs(at.y) - uSpan.w) - body;
-      float hull = lies * smoothstep(0.0, 0.03, body) * (1.0 - smoothstep(-0.30 * min(body, 1.1), 0.0, off_)), sunk = -0.09 * min(uSpan.z, 1.8) * mix(1.0, 0.55, smoothstep(4.0, 12.0, pace));
+      float hull = lies * smoothstep(0.0, 0.03, body) * (1.0 - smoothstep(-0.30 * min(body, 1.1), 0.0, off_)), sunk = -0.09 * min(uSpan.z, 1.8) * mix(1.0, 0.55, smoothstep(4.0, 12.0, pace))${wakes ? ' * (1.0 + 1.5 * smoothstep(1.0, 5.0, pace))' : ''};
       h = mix(h, sunk, 0.42 * hull);
       v = mix(v, 0.0, 0.30 * hull);
       float astern = uSpan.x - at.x, broad = uSpan.z + uSpan.w, spread = 0.78 * broad + 0.16 * astern, behind = smoothstep(0.0, 0.5, astern) * (1.0 - smoothstep(2.0, 9.0, astern)) * (1.0 - smoothstep(0.4, 1.0, abs(at.y) / spread));
       vec2 gusts = vec2(at.x * 1.25 + uTime * 6.5, at.y * 1.9);
       v += behind * blown * 0.20 * (smooth_(gusts) + 0.5 * smooth_(gusts * 2.1 + 7.0) - 0.75);
       for (int i = 0; i < 4; i++) { float far = distance(land, uPlops[i].xy); v -= uPlops[i].z * exp(-far * far / (uPlops[i].w * uPlops[i].w)); }
+      ${wakes ? WAKE : ''}
       h *= open; v *= open;
       vec2 rim = min(vUv, 1.0 - vUv);
       float edge = smoothstep(0.0, 0.06, min(rim.x, rim.y));
@@ -56,11 +70,12 @@ export function createRipples(renderer, ground, tile) {
       float clear = max(mix(c.b, near, 0.06) * 0.99985, max(brushed, 0.98 * smoothstep(0.35, 0.7, behind * blown)));
       float edges = lies * smoothstep(-0.28, -0.08, off_) * (1.0 - smoothstep(0.06, 0.40, off_)) * (1.0 - smoothstep(0.80, 0.93, along)) * smoothstep(2.5, 9.0, pace);
       float froth = mix(c.a, (l.a + r.a + d.a + u.a) * 0.25, 0.22) * 0.984 + (edges * 0.065 + behind * 0.040 * smoothstep(2.0, 9.0, pace) + behind * blown * 0.012) * hash_(floor(land * 9.0) + floor(uTime * 30.0));
+      ${wakes ? TRAIL : ''}
       gl_FragColor = vec4(clamp(h, -0.4, 0.4), clamp(v, -4.0, 4.0), clear, min(froth, 1.0) * open);
-    }`, { uLevel: level, uWas: { value: null }, uGround: { value: ground }, uShift: { value: new THREE.Vector2() }, uCorner: { value: corner }, uBody: { value: null }, uSpan: { value: new THREE.Vector4() }, uBoat: { value: new THREE.Vector2() }, uWay: { value: new THREE.Vector4() }, uPlops: { value: plops }, uTime: { value: 0 } })
+    }`, { uLevel: level, uWas: { value: null }, uGround: { value: ground }, uShift: { value: new THREE.Vector2() }, uCorner: { value: corner }, uBody: { value: null }, uSpan: { value: new THREE.Vector4() }, uBoat: { value: new THREE.Vector2() }, uWash: { value: 0 }, uWay: { value: new THREE.Vector4() }, uPlops: { value: plops }, uTime: { value: 0 } })
   let k = 0
   return {
-    corner, get map() { return now.texture },
+    corner, span: SPAN, cell: CELL, get map() { return now.texture },
     fit({ stern, length, wide, apart, body }) {
       pass.uniforms.uBody.value?.dispose()
       pass.uniforms.uBody.value = linear(new THREE.DataTexture(Float32Array.from(body), body.length, 1, THREE.RedFormat, THREE.FloatType))
@@ -76,6 +91,7 @@ export function createRipples(renderer, ground, tile) {
         corner.copy(wanted)
         pass.uniforms.uBoat.value.copy(here)
         pass.uniforms.uWay.value.set(Math.cos(boat.heading), Math.sin(boat.heading), boat.pace, boat.blown)
+        pass.uniforms.uWash.value = boat.wash ?? 0
         pass.uniforms.uTime.value = (pass.uniforms.uTime.value + STEP) % 97
         pass.uniforms.uWas.value = now.texture
         renderer.setRenderTarget(next)

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { TILE, level } from './swamp-land.js'
 import { NOISE_GLSL } from './swamp-sky.js'
-import { ACROSS, CELL, SPAN, UNREFLECTED, createReflection, createRipples, hullMap } from './ripples.js'
+import { ACROSS, UNREFLECTED, createReflection, createRipples, hullMap } from './ripples.js'
 
 export function createWater({ renderer, scene, ground, litter, ripple, sunward }) {
   const ripples = createRipples(renderer, ground, TILE), reflection = createReflection(renderer, scene), floats = renderer.extensions.has('OES_texture_float_linear')
@@ -51,14 +51,14 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
       bed.r -= uLevel;
         float away = distance(vPlace, cameraPosition), deep = max(-bed.r, 0.0), fresh = 1.0 - smoothstep(4.0, 34.0, away);
         near_ = 1.0 - smoothstep(3.0, 11.0, away);
-        vec2 simAt = (land - uCorner) / ${SPAN.toFixed(1)}, rim = min(simAt, 1.0 - simAt);
+        vec2 simAt = (land - uCorner) / ${ripples.span.toFixed(1)}, rim = min(simAt, 1.0 - simAt);
         float inside = smoothstep(0.0, 0.05, min(rim.x, rim.y));
         vec4 sim = vec4(0.0);
         vec2 slope = vec2(0.0);
         if (inside > 0.0) {
           const float e = 1.0 / ${ACROSS}.0;
           sim = texture2D(uSim, simAt) * inside;
-          slope = vec2(texture2D(uSim, simAt + vec2(e, 0.0)).r - texture2D(uSim, simAt - vec2(e, 0.0)).r, texture2D(uSim, simAt + vec2(0.0, e)).r - texture2D(uSim, simAt - vec2(0.0, e)).r) * inside / ${(2 * CELL).toFixed(2)};
+          slope = vec2(texture2D(uSim, simAt + vec2(e, 0.0)).r - texture2D(uSim, simAt - vec2(e, 0.0)).r, texture2D(uSim, simAt + vec2(0.0, e)).r - texture2D(uSim, simAt - vec2(0.0, e)).r) * inside / ${(2 * ripples.cell).toFixed(2)};
         }
         float paws = smoothstep(0.40, 0.72, cloudy_(land * 0.045 + uTime * vec2(0.020, -0.013))) * smoothstep(1.15, 0.45, bed.a);
         vec2 stir = (texture2D(uRipple, loose * 0.33 + uTime * vec2(0.021, -0.017)).xy + texture2D(uRipple, loose * 0.71 - uTime * vec2(0.031, 0.026)).yx - 1.003) + 0.5 * (texture2D(uRipple, land * 0.06 + uTime * 0.004).xy - 0.5015);

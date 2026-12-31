@@ -1,11 +1,12 @@
 """Builds the sternwheel steamboat and writes /tmp/lv1/steamboat-raw.glb and /tmp/lv1/steamboat_light.npy.
-Run: blender -b --factory-startup --python steamboat.py -- look|draft|final [views]"""
+Run: blender -b --factory-startup --python steamboat.py -- look|draft|final|room-draft|room-final [views]"""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from room_bake import assemble, bake, look
 from steamboat_kit import *
+from steamboat_pilothouse import calliope, chime, furnish, great_wheel, panelling, sash_bar, sash_posts, turned_drop
 from steamboat_lines import AXLE, BOILER, CRANK, DRAUGHT, HURRICANE, MAIN, PILOT, PITMAN, STACK, STEM, STERN, TEXAS, WHEEL_HALF, WHEEL_RADIUS, bottom, breadth, clamp, ease, guard, lerp
 
 COLOURS = {
@@ -13,9 +14,9 @@ COLOURS = {
     "tread": ((0.24, 0.16, 0.10), 0.75), "green": ((0.016, 0.075, 0.042), 0.5), "shade": ((0.006, 0.010, 0.009), 0.8), "glass": ((0.022, 0.026, 0.030), 0.05), "stained": ((0.32, 0.045, 0.020), 0.2), "stainedblue": ((0.018, 0.07, 0.24), 0.2), "pane": ((0.6, 0.65, 0.65), 0.02),
     "red": ((0.48, 0.026, 0.016), 0.45), "gold": ((0.62, 0.36, 0.08), 0.28, 1.0), "brass": ((0.62, 0.42, 0.14), 0.22, 1.0), "iron": ((0.030, 0.031, 0.034), 0.5), "guy": ((0.030, 0.031, 0.034), 0.5), "boiler": ((0.055, 0.052, 0.050), 0.55), "brick": ((0.22, 0.075, 0.045), 0.9), "fire": ((0.9, 0.24, 0.03), 0.6), "void": ((0.004, 0.004, 0.004), 0.95),
     "cotton": ((0.62, 0.58, 0.50), 0.95), "burlap": ((0.30, 0.21, 0.12), 0.95), "strap": ((0.045, 0.040, 0.036), 0.6), "barrel": ((0.20, 0.105, 0.045), 0.7), "crate": ((0.36, 0.25, 0.14), 0.85), "cordwood": ((0.22, 0.14, 0.085), 0.95), "logend": ((0.46, 0.32, 0.18), 0.9), "rope": ((0.40, 0.33, 0.22), 0.95),
-    "lamp": ((1.0, 0.86, 0.60), 0.4), "navRed": ((0.5, 0.02, 0.01), 0.3), "navGreen": ((0.02, 0.4, 0.1), 0.3), "letters": ((0.42, 0.022, 0.014), 0.4), "walnut": ((0.115, 0.050, 0.022), 0.35), "leather": ((0.10, 0.028, 0.016), 0.45), "dial": ((0.75, 0.73, 0.66), 0.3), "ink": ((0.012, 0.012, 0.012), 0.5),
+    "lamp": ((1.0, 0.86, 0.60), 0.4), "navRed": ((0.5, 0.02, 0.01), 0.3), "navGreen": ((0.02, 0.4, 0.1), 0.3), "letters": ((0.42, 0.022, 0.014), 0.4), "walnut": ((0.115, 0.050, 0.022), 0.35), "moulding": ((0.075, 0.032, 0.015), 0.3), "cord": ((0.42, 0.34, 0.21), 0.9), "leather": ((0.10, 0.028, 0.016), 0.45), "dial": ((0.75, 0.73, 0.66), 0.3), "ink": ((0.012, 0.012, 0.012), 0.5),
     "stackblack": ((0.014, 0.014, 0.015), 0.5), "stackgold": ((0.62, 0.36, 0.08), 0.28, 1.0), "stackred": ((0.48, 0.026, 0.016), 0.45), "paddlered": ((0.46, 0.024, 0.015), 0.55), "paddleiron": ((0.035, 0.035, 0.038), 0.5), "helmwood": ((0.16, 0.062, 0.024), 0.3), "helmbrass": ((0.62, 0.42, 0.14), 0.22, 1.0),
-    "portwhite": ((0.74, 0.73, 0.69), 0.5), "portiron": ((0.09, 0.09, 0.095), 0.4, 1.0), "starwhite": ((0.74, 0.73, 0.69), 0.5), "stariron": ((0.09, 0.09, 0.095), 0.4, 1.0),
+    "coal": ((0.012, 0.012, 0.013), 0.35), "portwhite": ((0.74, 0.73, 0.69), 0.5), "portiron": ((0.09, 0.09, 0.095), 0.4, 1.0), "starwhite": ((0.74, 0.73, 0.69), 0.5), "stariron": ((0.09, 0.09, 0.095), 0.4, 1.0),
 }
 SCAPE = (-12.6, 2.35)
 CABIN = {"aft": -17.0, "fore": 7.4, "half": 3.7}
@@ -451,73 +452,35 @@ def texas():
     f.box("roofing", (-2.55, -3.2, TEXAS - 0.06), (0.75, 0.9, 0.12), 0.01, 1)
     for x in (-2.25, -2.85):
         f.box("white", (x, -3.58, (HURRICANE + TEXAS) / 2 - 0.06), (0.10, 0.10, TEXAS - HURRICANE - 0.12), 0.01, 1)
-    calliope()
-    whistles()
-
-
-def whistle(at, r, tall):
-    f.rod("brass", at, at + UP * 0.10, r * 0.4, 8)
-    f.lathe("brass", at + UP * 0.10, at + UP * 0.16, [(r * 0.4, 0), (r, 0.5), (r, 1)], 12)
-    f.rod("brass", at + UP * 0.15, at + UP * (0.26 + tall), r * 0.16, 6)
-    f.lathe("brass", at + UP * 0.20, at + UP * (0.20 + tall), [(r * 0.9, 0), (r, 0.02), (r, 0.94), (r * 0.7, 0.985), (0.003, 1)], 12)
-
-
-def calliope():
-    """the steam organ behind the pilothouse"""
-    at = V((-6.6, 0, TEXAS))
-    for y in (-1.0, 1.0):
-        f.box("iron", at + V((0, y, 0.30)), (0.9, 0.08, 0.60), 0.02, 1)
-    for x in (-0.30, 0.0, 0.30):
-        f.lathe("brass", at + V((x, -1.3, 0.62)), at + V((x, 1.3, 0.62)), [(0.05, 0), (0.07, 0.02), (0.07, 0.98), (0.05, 1)], 14)
-        for k in range(11):
-            t = k / 10
-            whistle(at + V((x, -1.15 + 2.3 * t, 0.68)), 0.050 - 0.020 * t, lerp(0.86, 0.22, t) * (1 - 0.10 * (x + 0.3)))
-    f.box("walnut", at + V((0.70, 0, 0.72)), (0.34, 1.5, 0.12), 0.02, 2)
-    f.box("dial", at + V((0.74, 0, 0.785)), (0.20, 1.36, 0.02), 0.004, 1)
-    for k in range(30):
-        if k % 7 not in (2, 6):
-            f.box("ink", at + V((0.70, -0.64 + 1.30 * k / 30, 0.80)), (0.12, 0.022, 0.02), 0.003, 1)
-    for y in (-0.66, 0.66):
-        f.box("walnut", at + V((0.72, y, 0.33)), (0.08, 0.08, 0.66), 0.01, 1)
-    f.rod("brass", at + V((-0.30, -1.2, 0.0)), at + V((-0.30, -1.2, 0.60)), 0.05, 10)
-
-
-def whistles():
-    base = V((-0.35, 0.95, TEXAS))
-    f.lathe("brass", base, base + UP * 0.95, [(0.09, 0), (0.09, 0.03), (0.055, 0.06), (0.055, 0.92), (0.09, 1)], 14)
-    f.rod("brass", base + V((-0.42, 0, 0.92)), base + V((0.42, 0, 0.92)), 0.055, 12)
-    for x, r, tall in ((-0.34, 0.075, 0.55), (0.0, 0.10, 0.82), (0.34, 0.085, 0.66)):
-        whistle(base + V((x, 0, 0.94)), r, tall)
+    calliope((-6.6, 0, TEXAS))
 
 
 def pilothouse():
     a, b, half, sill, head = (WHEELHOUSE[k] for k in ("aft", "fore", "half", "sill", "head"))
-    floor = tidy(rounded(mirrored([(b, half, 0.02), (a, half, 0.02)]), 1))
-    flat("deckboards", floor, PILOT)
     for args in (((a, -half), (b, -half)), ((b, half), (a, half)), ((b, -half), (b, half))):
         boards(*args, TEXAS, sill - 0.05)
     boards((a, half), (a, 0.42), TEXAS, sill - 0.05)
     boards((a, -0.42), (a, -half), TEXAS, sill - 0.05)
     corners(a, b, half, TEXAS, sill - 0.05)
-    for s in SIDES:
-        f.box("walnut", ((a + b) / 2, s * (half - 0.09), (PILOT + sill) / 2), (b - a - 0.2, 0.05, sill - PILOT - 0.06), 0.01, 1)
-        for k in range(6):
-            with f.wall((lerp(a + 0.35, b - 0.35, k / 5), s * (half - 0.12), (PILOT + sill) / 2), (s, 0, 0), UP):
-                f.surround("walnut", (0, 0, 0), 0.44, 0.60, 0.02, [(0, 0), (0.012, 0.016), (0.024, 0)], 2)
-    f.box("walnut", (b - 0.09, 0, (PILOT + sill) / 2), (0.05, 2 * half - 0.2, sill - PILOT - 0.06), 0.01, 1)
-    f.box("walnut", (a + 0.09, 1.12, (PILOT + sill) / 2), (0.05, 1.38, sill - PILOT - 0.06), 0.01, 1)
-    f.box("walnut", (a + 0.09, -1.12, (PILOT + sill) / 2), (0.05, 1.38, sill - PILOT - 0.06), 0.01, 1)
+    eave = tidy(closed_deck(a - 0.45, b + 0.45, half + 0.45, 0.5, 0.5))
+    capped_deck(eave, head + 0.32, 0.12, "roofing")
+    dome((a + b) / 2, head + 0.32)
+
+
+def pilothouse_room():
+    """everything seen from inside the pilothouse, which has a light map to itself"""
+    a, b, half, sill, head = (WHEELHOUSE[k] for k in ("aft", "fore", "half", "sill", "head"))
+    floor = tidy(rounded(mirrored([(b, half, 0.02), (a, half, 0.02)]), 1))
+    flat("deckboards", floor, PILOT)
+    panelling(a, b, half, sill)
     f.box("white", ((a + b) / 2, half, sill - 0.02), (b - a + 0.24, 0.22, 0.07), 0.015, 1)
     f.box("white", ((a + b) / 2, -half, sill - 0.02), (b - a + 0.24, 0.22, 0.07), 0.015, 1)
-    f.box("white", (b, 0, sill - 0.02), (0.22, 2 * half + 0.24, 0.07), 0.015, 1)
+    f.box("white", (b, 0, sill - 0.02), (0.22, 2 * half - 0.21, 0.07), 0.015, 1)
     for s in SIDES:
-        f.box("white", (a, s * 1.16, sill - 0.02), (0.22, 1.48, 0.07), 0.015, 1)
+        f.box("white", (a, s * (0.42 + half - 0.105) / 2, sill - 0.02), (0.22, half - 0.105 - 0.42, 0.07), 0.015, 1)
     tall = head - sill
     uprights = [(x, s * half) for s in SIDES for x in np.linspace(a, b, 5)] + [(b, y) for y in np.linspace(-half, half, 5)[1:-1]] + [(a, s * 0.47) for s in SIDES]
-    for x, y in uprights:
-        corner = abs(y) == half and x in (a, b)
-        w = 0.12 if corner else 0.055
-        f.box("white", (x, y, (sill + head) / 2), (w, w, tall + 0.1), 0.010, 1)
+    sash_posts(uprights, half, a, b, sill, head)
     for s in SIDES:
         f.box("white", (a, s * 0.47, (PILOT + sill) / 2), (0.10, 0.10, sill - PILOT + 0.1), 0.01, 1)
     panes = [((lerp(a, b, k / 4), s * half), (lerp(a, b, (k + 1) / 4), s * half)) for s in SIDES for k in range(4)] + [((b, lerp(-half, half, k / 4)), (b, lerp(-half, half, (k + 1) / 4))) for k in range(4) if k not in (1, 2)] + [((a, s * 0.47), (a, s * half)) for s in SIDES]
@@ -527,16 +490,16 @@ def pilothouse():
             panel("pane", ends, ((ends[1] - ends[0]).cross(UP)) * (1 if flip else -1))
         mid = (V((*p, 0)) + V((*q, 0))) / 2
         way = (V((*q, 0)) - V((*p, 0))).normalized()
-        for z in (sill + tall * 0.5,):
-            f.box("white", mid + UP * z, (abs(way.x) * (V(q) - V(p)).length + 0.03, abs(way.y) * (V(q) - V(p)).length + 0.03, 0.035), 0.006, 1)
+        inward = V(((a + b) / 2, 0, 0)) - mid
+        inward = (inward - way * inward.dot(way)).normalized()
+        sash_bar(mid + UP * (sill + tall * 0.5), way, (V(q) - V(p)).length + 0.03, inward)
     f.box("white", ((a + b) / 2, 0, head + 0.10), (b - a + 0.16, 2 * half + 0.16, 0.22), 0.02, 1)
     eave = tidy(closed_deck(a - 0.45, b + 0.45, half + 0.45, 0.5, 0.5))
-    capped_deck(eave, head + 0.32, 0.12, "roofing")
     for spot, _ in along([V((*p, head + 0.20)) for p in eave + eave[:1]], 0.22):
-        f.lathe("white", spot + UP * 0.02, spot - UP * 0.22, [(0.038, 0), (0.038, 0.3), (0.014, 0.5), (0.028, 0.72), (0.002, 1)], 6)
-    dome((a + b) / 2, head + 0.32)
-    helm()
-    fittings(a, b, half, sill, head)
+        turned_drop(spot)
+    great_wheel(HELM)
+    furnish(a, b, half, head)
+    chime((-0.35, 0.95, TEXAS))
 
 
 def dome(x, z):
@@ -548,78 +511,6 @@ def dome(x, z):
         a = math.tau * k / 16
         f.tube("gold", [V((x + 1.05 * 1.41 * math.cos(q) ** 0.85 * math.cos(a), 1.41 * math.cos(q) ** 0.85 * math.sin(a), z + 0.265 + 0.785 * math.sin(q))) for q in np.linspace(0, 1.5, 9)], 0.014, 5)
     f.lathe("gold", (x, 0, z + 1.0), (x, 0, z + 1.85), [(0.16, 0), (0.16, 0.05), (0.05, 0.12), (0.05, 0.22), (0.15, 0.32), (0.17, 0.42), (0.13, 0.53), (0.04, 0.60), (0.03, 0.75), (0.055, 0.80), (0.003, 1)], 20)
-
-
-def helm():
-    """the great steering wheel, half sunk through the pilothouse floor"""
-    at = lambda a, r, d=0.0: HELM + V((d, r * math.cos(a), r * math.sin(a)))
-    ring = lambda r, d, n=60: [at(math.tau * k / n, r, d) for k in range(n)]
-    for low, high in ((0.96, 1.08), (0.40, 0.47)):
-        rows = [ring(low, -0.035), ring(low - 0.012, 0), ring(low, 0.035), ring(high, 0.035), ring(high + 0.012, 0), ring(high, -0.035), ring(low, -0.035)]
-        flat_ = [p for row in rows for p in row]
-        n = 60
-        f.add("helmwood", flat_, [[i * n + (k + 1) % n, i * n + k, (i + 1) * n + k, (i + 1) * n + (k + 1) % n] for i in range(6) for k in range(n)])
-    for r in (1.02,):
-        for d in (-0.037, 0.037):
-            f.tube("helmbrass", ring(r, d), 0.008, 5, closed=True)
-    for k in range(10):
-        a = math.tau * k / 10
-        f.lathe("helmwood", at(a, 0.14), at(a, 1.46), [(0.030, 0), (0.030, 0.10), (0.042, 0.17), (0.026, 0.24), (0.038, 0.40), (0.024, 0.55), (0.030, 0.62), (0.030, 0.72), (0.020, 0.74), (0.028, 0.80), (0.030, 0.90), (0.022, 0.97), (0.008, 1)], 12)
-    f.lathe("helmwood", HELM - V((0.10, 0, 0)), HELM + V((0.42, 0, 0)), [(0.12, 0), (0.17, 0.08), (0.17, 0.22), (0.13, 0.26), (0.13, 0.96), (0.15, 1)], 24)
-    f.lathe("helmbrass", HELM - V((0.135, 0, 0)), HELM - V((0.095, 0, 0)), [(0.03, 0), (0.085, 0.4), (0.10, 1)], 24)
-    f.box("void", HELM + V((0, 0, PILOT - HELM.z + 0.004)), (0.20, 2.78, 0.012), 0.002, 1)
-    for x in (-0.13, 0.13):
-        f.box("walnut", HELM + V((x, 0, PILOT - HELM.z + 0.012)), (0.05, 2.90, 0.03), 0.008, 1)
-    f.box("walnut", (HELM.x + 0.55, 0, PILOT + 0.28), (0.16, 0.30, 0.56), 0.03, 2)
-
-
-def fittings(a, b, half, sill, head):
-    """bench, stove, speaking tubes, bell pulls, gauge and clock"""
-    top = head - 0.02
-    f.box("ceiling", ((a + b) / 2, 0, head - 0.02), (b - a - 0.1, 2 * half - 0.1, 0.03), 0.002, 1)
-    for x in np.linspace(a + 0.4, b - 0.4, 6):
-        f.box("white", (x, 0, head - 0.07), (0.07, 2 * half - 0.14, 0.09), 0.012, 1)
-    f.box("walnut", (a + 0.50, -1.18, PILOT + 0.24), (0.58, 1.16, 0.42), 0.015, 1)
-    f.box("leather", (a + 0.50, -1.18, PILOT + 0.51), (0.60, 1.18, 0.13), 0.045, 4)
-    for x in (a + 0.36, a + 0.64):
-        for y in (-1.52, -1.18, -0.84):
-            f.lathe("leather", (x, y, PILOT + 0.570), (x, y, PILOT + 0.584), [(0.022, 0), (0.016, 0.7), (0.004, 1)], 10)
-    stove = V((a + 0.55, 1.32, PILOT))
-    f.lathe("iron", stove + UP * 0.10, stove + UP * 0.86, [(0.16, 0), (0.22, 0.05), (0.24, 0.12), (0.17, 0.25), (0.20, 0.45), (0.21, 0.75), (0.17, 0.88), (0.19, 0.91), (0.19, 0.95), (0.10, 1)], 26)
-    for k in range(3):
-        q = math.tau * k / 3
-        f.rod("iron", stove + V((0.15 * math.cos(q), 0.15 * math.sin(q), 0.14)), stove + V((0.23 * math.cos(q), 0.23 * math.sin(q), 0.0)), 0.018, 8)
-    f.rod("iron", stove + UP * 0.84, V((stove.x, stove.y, head + 1.0)), 0.065, 16)
-    f.lathe("iron", V((stove.x, stove.y, head + 1.0)), V((stove.x, stove.y, head + 1.16)), [(0.065, 0), (0.12, 0.2), (0.13, 0.5), (0.01, 1)], 16)
-    for s in SIDES:
-        x, y = b - 0.42, s * 1.52
-        tube = f.curve([V((x, y, PILOT)), V((x, y, PILOT + 1.0)), V((x - 0.05, y - s * 0.02, PILOT + 1.32)), V((x - 0.16, y - s * 0.05, PILOT + 1.42))], 7)
-        f.tube("brass", tube, 0.026, 12)
-        way = (tube[-1] - tube[-2]).normalized()
-        f.lathe("brass", tube[-1] - way * 0.02, tube[-1] + way * 0.13, [(0.027, 0), (0.030, 0.3), (0.055, 0.75), (0.082, 1), (0.074, 1), (0.03, 0.5), (0.01, 0.45)], 22)
-        for k in range(3):
-            y = s * (0.62 + 0.20 * k)
-            f.rod("brass", (b - 0.95, y, top), (b - 0.95, y, PILOT + 1.62), 0.0055, 6)
-            f.lathe("brass" if k else "red", (b - 0.95, y, PILOT + 1.64), (b - 0.95, y, PILOT + 1.52), [(0.008, 0), (0.026, 0.3), (0.030, 0.6), (0.018, 0.92), (0.003, 1)], 14)
-    f.tube("rope", f.curve([V((b - 1.6, 0.0, top)), V((b - 1.62, 0.02, PILOT + 1.95)), V((b - 1.6, 0.0, PILOT + 1.80))], 6), 0.011, 6)
-    f.lathe("walnut", (b - 1.6, 0, PILOT + 1.82), (b - 1.6, 0, PILOT + 1.68), [(0.012, 0), (0.028, 0.3), (0.024, 0.8), (0.006, 1)], 12)
-    for y, words in ((-1.05, "STEAM"), (1.05, "CLOCK")):
-        with f.wall((b - 0.115, y, PILOT + 0.62), (0, -1, 0), UP):
-            f.lathe("brass", (0, 0, 0), (0, 0, 0.06), [(0.16, 0), (0.17, 0.3), (0.17, 0.8), (0.15, 1), (0.142, 0.9)], 36)
-            f.lathe("dial", (0, 0, 0), (0, 0, 0.056), [(0.143, 0), (0.143, 1)], 36)
-            for k in range(12):
-                q = math.tau * k / 12
-                if words == "STEAM" and 7 <= k <= 10:
-                    continue
-                with f.turned((0.115 * math.cos(q), 0.115 * math.sin(q), 0.057), "Z", math.degrees(q)):
-                    f.box("ink", (0, 0, 0), (0.030, 0.008, 0.002), 0.0004, 1)
-            for turn, long in ((62, 0.10),) if words == "STEAM" else ((140, 0.065), (35, 0.10)):
-                with f.turned((0, 0, 0.0595), "Z", turn):
-                    f.box("ink", (long / 2 - 0.015, 0, 0), (long, 0.009, 0.002), 0.0004, 1)
-            if words == "STEAM":
-                with f.turned((0, -0.055, 0.0575)):
-                    lettering("STEAM", 0.034, 0.0005, "ink", "Georgia Bold.ttf", painted=True)
-    lantern((b - 2.4, 0.9, top))
 
 
 def stacks():
@@ -715,15 +606,18 @@ def hog_chains():
 
 
 VIEWS = {
+    "seated": ((1.75, 0, PILOT + 1.72), (4.7, 0, PILOT + 1.15), 18), "stove": ((3.0, 0.2, PILOT + 1.55), (1.4, 1.35, PILOT + 0.75), 24), "bench": ((2.7, 0.0, PILOT + 1.6), (1.35, -1.2, PILOT + 0.45), 24), "lamp": ((1.75, 0.3, PILOT + 1.8), (2.3, 0.9, PILOT + 1.95), 34),
+    "pulls": ((2.5, 0.3, PILOT + 1.6), (4.0, 1.0, PILOT + 1.65), 30), "gauge": ((3.4, 1.2, PILOT + 1.1), (4.6, 1.15, PILOT + 0.65), 30), "chime": ((1.0, 0.0, PILOT + 1.6), (-0.4, 0.95, PILOT + 1.0), 30), "organ": ((-4.7, 0.9, TEXAS + 1.7), (-6.5, 0, TEXAS + 0.8), 30),
     "whole": ((38, 30, 12), (0, 0, 5.0), 38), "quarter": ((-42, 27, 12), (-3, 0, 4.6), 38), "side": ((0, 62, 8), (0, 0, 6.2), 40), "wheel": ((-33, 9.5, 5.5), (-20.5, 0, 3.0), 36), "bow": ((30, -11, 6.5), (12, 0, 5.4), 34),
     "pilot": ((1.75, 0.0, PILOT + 1.75), (4.7, 0, PILOT + 1.25), 20), "pilotback": ((4.5, -1.4, PILOT + 1.7), (1.4, 0.5, PILOT + 0.8), 20), "boilers": ((14.2, 0.2, 2.7), (9.5, 0.0, 2.3), 24), "promenade": ((11.8, 4.75, BOILER + 1.65), (0, 4.6, BOILER + 1.2), 24),
     "roof": ((-14, -9, 14), (0, 0, 9.0), 30), "cotton": ((5.5, 10, 3.6), (-2.5, 3.5, 2.2), 30), "crown": ((15.5, 6, 18.5), (8.7, 0, 15.6), 45),
 }
 PARTS = (hull, timbers, paddlewheel, pitmans, main_deck, boiler_deck, hurricane_deck, texas, pilothouse, stacks, hog_chains, bow_gear)
+ROOM = (pilothouse_room,)
 
 
 def picture_it(chosen):
-    assemble("steamboat", PARTS, COLOURS, {})
+    assemble("steamboat", PARTS + ROOM, COLOURS, {})
     use_gpu(24)
     bpy.data.materials["pane"].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.12
     scene = bpy.context.scene
@@ -746,4 +640,5 @@ if __name__ == "__main__":
         picture_it(sys.argv[sys.argv.index("--") + 2:] or list(VIEWS))
     else:
         room.walls = {}
-        bake("steamboat", PARTS, mode, {}, [], COLOURS, {}, clear=("pane",))
+        only_the_room = mode.startswith("room-")
+        bake("steamboat-room" if only_the_room else "steamboat", ROOM if only_the_room else PARTS, mode.removeprefix("room-"), {}, [], COLOURS, {}, clear=("pane",) if only_the_room else ())

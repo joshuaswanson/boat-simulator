@@ -26,7 +26,7 @@ def template(segments):
 class Forge:
     def __init__(self, seed=1):
         self.parts, self.at, self.rng = {}, Matrix.Identity(4), random.Random(seed)
-        self.rounded = {n: template(n) for n in (1, 2, 4)}
+        self.rounded = {n: template(n) for n in (1, 2, 3, 4)}
 
     @contextmanager
     def frame(self, matrix):

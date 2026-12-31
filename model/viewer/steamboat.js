@@ -15,7 +15,7 @@ import { createSplashes } from './spectacle.js'
 import { createCargo } from './steamboat-cargo.js'
 import { Steamboat } from './steamboat-motion.js'
 import { AXLE, BOILER_DECK, CALLIOPE, HELM, LINES, MAIN_DECK, PILOTHOUSE, PILOT_FLOOR, ROOF, SCAPES, STACKS, STERN, WHEEL, WHISTLE, breadth, deckHeights } from './steamboat-plan.js'
-import { skin, steered, worn } from './steamboat-skin.js'
+import { indoors, skin, steered, worn } from './steamboat-skin.js'
 import { HIGHEST, PER_BEAT, REFERENCE_BUCKETS, TUNE, WHISTLED, chuff, paddling, pipe } from './steamboat-sounds.js'
 import { rainfall } from './weather.js'
 import { UNWIPED, wetGlass } from './wipers.js'
@@ -273,16 +273,18 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       uShelter.value.set(reach.x, reach.y, reach.z, 1)
     },
     async load() {
-      const [{ scene: body }, day, lamps] = await Promise.all([new GLTFLoader().setPath('steamboat/').setMeshoptDecoder(MeshoptDecoder).loadAsync('steamboat.glb'), loadPicture(renderer, 'day'), loadPicture(renderer, 'lamps')])
-      const skins = {}, panes = [], parts = [], whole = new THREE.Group()
-      worn.uDay.value = day
-      worn.uLamps.value = lamps
-      whole.add(body)
+      const loader = new GLTFLoader().setPath('steamboat/').setMeshoptDecoder(MeshoptDecoder)
+      const [{ scene: body }, { scene: room }, ...light] = await Promise.all([loader.loadAsync('steamboat.glb'), loader.loadAsync('room.glb'), ...['day', 'lamps', 'room-day', 'room-lamps'].map(name => loadPicture(renderer, name))])
+      const outdoorSkins = {}, indoorSkins = {}, panes = [], parts = [], whole = new THREE.Group()
+      ;[worn.uDay.value, worn.uLamps.value, indoors.uDay.value, indoors.uLamps.value] = light
+      whole.add(body, room)
       whole.updateMatrixWorld(true)
+      room.traverse(part => { if (part.isMesh) parts.push(part) })
+      const inside = new Set(parts)
       body.traverse(part => { if (part.isMesh) parts.push(part) })
       for (const part of parts) {
         const { name } = part.material
-        part.material = skins[name] ??= skin(name)
+        part.material = inside.has(part) ? indoorSkins[name] ??= skin(name, undefined, true) : outdoorSkins[name] ??= skin(name)
         part.castShadow = !part.material.transparent && name !== 'lamp'
         part.receiveShadow = true
         part.frustumCulled = false

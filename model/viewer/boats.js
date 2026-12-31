@@ -36,4 +36,5 @@ const names = Object.keys(BOATS), upTo = last => Object.fromEntries(names.slice(
 export const PLACES = {
   ocean: { title: 'Open ocean', page: './', boats: BOATS, first: FIRST },
   swamp: { title: 'Swamp', page: 'swamp.html', boats: upTo('longship'), first: 'airboat' },
+  venice: { title: 'Venice', page: 'venice.html', boats: upTo('motoryacht'), first: 'gondola' },
 }

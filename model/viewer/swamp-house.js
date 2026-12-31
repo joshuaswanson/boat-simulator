@@ -1,11 +1,11 @@
 import * as THREE from 'three'
-import { HOUSE, TILE, chance, inHouse, level } from './swamp-land.js'
+import { HOUSE, aboutHouse, chance, inHouse, level } from './swamp-land.js'
 import { Shape } from './swamp-plants.js'
 import { dressed } from './swamp-skin.js'
 import { UNREFLECTED } from './swamp-water.js'
 
 const { clamp, lerp } = THREE.MathUtils, TAU = 2 * Math.PI
-const v3 = (x, y, z) => new THREE.Vector3(x, y, z), COPIES = 4
+const v3 = (x, y, z) => new THREE.Vector3(x, y, z), SEEN = 260
 
 const FLOOR = 2.40, HALF = 3.1, FRONT = -1.6, BACK = 3.0, PORCH = -3.9, EAVE = FLOOR + 2.30, RIDGE = 0.7, SLOPE = 0.56, LANDING = 0.38
 const roofAt = z => EAVE + SLOPE * (z < RIDGE ? z - FRONT : BACK - z)
@@ -319,7 +319,7 @@ function smoke() {
 }
 
 export function createHouse(land) {
-  const shown = new THREE.InstancedBufferAttribute(new Float32Array(COPIES).fill(1), 1), place = new THREE.Matrix4(), turn = new THREE.Matrix4().makeRotationY(HOUSE.turn), smokes = smoke(), blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+  const shown = new THREE.InstancedBufferAttribute(new Float32Array([1]), 1), place = new THREE.Matrix4(), turn = new THREE.Matrix4().makeRotationY(HOUSE.turn), smokes = smoke(), blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
   blank.needsUpdate = true
   const looks = {
     wood: dressed(new THREE.MeshStandardMaterial({ vertexColors: true, map: blank, roughness: 0.9, alphaToCoverage: true }), { key: 'house wood', colour: WEATHERED, melts: true, rough: 'mix(0.88, 0.22, wet_)' }),
@@ -342,7 +342,7 @@ export function createHouse(land) {
   }
   const parts = [[frame(), looks.wood], [ironwork(), looks.iron], [lantern(), looks.iron], [lights(), looks.lights]].map(([geometry, material], k) => {
     geometry.setAttribute('shown', shown)
-    const mesh = new THREE.InstancedMesh(geometry, material, COPIES)
+    const mesh = new THREE.InstancedMesh(geometry, material, 1)
     Object.assign(mesh, { castShadow: k < 3, receiveShadow: k < 3, frustumCulled: false })
     land.add(mesh)
     return mesh
@@ -352,6 +352,7 @@ export function createHouse(land) {
 
   /** whether the house stands between the camera and the boat, or about the camera itself */
   function blocks(here, camera, spread) {
+    if (!aboutHouse(here.x, here.y)) return false
     ;[eye[0], eye[2]] = inHouse(here.x + camera.x, here.y + camera.z)
     ;[boat[0], boat[2]] = inHouse(here.x, here.y)
     eye[1] = camera.y + level.value
@@ -370,13 +371,15 @@ export function createHouse(land) {
 
   return {
     settle(x, z, baseX, baseZ) {
-      const i = Math.floor((x - HOUSE.x) / TILE), j = Math.floor((z - HOUSE.z) / TILE), near = [0, 1].flatMap(a => [0, 1].map(b => [HOUSE.x + (i + a) * TILE, HOUSE.z + (j + b) * TILE])).sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z))
-      near.forEach(([atX, atZ], k) => {
-        place.copy(turn).setPosition(atX - baseX, 0, atZ - baseZ)
-        for (const mesh of parts) mesh.setMatrixAt(k, place)
-      })
-      for (const mesh of parts) mesh.instanceMatrix.needsUpdate = true
-      smokes.mesh.position.copy(chimney).applyMatrix4(turn).add(v3(near[0][0] - baseX, 0, near[0][1] - baseZ))
+      const near = Math.hypot(x - HOUSE.x, z - HOUSE.z) < SEEN
+      smokes.mesh.visible = near
+      place.copy(turn).setPosition(HOUSE.x - baseX, 0, HOUSE.z - baseZ)
+      for (const mesh of parts) {
+        mesh.visible = near
+        mesh.setMatrixAt(0, place)
+        mesh.instanceMatrix.needsUpdate = true
+      }
+      smokes.mesh.position.copy(chimney).applyMatrix4(place)
     },
     update(dt, here, camera, aboard) {
       smokes.uniforms.uTime.value += dt

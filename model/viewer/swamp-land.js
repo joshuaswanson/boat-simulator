@@ -82,7 +82,7 @@ export function drawnBankAt(x, z) {
   return groundAt(i + 1, j + 1) * (f + g - 1) + across * (1 - g) + along * (1 - f) - level.value
 }
 
-/** a house on stilts over the shallows, its porch towards the bayou: x along the bank, z away from the water */
+/** the one house in the swamp, which does not repeat with the land: on stilts over the shallows, its porch towards the bayou: x along the bank, z away from the water */
 export const HOUSE = { x: 44.3, z: 47, turn: 0.22 }
 const houseX = Math.cos(HOUSE.turn), houseZ = Math.sin(HOUSE.turn)
 export const inHouse = (x, z) => { const dx = nearest(x - HOUSE.x), dz = nearest(z - HOUSE.z); return [dx * houseX - dz * houseZ, dx * houseZ + dz * houseX] }
@@ -172,7 +172,10 @@ export const midges = scatter(43, 15, (x, z, pick) => {
   return open > 0.55 && open < 1.25 && pick < 0.45 ? { y: groundAt(x, z) } : null
 })
 
-export const kneesNear = indexed(knees), logsNear = indexed(logs), stiltsNear = indexed(stilts)
+export const kneesNear = indexed(knees), logsNear = indexed(logs), stiltsAnywhere = indexed(stilts)
+/** whether a place is on the same stretch of the endless land as the house */
+export const aboutHouse = (x, z) => Math.abs(x - HOUSE.x) < TILE / 2 && Math.abs(z - HOUSE.z) < TILE / 2
+export const stiltsNear = (x, z, reach, found) => { if (aboutHouse(x, z)) stiltsAnywhere(x, z, reach, found) }
 
 export function groundMap() {
   const n = SIZE, data = new Float32Array(4 * n * n)

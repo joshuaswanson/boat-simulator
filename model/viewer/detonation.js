@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { fieldFor } from './helm.js'
 import { arc, blast, engulf, reachOf, shock } from './blast.js'
 import { createMushroom } from './mushroom.js'
 import { hazed, haze, seenHeight, weather } from './sea.js'
@@ -6,6 +7,7 @@ import { explosion } from './submarine-sounds.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 const CLOUDS = 6, AWAY = [10400, 11800], SPREAD = 0.30, GUSTS = 6, THROUGH_WATER = 1500, REACHES = 2600, HIGH = 420
+const tan = degrees => Math.tan(degrees * Math.PI / 360)
 const between = (a, b) => a + (b - a) * Math.random()
 
 /** the wall of torn-up spray and squeezed air that travels with the shock */
@@ -56,7 +58,7 @@ function buildWall() {
 }
 
 /** nuclear explosions beyond the horizon: the flash, the cloud, and in its own time the shock */
-export function createDetonations({ ship, drift, spray, sound, light, renderer }) {
+export function createDetonations({ ship, drift, spray, bubble, sound, light, renderer }) {
   const group = new THREE.Group(), clouds = Array.from({ length: CLOUDS }, () => createMushroom(light)), wall = buildWall(), glow = new THREE.DirectionalLight(0xffa866, 0), outward = new THREE.Vector2(), point = new THREE.Vector3(), velocity = new THREE.Vector3()
   group.add(...clouds.map(({ mesh }) => mesh), wall.mesh, glow, glow.target)
   let coming = [], fronts = [], turn = 0, sinceHit = Infinity, hitWith = 0, drowned = false, time = 0, tremor = 0
@@ -104,6 +106,17 @@ export function createDetonations({ ship, drift, spray, sound, light, renderer }
     }
   }
 
+  /** the sea tears open under the shock, and a curtain of white water is driven down from the surface */
+  function cavitate(dt) {
+    if (!drowned || sinceHit > 1.6) return
+    for (let n = Math.floor(1500 * (1 - sinceHit / 1.6) * dt + Math.random()); n > 0; n--) {
+      const along = lerp(-90, 90, sinceHit / 0.7) + between(-30, 30), aside = between(-70, 70)
+      point.set(outward.x * along - outward.y * aside, between(-4, -0.5), outward.y * along + outward.x * aside)
+      velocity.set(outward.x * between(3, 12), between(-34, -9), outward.y * between(3, 12))
+      bubble(point, velocity, between(0.7, 3.4), between(2.5, 6.5), between(0.55, 1), between(0.8, 2.4))
+    }
+  }
+
   function runTheShocks(dt) {
     for (const front of fronts) {
       front.age += dt
@@ -122,7 +135,7 @@ export function createDetonations({ ship, drift, spray, sound, light, renderer }
     arc.value.set(foot.x / far, foot.z / far, Math.min(reach / far, 1), smoothstep(age, 1.5, 4) * (1 - smoothstep(reach / far, 0.97, 1)))
     wall.uniforms.uFacing.value = Math.atan2(-foot.z, -foot.x)
     wall.uniforms.uTime.value = time
-    wall.mesh.visible = passed > -4300 && !drowned
+    wall.mesh.visible = passed > -4300
   }
 
   function shed(cloud) {
@@ -145,7 +158,7 @@ export function createDetonations({ ship, drift, spray, sound, light, renderer }
   }
 
   const events = {
-    group, clear, dazzle: 0,
+    group, clear, dazzle: 0, seemsAs: 1,
     get tremor() { return tremor },
     /** where the missile fired along `heading` will come down */
     aim(heading) {
@@ -170,10 +183,17 @@ export function createDetonations({ ship, drift, spray, sound, light, renderer }
       sinceHit += dt
       tremor *= Math.exp(-0.62 * dt)
       gust(dt)
+      cavitate(dt)
       events.dazzle = shed(youngest()) * (drowned ? 0.12 : 1)
     },
-    see(isDrowned) {
+    /** the lens outside is far longer than the eye, so the cloud is drawn as large there as it looks from aboard */
+    see(isDrowned, { fov, aspect }) {
+      events.seemsAs = ship.aboard ? 1 : tan(fov) / tan(fieldFor(aspect))
       drowned = isDrowned
+      if (drowned) {
+        wall.mesh.visible = false
+        arc.value.w = 0
+      }
       const alight = clouds.filter(({ age }) => age !== Infinity)
       if (alight.length) {
         const newest = youngest(), bright = lerp(0.40, 1, weather.fair)
@@ -182,7 +202,7 @@ export function createDetonations({ ship, drift, spray, sound, light, renderer }
         if (newest.age < 1.2) newest.paint(renderer, bright)
       }
       for (const cloud of clouds) {
-        cloud.hang(weather.fair)
+        cloud.hang(weather.fair, events.seemsAs)
         if (drowned) cloud.mesh.visible = false
       }
     },

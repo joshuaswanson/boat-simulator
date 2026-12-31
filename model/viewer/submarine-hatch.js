@@ -6,7 +6,7 @@ export const TUBE = { deck: DECK, foot: DECK - DEEP }
 export const HATCHES = [-1, 1].flatMap(side => Array.from({ length: 12 }, (_, k) => ({ x: 18.6 - 4 * k, z: 1.66 * side })))
 
 const opening = { uHatch: { value: new THREE.Vector3() }, uLid: { value: new THREE.Matrix4() } }
-const CUT = new Set(['hull', 'hatch', 'gap', 'steel']), LID = new Set(['hatch', 'gap', 'steel'])
+const DECKED = new Set(['hull', 'hatch', 'gap', 'steel'])
 
 /** the hull's own paint, but leaving out whatever lies on the open hatch, or, for the lid, showing nothing else */
 function parted(material, lifted) {
@@ -27,7 +27,7 @@ function parted(material, lifted) {
   }
   return material
 }
-export const hatchedSkin = (name, options) => CUT.has(name) ? parted(skin(name, options), false) : skin(name, options)
+export const hatchedSkin = (name, options) => DECKED.has(name) ? parted(skin(name, options), false) : skin(name, options)
 
 function turned(points, material, sides = 48) {
   const mesh = new THREE.Mesh(new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), sides), material)
@@ -39,10 +39,12 @@ function turned(points, material, sides = 48) {
 export function createHatches(shell) {
   const group = new THREE.Group(), lid = new THREE.Group(), tube = new THREE.Group(), skins = {}
   const liner = new THREE.MeshStandardMaterial({ color: 0x59655c, roughness: 0.55, side: THREE.DoubleSide, vertexColors: true }), steel = new THREE.MeshStandardMaterial({ color: 0x8d918f, roughness: 0.35, metalness: 0.7, side: THREE.DoubleSide }), under = new THREE.MeshStandardMaterial({ color: 0x7c8780, roughness: 0.5, side: THREE.DoubleSide }), rubber = new THREE.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 0.8, side: THREE.DoubleSide })
+  const skinned = []
   shell.traverse(part => {
-    if (!part.isMesh || !LID.has(part.material.name)) return
+    if (!part.isMesh || !DECKED.has(part.material.name)) return
     const { name } = part.material, copy = new THREE.Mesh(part.geometry, skins[name] ??= parted(skin(name), true))
-    part.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale)
+    copy.matrixAutoUpdate = false
+    skinned.push([copy, part])
     copy.frustumCulled = false
     copy.userData.slight = true
     group.add(copy)
@@ -63,11 +65,19 @@ export function createHatches(shell) {
   group.add(lid, tube)
   group.visible = false
 
+  function settle() {
+    group.updateWorldMatrix(true, false)
+    shell.updateWorldMatrix(true, true)
+    const homeward = group.matrixWorld.clone().invert()
+    for (const [copy, part] of skinned) copy.matrix.multiplyMatrices(homeward, part.matrixWorld)
+  }
+
   const hinge = new THREE.Vector3(), swing = new THREE.Matrix4(), back = new THREE.Matrix4()
   return {
     group,
     /** opens `hatch` by a share from shut to fully up */
     open({ x, z }, share) {
+      if (share > 0 && !group.visible) settle()
       group.visible = share > 0
       opening.uHatch.value.set(x, z, group.visible ? 1 : 0)
       if (!group.visible) return

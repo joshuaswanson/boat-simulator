@@ -13,7 +13,7 @@ const ROUND_THE_SHEET = 0.32
 const LOOK_AHEAD = -0.24
 
 const RADIANS = Math.PI / 180
-const fieldFor = aspect => clamp(2 * Math.atan(Math.tan(NARROWEST * RADIANS / 2) / aspect) / RADIANS, FIELD, WIDEST)
+export const fieldFor = aspect => clamp(2 * Math.atan(Math.tan(NARROWEST * RADIANS / 2) / aspect) / RADIANS, FIELD, WIDEST)
 
 export function createHelmView(canvas, ship, { eye = EYE, roundTheSheet = ROUND_THE_SHEET, lookAhead = LOOK_AHEAD, steadying = STEADYING, facing = 0, guide = FREE } = {}) {
   const camera = new THREE.PerspectiveCamera(FIELD, 1, 0.04, 4000)

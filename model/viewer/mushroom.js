@@ -2,12 +2,12 @@ import * as THREE from 'three'
 import { engulf } from './blast.js'
 import { haze } from './sea.js'
 
-const GRAIN = 512, STRIPS = 16, SUNK = 0.25, FADES = 150, GONE = 175
+const SEA_ENDS = '3900.0', GRAIN = 512, STRIPS = 16, SUNK = 0.25, FADES = 150, GONE = 175
 const grown = (t, seconds) => 1 - Math.exp(-t / seconds)
 /** the size of the cloud in kilometres, `t` seconds after the flash */
 const shapeAt = t => {
   const cap = 1.25 * grown(t, 0.35) + 3.3 * grown(t, 62), high = 0.55 + 7.6 * grown(t, 62), base = 0.9 * grown(t, 0.6) + 4.2 * grown(t, 40), dome = t < 7 ? 1.4 + 3.4 * grown(t, 3) : 0
-  return { cap, high, base, dome, wide: 1.12 * Math.max(1.45 * cap, base, dome), tall: Math.max(high + 1.15 * cap, dome) + 0.1 }
+  return { cap, high, base, dome, wide: 1.12 * Math.max(1.45 * cap, base, dome), tall: Math.max(high + 1.6 * cap, dome) + 0.1 }
 }
 
 const MARCH = /* glsl */`
@@ -121,16 +121,17 @@ function marcher() {
 /** the cloud of a nuclear explosion, painted a strip at a time from where the ship lies and hung up in the distance */
 export function createMushroom(light) {
   const pictures = Array.from({ length: 3 }, () => ({ target: new THREE.WebGLRenderTarget(GRAIN, GRAIN, { type: THREE.HalfFloatType, depthBuffer: false }), frame: new THREE.Vector3(1, 1, 1), painted: -1 }))
-  const uniforms = { uOld: { value: null }, uNew: { value: null }, uOldFrame: { value: new THREE.Vector3(1, 1, 1) }, uNewFrame: { value: new THREE.Vector3(1, 1, 1) }, uTurned: { value: 0 }, uSize: { value: new THREE.Vector2() }, uFoot: { value: new THREE.Vector3() }, uAside: { value: new THREE.Vector3() }, uLeft: { value: 1 }, uVeiled: { value: 0 }, hazeAir: haze.hazeAir }
+  const uniforms = { uOld: { value: null }, uNew: { value: null }, uOldFrame: { value: new THREE.Vector3(1, 1, 1) }, uNewFrame: { value: new THREE.Vector3(1, 1, 1) }, uTurned: { value: 0 }, uSize: { value: new THREE.Vector2() }, uFoot: { value: new THREE.Vector3() }, uAside: { value: new THREE.Vector3() }, uLeft: { value: 1 }, uSeemsAs: { value: 1 }, uVeiled: { value: 0 }, hazeAir: haze.hazeAir }
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */`
       uniform vec2 uSize;
+      uniform float uSeemsAs;
       uniform vec3 uFoot, uAside;
       varying vec2 vAt;
       void main() {
         vAt = vec2(position.x * uSize.x, position.y * (uSize.y + ${SUNK}) - ${SUNK});
-        gl_Position = projectionMatrix * viewMatrix * vec4(uFoot + 1000.0 * (uAside * vAt.x + vec3(0.0, vAt.y, 0.0)), 1.0);
+        gl_Position = projectionMatrix * viewMatrix * vec4(uFoot - vec3(0.0, max(cameraPosition.y, 0.0) * max(length(uFoot.xz) / ${SEA_ENDS} - 1.0, 0.0), 0.0) + 1000.0 * uSeemsAs * (uAside * vAt.x + vec3(0.0, vAt.y, 0.0)), 1.0);
         gl_Position.z = 0.99999 * gl_Position.w;
       }`,
     fragmentShader: /* glsl */`
@@ -141,7 +142,7 @@ export function createMushroom(light) {
       varying vec2 vAt;
       vec4 picture(sampler2D from, vec3 frame) {
         vec2 km = vAt * frame.z, at = vec2(km.x / frame.x, (km.y + ${SUNK}) / (frame.y + ${SUNK}));
-        return abs(at.x) < 1.0 && at.y > 0.0 && at.y < 1.0 ? texture2D(from, vec2(0.5 + 0.5 * at.x, at.y)) : vec4(0.0);
+        return abs(at.x) < 1.0 && at.y > 0.0 && at.y < 1.0 ? texture2D(from, vec2(0.5 + 0.5 * at.x, at.y)) * smoothstep(1.0, 0.93, abs(at.x)) * smoothstep(1.0, 0.95, at.y) : vec4(0.0);
       }
       void main() {
         vec4 seen = mix(picture(uOld, uOldFrame), picture(uNew, uNewFrame), uTurned);
@@ -208,7 +209,8 @@ export function createMushroom(light) {
       painting.painted = ageOfPainting
       painting = null
     },
-    hang(fair) {
+    hang(fair, seemsAs) {
+      uniforms.uSeemsAs.value = seemsAs
       const [newest, older] = [...pictures].filter(p => p !== painting && p.painted >= 0).sort((a, b) => b.painted - a.painted)
       mesh.visible = Boolean(newest) && cloud.age !== Infinity
       if (!mesh.visible) return

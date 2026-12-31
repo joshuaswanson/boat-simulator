@@ -1043,6 +1043,14 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
           vec3 c = mix(below, above, smoothstep(0.0, 0.3, escape));
           float bubbles = texture2D(uLace, world / 2.7).r * 0.6 + texture2D(uLace, world.yx / 1.1 + 0.3).r * 0.4;
           c = mix(c, murk(vec3(0.0, 1.0, 0.0)) * 1.5, smoothstep(0.45, 0.95, vFold) * smoothstep(0.35, 0.7, bubbles) * 0.75);
+          #ifdef VAST
+          if (uShock.w > 0.0) {
+            float past = uShock.z - length(vPos.xz - uShock.xy), torn = smoothstep(-3.0, 10.0, past) * exp(-max(past, 0.0) / 420.0) * uShock.w;
+            float boiling = vnoise(world * 0.16) * 0.45 + vnoise(world * 0.55 + 7.0) * 0.30 + bubbles * 0.35;
+            c = mix(c, murk(vec3(0.0, 1.0, 0.0)) * vec3(1.9, 1.6, 1.5) + 0.07, clamp(torn * smoothstep(0.62 - 0.55 * torn, 0.95 - 0.35 * torn, boiling), 0.0, 1.0) * 0.92);
+            c += vec3(0.30, 0.38, 0.38) * uShock.w * exp(-pow((past + 4.0) / 16.0, 2.0));
+          }
+          #endif
           #ifndef ABOARD
           if (far < 260.0) {
             vec2 astray = world + 0.9 * vec2(vnoise(world * 0.7), vnoise(world * 0.7 + 19.0)) + 0.25 * vec2(vnoise(world * 2.9), vnoise(world * 2.9 + 7.0));

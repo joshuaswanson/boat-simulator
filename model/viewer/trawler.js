@@ -16,6 +16,7 @@ import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { createSoaking } from './soaking.js'
 import { createSplashes } from './spectacle.js'
 import { Trawler } from './trawler-motion.js'
+import { gatherNeck, gathers } from './trawler-net.js'
 import { BAG, BOX, CASING_TOP, EXHAUST, HELM, HUB, LINES, MAIN_DECK, PERCHES, ROOF, SCANNERS, STACKS, STERN, STOCK, WHEELHOUSE, WIPERS, breadth, deckHeights } from './trawler-plan.js'
 import { createScreens } from './trawler-screens.js'
 import { skin, unswing, worn } from './trawler-skin.js'
@@ -260,7 +261,10 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       for (const part of parts) {
         const { name } = part.material
         if (name.startsWith('box') || name === 'void' || name === 'catch') unstacked(part, boxes)
-        else if (pivotOf(name)) hung[pivotOf(name)].attach(part)
+        else if (pivotOf(name)) {
+          if (gathers(name)) hung.bag.attach(gatherNeck(part))
+          hung[pivotOf(name)].attach(part)
+        }
       }
       boxes.forEach(stow)
       cabin.glaze(glass)

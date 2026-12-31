@@ -388,14 +388,15 @@ export const greatShipGlsl = (trail, ship) => ship.skims ? ship.seen + skimmerGl
     milky = 0.0;
     float rough_ = vnoise(flow * vec2(0.16, 0.30)) * 0.6 + vnoise(flow * vec2(0.45, 0.9)) * 0.4;
     if (s > -5.0 - AHEAD && s < 330.0 && d < 60.0) {
+      float wetted = ${ship.lifts ? 'smoothstep(0.5, 3.0, halfBreadth(vec3(clamp(b.x, 6.5, STEM - 6.0), b.y, 0.0) * SIZE) / SIZE)' : '1.0'};
       float aft = max(s, 0.0), wide = ${n(ship.alongside)} * (1.2 + 7.5 * smoothstep(-2.0 - AHEAD, 22.0 - AHEAD, s) * exp(-aft / 65.0) + 1.5 * smoothstep(60.0, 260.0, s) + 2.4 * uSlam * exp(-aft / 80.0)) * (0.35 + 0.75 * way) * (0.12 + 1.9 * square(vnoise(flow * vec2(0.21, 0.35) + 3.0) * 0.6 + vnoise(flow * vec2(0.9, 1.7)) * 0.4 + 0.12));
-      float collar = (1.0 - smoothstep(0.25 * wide, wide, d)) * smoothstep(-4.0 - AHEAD, 1.0 - AHEAD, s) * smoothstep(0.02, 0.4, way) * beside * bared;
+      float collar = (1.0 - smoothstep(0.25 * wide, wide, d)) * smoothstep(-4.0 - AHEAD, 1.0 - AHEAD, s) * smoothstep(0.02, 0.4, way) * beside * bared * wetted;
       foam = collar * smoothstep(0.36, 0.86, web + 0.42 * collar + 0.3 * (rough_ - 0.5)) * 0.9;
       ${ship.clearBeneath}
       milky = 0.8 * collar;
-      float arm = d - 0.19 * max(s - 8.0, 0.0), sheet = exp(-arm * arm / (5.0 + 0.10 * aft)) * smoothstep(6.0, 26.0, s) * exp(-aft / 110.0) * way * bared;
+      float arm = d - 0.19 * max(s - 8.0, 0.0), sheet = exp(-arm * arm / (5.0 + 0.10 * aft)) * smoothstep(6.0, 26.0, s) * exp(-aft / 110.0) * way * bared * wetted;
       foam = max(foam, sheet * smoothstep(0.42, 0.72, web + 0.30 * sheet + 0.35 * (rough_ - 0.5)));
-      float scattered = (1.0 - smoothstep(3.0, 9.0 + 0.09 * aft, d)) * smoothstep(20.0, 90.0, s) * way * beside * bared;
+      float scattered = (1.0 - smoothstep(3.0, 9.0 + 0.09 * aft, d)) * smoothstep(20.0, 90.0, s) * way * beside * bared * mix(wetted, 1.0, smoothstep(3.0, 12.0, d));
       ${ship.clearBeneath && 'scattered *= smoothstep(-5.0, -0.8, d); sheet *= smoothstep(-5.0, -0.8, d);'}
       foam = max(foam, 0.75 * scattered * smoothstep(0.60, 0.86, web + 0.55 * (rough_ - 0.42)));
     }

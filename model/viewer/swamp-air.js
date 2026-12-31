@@ -49,7 +49,7 @@ export function createAir(renderer, sun) {
         way = normalize(way);
         const int STEPS = 26;
         float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy) + 5.588 * uFrame, vec2(0.06711056, 0.00583715)))), left = 1.0, before = 0.0;
-        float toward = dot(way, uSunward), ahead = 0.05 + 0.95 * (0.34 * pow(max(toward, 0.0), 3.0) + 0.9 * pow(max(toward, 0.0), 24.0));
+        float toward = dot(way, uSunward), ahead = 0.05 + 0.95 * (0.06 * pow(max(toward, 0.0), 3.0) + 0.16 * pow(max(toward, 0.0), 24.0));
         vec3 gained = vec3(0.0);
         for (int i = 0; i < STEPS; i++) {
           float s = far * pow((float(i) + grain) / float(STEPS), 1.6), stride = s - before;

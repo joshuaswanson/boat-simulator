@@ -80,6 +80,7 @@ const STEMS_PART = /* glsl */`
 const HALFWAY = ((NEAR_TREES[0] + NEAR_TREES[1]) / 2).toFixed(1)
 const byBough = (place, share) => `{ float bough_ = clumps_(${place}); diffuseColor.a *= clamp((${share} * 1.8 - 0.4 - bough_) / max(fwidth(bough_), 1e-4) + 0.5, 0.0, 1.0); }\nif (diffuseColor.a < 0.02) discard;`
 const ARRIVES = byBough('vOwn * 3.0', `min(1.0 - smoothstep(${HALFWAY}, ${NEAR_TREES[1].toFixed(1)}, vAway), vShown)`), LEAVES = byBough('vec3(vAcross * 3.0, 0.5)', `smoothstep(${NEAR_TREES[0].toFixed(1)}, ${HALFWAY}, vAway)`)
+const MELTS = byBough('vOwn * 3.0', 'vShown')
 const CLUMPS = /* glsl */`
   float lot_(vec3 c) { c = fract(c * vec3(0.1031, 0.1030, 0.0973)); c += dot(c, c.yxz + 33.33); return fract((c.x + c.y) * c.z); }
   float clumps_(vec3 p) {
@@ -92,22 +93,23 @@ const CLUMPS = /* glsl */`
 /** thin leaves glow when the sun is behind them */
 const THROUGH = 'reflectedLight.directDiffuse += max(-dot(geometryNormal, directLight.direction) * 0.75 + 0.18, 0.0) * directLight.color * BRDF_Lambert(material.diffuseColor * vec3(1.25, 1.20, 0.45));'
 
-function dressed(material, { key, sway = '', declare = '', reached = '', vertex = '', colour = '', leafy = false, fades = false, rough = '' }) {
+export function dressed(material, { key, sway = '', declare = '', reached = '', vertex = '', colour = '', leafy = false, fades = false, melts = false, glows = false, rough = '' }) {
   material.customProgramCacheKey = () => `swamp ${key}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, wind, passing)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 sway;\nuniform float uTime, uGust;\nvarying vec3 vPlace, vOwn;\nvarying float vAway;\n${fades ? 'attribute float shown;\nvarying float vShown;' : ''}\n${declare}\n${reached && BOAT}`)
+      .replace('#include <common>', `#include <common>\nattribute vec2 sway;\nuniform float uTime, uGust;\nvarying vec3 vPlace, vOwn;\nvarying float vAway;\n${fades || melts ? 'attribute float shown;\nvarying float vShown;' : ''}\n${declare}\n${reached && BOAT}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${sway}\n${reached}`)
-      .replace('#include <project_vertex>', `#include <project_vertex>\nvOwn = position;\n${fades ? 'vShown = shown;' : ''}\nvPlace = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\nvAway = distance((modelMatrix * instanceMatrix[3]).xz, cameraPosition.xz);\n${vertex}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\nvOwn = position;\n${fades || melts ? 'vShown = shown;' : ''}\nvPlace = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\nvAway = distance((modelMatrix * instanceMatrix[3]).xz, cameraPosition.xz);\n${vertex}`)
     let { fragmentShader } = shader
     fragmentShader = fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime, uLevel;\nvarying vec3 vPlace, vOwn;\nvarying float vAway;\n${fades ? 'varying float vShown;' : ''}\n${declare.replace(/attribute[^;]*;/g, '')}\n${NOISE_GLSL}\n${CLUMPS}\n`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime, uLevel;\nvarying vec3 vPlace, vOwn;\nvarying float vAway;\n${fades || melts ? 'varying float vShown;' : ''}\n${glows ? 'vec3 glow_ = vec3(0.0);' : ''}\n${declare.replace(/attribute[^;]*;/g, '')}\n${NOISE_GLSL}\n${CLUMPS}\n`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${colour}`)
-      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n${fades ? ARRIVES : ''}`)
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n${fades ? ARRIVES : melts ? MELTS : ''}`)
     if (leafy) fragmentShader = fragmentShader
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal), nonPerturbedNormal = normal;')
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );\n${THROUGH}`))
+    if (glows) fragmentShader = fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += glow_;')
     if (rough) fragmentShader = fragmentShader.replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${rough};`)
     shader.fragmentShader = fragmentShader
   }
@@ -119,6 +121,7 @@ const KEEPS_ITS_COVER = /* glsl */`
 const INSIDE = 'diffuseColor.rgb *= 0.42 + 0.58 * smoothstep(0.3, 3.4, length(vOwn.xz) + 0.12 * max(vOwn.y - 9.0, 0.0));'
 
 const STAINED = /* glsl */`
+  float wet_ = 0.0;
   {
     float fibres_ = texture2D(map, vMapUv * vec2(3.0, 2.3) + 0.37).g, rough_ = texture2D(map, vMapUv * vec2(1.0, 0.31) + 0.11).g;
     diffuseColor.rgb *= clamp(0.35 + 3.4 * fibres_, 0.45, 1.5) * clamp(0.55 + 2.6 * rough_, 0.6, 1.35);
@@ -127,13 +130,16 @@ const STAINED = /* glsl */`
     diffuseColor.rgb = mix(diffuseColor.rgb, pale_, 0.55 * (1.0 - smoothstep(line_, line_ + 0.25, marked_)));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.075, 0.018) * (0.5 + patchy_), 0.62 * smoothstep(0.52, 0.86, patchy_ * 0.75 + 0.30 * smooth_(vPlace.xz * 4.0 + marked_) + 0.16 * exp(-abs(marked_ - 0.30) * 2.2) - 0.03 * marked_));
     diffuseColor.rgb *= mix(0.30, 1.0, smoothstep(0.02, 0.16 + 0.08 * patchy_, y_));
+    float runs_ = smooth_(vec2(vMapUv.x * 31.0, vMapUv.y * 1.3)), slime_ = 1.0 - smoothstep(0.75, 1.0, y_ / (0.10 + 0.62 * runs_ * runs_ + 0.12 * patchy_));
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.030, 0.034, 0.008), vec3(0.095, 0.110, 0.018), patchy_ * runs_ + 0.25 * fibres_), 0.88 * slime_);
+    wet_ = max(wet_, slime_);
   }`
 
 export function skins({ sprays, leaves, moss, fern, bark, slopes, ground }) {
   const wooden = { map: bark, normalMap: slopes, normalScale: new THREE.Vector2(2.2, 2.2), roughness: 0.93, side: THREE.DoubleSide }, leafy = map => ({ map, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62 })
   return {
-    wood: dressed(new THREE.MeshStandardMaterial({ ...wooden, alphaToCoverage: true }), { key: 'wood', sway: TREE_SWAY, colour: STAINED, fades: true }),
-    timber: dressed(new THREE.MeshStandardMaterial(wooden), { key: 'timber', colour: STAINED, rough: 'mix(0.35, 0.93, smoothstep(0.02, 0.14, vPlace.y))' }),
+    wood: dressed(new THREE.MeshStandardMaterial({ ...wooden, alphaToCoverage: true }), { key: 'wood', sway: TREE_SWAY, colour: STAINED, fades: true, rough: 'mix(0.93, 0.20, wet_)' }),
+    timber: dressed(new THREE.MeshStandardMaterial(wooden), { key: 'timber', colour: STAINED, rough: 'mix(mix(0.35, 0.93, smoothstep(0.02, 0.14, vPlace.y)), 0.20, wet_)' }),
     cypress: dressed(new THREE.MeshStandardMaterial({ ...leafy(sprays), color: 0xf4ffe0 }), { key: 'leaves', sway: TREE_SWAY + FLUTTER, colour: KEEPS_ITS_COVER + INSIDE, leafy: true, fades: true }),
     broad: dressed(new THREE.MeshStandardMaterial(leafy(leaves)), { key: 'leaves', sway: TREE_SWAY + FLUTTER, colour: KEEPS_ITS_COVER + INSIDE, leafy: true, fades: true }),
     moss: dressed(new THREE.MeshStandardMaterial({ ...leafy(moss), alphaTest: 0.34, roughness: 1 }), { key: 'moss', sway: TREE_SWAY + HANGS, colour: KEEPS_ITS_COVER, leafy: true, fades: true }),
@@ -163,8 +169,9 @@ export function skins({ sprays, leaves, moss, fern, bark, slopes, ground }) {
         }`,
     }),
     ground: dressed(new THREE.MeshStandardMaterial({ map: ground, bumpMap: ground, bumpScale: 2.2, roughness: 0.95 }), {
-      key: 'ground', rough: 'mix(0.22, 0.95, smoothstep(0.03, 0.20, vPlace.y))',
+      key: 'ground', rough: 'mix(mix(0.22, 0.95, smoothstep(0.03, 0.20, vPlace.y)), 0.24 + 0.30 * sludgy_, mud_)',
       colour: /* glsl */`
+        float mud_ = 0.0, sludgy_ = 0.0;
         {
           vec3 wider_ = texture2D(map, vMapUv * 0.37 + 0.31).rgb;
           diffuseColor.rgb = diffuseColor.rgb * 0.62 + wider_ * 0.45;
@@ -172,6 +179,11 @@ export function skins({ sprays, leaves, moss, fern, bark, slopes, ground }) {
           float mossy_ = smoothstep(0.50, 0.66, cloudy_(land_ * 0.55) + 0.10 * smooth_(land_ * 9.0)), grass_ = smooth_(land_ * vec2(38.0, 41.0)) * 0.6 + smooth_(land_ * 90.0) * 0.4;
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.030, 0.050, 0.010), vec3(0.120, 0.165, 0.030), grass_), 0.85 * mossy_ * smoothstep(0.06, 0.20, vPlace.y + uLevel));
           diffuseColor.rgb *= mix(0.32, 1.0, smoothstep(0.02, 0.24, vPlace.y));
+          sludgy_ = smooth_(land_ * 1.7) * 0.5 + smooth_(land_ * 6.1) * 0.3 + smooth_(land_ * 23.0) * 0.2;
+          mud_ = 1.0 - smoothstep(-0.42, -0.10, vPlace.y + uLevel + 0.25 * (sludgy_ - 0.5));
+          vec3 ooze_ = mix(vec3(0.026, 0.020, 0.012), vec3(0.088, 0.066, 0.040), sludgy_);
+          ooze_ = mix(ooze_, vec3(0.060, 0.068, 0.014), 0.75 * smoothstep(0.52, 0.70, cloudy_(land_ * 0.45 + 30.0)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(ooze_, diffuseColor.rgb, 0.55 * smoothstep(0.62, 0.80, smooth_(land_ * 2.6 + 9.0))), mud_);
         }`,
     }),
   }

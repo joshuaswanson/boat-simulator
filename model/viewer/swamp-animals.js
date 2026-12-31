@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { TILE, bankAt, chance, groundAt, level, ferns, knees, logs, nearest, openness, reeds, trees } from './swamp-land.js'
+import { TILE, bankAt, chance, groundAt, inHouse, level, ferns, knees, logs, nearest, openness, reeds, trees } from './swamp-land.js'
 import { flightFeathers, growEgret, growWing, plumage, strokeAt } from './swamp-egret.js'
 import { growGator, hide } from './swamp-gator.js'
 
@@ -12,9 +12,9 @@ export function createAnimals(land, ripples) {
   const random = chance(77), lairs = [], perches = []
   for (let k = 0; k < 16000 && lairs.length < 14; k++) {
     const x = TILE * random(), z = TILE * random(), y = groundAt(x, z), open = openness(x, z), basks = k % 2 === 1 && lairs.filter(l => l.basks).length < 5
-    if (basks ? y > 0.02 && y < 0.4 && open < 1.9 : lairs.filter(l => !l.basks).length < 9 && y < -0.7 && open > 0.35 && open < 1.05) if (lairs.every(l => Math.hypot(nearest(l.x - x), nearest(l.z - z)) > 24) && trees.every(t => Math.hypot(nearest(t.x - x), nearest(t.z - z)) > 1.9) && (!basks || [...reeds, ...ferns, ...knees].every(r => Math.hypot(nearest(r.x - x), nearest(r.z - z)) > 1.7))) lairs.push({ x, z, basks, heading: TAU * random(), size: 0.72 + 0.55 * random(), swim: { value: new THREE.Vector4(6 * random(), 0, 0.7 * (random() - 0.5), 0) }, hidden: 0, beat: 6 * random() })
+    if (basks ? y > 0.02 && y < 0.4 && open < 1.9 : lairs.filter(l => !l.basks).length < 9 && y < -0.7 && open > 0.35 && open < 1.05) if (lairs.every(l => Math.hypot(nearest(l.x - x), nearest(l.z - z)) > 24) && Math.hypot(...inHouse(x, z)) > 14 && trees.every(t => Math.hypot(nearest(t.x - x), nearest(t.z - z)) > 1.9) && (!basks || [...reeds, ...ferns, ...knees].every(r => Math.hypot(nearest(r.x - x), nearest(r.z - z)) > 1.7))) lairs.push({ x, z, basks, heading: TAU * random(), size: 0.72 + 0.55 * random(), swim: { value: new THREE.Vector4(6 * random(), 0, 0.7 * (random() - 0.5), 0) }, hidden: 0, beat: 6 * random() })
   }
-  for (const item of [...logs.map(l => { const c = l.size * Math.cos(l.turn), s = l.size * Math.sin(l.turn), [along, aside, top] = CLEAR_OF_SNAGS; return { x: l.x + along * c + aside * s, z: l.z - along * s + aside * c, y: l.y + top * l.size } }), ...knees.filter(k => k.size > 0.8 && openness(k.x, k.z) < 1.35).map(k => ({ x: k.x, z: k.z, y: k.y + k.size - 0.03 }))]) if (openness(item.x, item.z) < 1.9 && perches.length < 16 && random() < 0.6 && trees.every(t => Math.hypot(nearest(t.x - item.x), nearest(t.z - item.z)) > 1.5) && perches.every(p => Math.hypot(nearest(p.x - item.x), nearest(p.z - item.z)) > 15)) perches.push({ ...item, heading: TAU * random(), beat: 6 * random() })
+  for (const item of [...logs.map(l => { const c = l.size * Math.cos(l.turn), s = l.size * Math.sin(l.turn), [along, aside, top] = CLEAR_OF_SNAGS; return { x: l.x + along * c + aside * s, z: l.z - along * s + aside * c, y: l.y + top * l.size } }), ...knees.filter(k => k.size > 0.8 && openness(k.x, k.z) < 1.35).map(k => ({ x: k.x, z: k.z, y: k.y + k.size - 0.03 }))]) if (openness(item.x, item.z) < 1.9 && perches.length < 16 && random() < 0.6 && Math.hypot(...inHouse(item.x, item.z)) > 7 && trees.every(t => Math.hypot(nearest(t.x - item.x), nearest(t.z - item.z)) > 1.5) && perches.every(p => Math.hypot(nearest(p.x - item.x), nearest(p.z - item.z)) > 15)) perches.push({ ...item, heading: TAU * random(), beat: 6 * random() })
 
   const fine = growGator(), plainer = growGator(false)
   const coat = plumage(), standing = growEgret(false), soaring = growEgret(true), wing = growWing(), mirroredWing = wing.clone().scale(1, 1, -1)

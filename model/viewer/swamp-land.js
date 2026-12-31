@@ -82,6 +82,17 @@ export function drawnBankAt(x, z) {
   return groundAt(i + 1, j + 1) * (f + g - 1) + across * (1 - g) + along * (1 - f) - level.value
 }
 
+/** a house on stilts over the shallows, its porch towards the bayou: x along the bank, z away from the water */
+export const HOUSE = { x: 44.3, z: 47, turn: 0.22 }
+const houseX = Math.cos(HOUSE.turn), houseZ = Math.sin(HOUSE.turn)
+export const inHouse = (x, z) => { const dx = nearest(x - HOUSE.x), dz = nearest(z - HOUSE.z); return [dx * houseX - dz * houseZ, dx * houseZ + dz * houseX] }
+const fromHouse = (x, z) => [wrap(HOUSE.x + x * houseX + z * houseZ), wrap(HOUSE.z - x * houseZ + z * houseX)]
+const clearOfHouse = room => ({ x, z }) => { const [a, b] = inHouse(x, z); return Math.abs(a) > 3.4 + room || b < -7 - room || b > 3.4 + room }
+export const stilts = [
+  ...[-2.5, -1.25, 0, 1.25, 2.5].flatMap(x => [-3.1, -1.7, -0.3, 1.1, 2.4].map(z => [x, z, 0.8, true])),
+  ...[0.45, 1.4, 2.35].flatMap(x => [-6.5, -5.7, -4.8].map(z => [x, z, 0.45, false])),
+].map(([x, z, girth, tall]) => { const [atX, atZ] = fromHouse(x, z); return { x: atX, z: atZ, girth, tall } })
+
 /** things growing at random, no two closer than `apart` */
 function scatter(seed, apart, wanted) {
   const random = chance(seed), cells = Math.floor(TILE / apart), size = TILE / cells, found = []
@@ -134,7 +145,7 @@ export const reeds = scatter(11, 1.05, (x, z, pick, random) => {
   if (open < 0.86 || y < -0.42) return null
   const patch = layered(wrap(x) / TILE, wrap(z) / TILE, 19, 2, 101), edge = 1 - smoothstep(open, 1.05, 1.9)
   return pick < smoothstep(patch + 0.22 * edge, 0.50, 0.68) * 0.9 ? { y, kind: random() < 0.22 ? 1 : 0, size: 0.75 + 0.55 * random() } : null
-})
+}).filter(clearOfHouse(0.4))
 
 export const ferns = scatter(17, 1.25, (x, z, pick, random) => {
   const y = groundAt(x, z), patch = layered(wrap(x) / TILE, wrap(z) / TILE, 23, 2, 131)
@@ -145,14 +156,23 @@ export const lilies = scatter(23, 0.78, (x, z, pick, random) => {
   const open = openness(x, z), y = groundAt(x, z), patch = layered(wrap(x) / TILE, wrap(z) / TILE, 15, 2, 151)
   if (y > -0.35 || open < 0.52 || open > 1.25) return null
   return pick < 0.95 * smoothstep(patch, 0.54, 0.62) ? { y: 0, bed: y, kind: random() < 0.07 ? 1 : 0, size: 0.55 + 0.75 * random() } : null
-})
+}).filter(clearOfHouse(0.3))
 
 export const logs = scatter(29, 13, (x, z, pick, random) => {
   const open = openness(x, z), y = groundAt(x, z)
   return pick < 0.30 && open > 0.80 && y > -0.75 ? { y: Math.max(y, -0.10), kind: 0, size: 0.7 + 0.7 * random() } : null
+}).filter(clearOfHouse(4.5))
+
+export const carcasses = scatter(41, 8, (x, z, pick, random) => {
+  const open = openness(x, z), y = groundAt(x, z)
+  return open > 0.42 && open < 1.05 && y < -0.2 && pick < 0.24 ? { y: 0, bed: y, kind: 0, size: 0.75 + 0.6 * random() } : null
+}).filter(fish => trees.every(tree => Math.hypot(nearest(tree.x - fish.x), nearest(tree.z - fish.z)) > 1.6)).filter(clearOfHouse(0.5))
+export const midges = scatter(43, 15, (x, z, pick) => {
+  const open = openness(x, z)
+  return open > 0.55 && open < 1.25 && pick < 0.45 ? { y: groundAt(x, z) } : null
 })
 
-export const kneesNear = indexed(knees), logsNear = indexed(logs)
+export const kneesNear = indexed(knees), logsNear = indexed(logs), stiltsNear = indexed(stilts)
 
 export function groundMap() {
   const n = SIZE, data = new Float32Array(4 * n * n)

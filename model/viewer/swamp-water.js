@@ -133,7 +133,7 @@ function hullMap({ half, columns, rows }) {
 export function createWater({ renderer, scene, ground, litter, ripple, sunward }) {
   const ripples = createRipples(renderer, ground), reflection = createReflection(renderer, scene), floats = renderer.extensions.has('OES_texture_float_linear')
   const uniforms = {
-    uLevel: level, uGround: { value: ground }, uLitter: { value: litter }, uRipple: { value: ripple }, uSim: { value: null }, uCorner: { value: ripples.corner }, uHere: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen }, uTime: { value: 0 },
+    uCarried: { value: new THREE.Vector2() }, uLevel: level, uGround: { value: ground }, uLitter: { value: litter }, uRipple: { value: ripple }, uSim: { value: null }, uCorner: { value: ripples.corner }, uHere: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen }, uTime: { value: 0 },
     uHull: { value: null }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector3() }, uApart: { value: 0 }, uSunward: { value: sunward },
   }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.6, envMapIntensity: 1, side: THREE.DoubleSide })
@@ -152,8 +152,10 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
         uniform float uApart;
         uniform vec3 uSunward;
         uniform float uTime;
+        uniform vec2 uCarried;
         ${NOISE_GLSL}
-        float weedy_, frothy_, near_;
+        float weedy_, frothy_, near_, slimy_, oily_;
+        vec3 rainbow_;
         vec3 mirror_;
         float shiny_;
         vec2 speck_(vec2 p) { return vec2(hash_(p), hash_(p + 41.7)); }
@@ -171,7 +173,7 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
         vec3 inBoat = (uToBoat * vec4(vPlace, 1.0)).xyz;
         vec2 onHull = vec2(inBoat.x / uHullBox.x, (inBoat.y - uHullBox.y) / (uHullBox.z - uHullBox.y));
         if (onHull.x > 0.0 && onHull.x < 1.0 && onHull.y > -0.2 && onHull.y < 1.0 && abs(abs(inBoat.z) - uApart) < texture2D(uHull, vec2(onHull.x, max(onHull.y, 0.0))).r - 0.012) discard;
-        vec2 land = vPlace.xz + uHere;
+        vec2 land = vPlace.xz + uHere, loose = land - uCarried;
         vec4 bed = texture2D(uGround, land / ${TILE}.0);
       bed.r -= uLevel;
         float away = distance(vPlace, cameraPosition), deep = max(-bed.r, 0.0), fresh = 1.0 - smoothstep(4.0, 34.0, away);
@@ -186,7 +188,7 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
           slope = vec2(texture2D(uSim, simAt + vec2(e, 0.0)).r - texture2D(uSim, simAt - vec2(e, 0.0)).r, texture2D(uSim, simAt + vec2(0.0, e)).r - texture2D(uSim, simAt - vec2(0.0, e)).r) * inside / ${(2 * CELL).toFixed(2)};
         }
         float paws = smoothstep(0.40, 0.72, cloudy_(land * 0.045 + uTime * vec2(0.020, -0.013))) * smoothstep(1.15, 0.45, bed.a);
-        vec2 stir = (texture2D(uRipple, land * 0.33 + uTime * vec2(0.021, -0.017)).xy + texture2D(uRipple, land * 0.71 - uTime * vec2(0.031, 0.026)).yx - 1.003) + 0.5 * (texture2D(uRipple, land * 0.06 + uTime * 0.004).xy - 0.5015);
+        vec2 stir = (texture2D(uRipple, loose * 0.33 + uTime * vec2(0.021, -0.017)).xy + texture2D(uRipple, loose * 0.71 - uTime * vec2(0.031, 0.026)).yx - 1.003) + 0.5 * (texture2D(uRipple, land * 0.06 + uTime * 0.004).xy - 0.5015);
 
         float patchy = smooth_(land * 2.3) * 0.45 + smooth_(land * 7.0) * 0.30 + smooth_(land * 23.0) * 0.25, cover = clamp(bed.b * 1.25 - 1.15 * sim.b, 0.0, 1.0);
         vec3 weedHue = vec3(0.158, 0.205, 0.042);
@@ -206,7 +208,31 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
         weedHue = mix(weedHue, vec3(0.055, 0.042, 0.020), 0.75 * smoothstep(0.70, 0.86, wrack * 0.7 + 0.3 * smooth_(land * 17.0)));
         weedHue = mix(weedHue, vec3(0.20, 0.15, 0.045), 0.45 * smoothstep(0.62, 0.85, smooth_(land * 1.7 + 30.0)));
 
-        slope = slope * mix(1.0, 0.35, weedy_) + stir * (0.018 + 0.15 * paws) * (1.0 - 0.9 * weedy_);
+        slimy_ = oily_ = 0.0;
+        rainbow_ = vec3(0.0);
+        vec3 slimeHue = vec3(0.0);
+        vec2 slumps = vec2(0.0);
+        float shore = smoothstep(0.30, 0.75, bed.a), parted = 1.0 - smoothstep(0.15, 0.6, sim.b);
+        if (away < 60.0) {
+          vec2 wrung = land + 0.9 * vec2(smooth_(land * 0.9), smooth_(land * 0.9 + 31.0));
+          float lump = smooth_(wrung * 3.1) * 0.6 + smooth_(wrung * 8.7) * 0.4, spread_ = cloudy_(land * 0.21 + 60.0) + 0.16 * shore - 0.10 + 0.10 * lump;
+          slimy_ = smoothstep(0.560, 0.600, spread_) * shore * parted * (1.0 - 0.8 * smoothstep(0.5, 1.0, weedy_));
+          float strands = pow(1.0 - abs(2.0 * smooth_(vec2(wrung.x * 13.0 + 9.0 * smooth_(wrung * 4.6), wrung.y * 27.0 + 13.0 * smooth_(wrung * 5.2 + 7.0))) - 1.0), 2.0) * (1.0 - smoothstep(6.0, 22.0, away));
+          slimeHue = mix(mix(vec3(0.060, 0.066, 0.012), vec3(0.205, 0.215, 0.030), lump), vec3(0.100, 0.058, 0.018), 0.85 * smoothstep(0.52, 0.76, smooth_(land * 1.3 + 90.0))) * (0.80 + 0.40 * strands) * (0.70 + 0.60 * smooth_(land * 47.0));
+          if (slimy_ > 0.0 && away < 18.0) {
+            const float d = 0.02;
+            slumps = vec2(smooth_((wrung + vec2(d, 0.0)) * 8.7) - smooth_((wrung - vec2(d, 0.0)) * 8.7), smooth_((wrung + vec2(0.0, d)) * 8.7) - smooth_((wrung - vec2(0.0, d)) * 8.7)) * 0.35;
+            vec3 blister = leaflets_(land * 19.0);
+            float swells = step(0.72, blister.y) * (1.0 - smoothstep(0.55, 0.75, blister.x)) * (1.0 - smoothstep(5.0, 12.0, away));
+            slimeHue = mix(slimeHue, slimeHue * 0.55 + vec3(0.085, 0.080, 0.030), swells * (0.35 + 0.65 * smoothstep(0.25, 0.6, blister.x)));
+          }
+          float films = cloudy_(loose * 0.17 + 140.0);
+          oily_ = smoothstep(0.50, 0.62, films) * parted * (1.0 - weedy_) * (1.0 - slimy_);
+          float thick = 2.2 * films + 1.5 * cloudy_(loose * 0.75 + 2.5 * smooth_(loose * 0.4) + 11.0);
+          rainbow_ = 0.5 + 0.5 * cos(6.283 * (thick * vec3(1.0, 1.21, 1.46) * 1.7 + vec3(0.0, 0.10, 0.22)));
+        }
+        weedy_ = max(weedy_, slimy_);
+        slope = slope * mix(1.0, 0.35, weedy_) + slimy_ * slumps + stir * (0.018 + 0.15 * paws) * (1.0 - 0.9 * weedy_);
         slope /= 1.0 + 1.1 * length(slope);
         vec3 lies = normalize(vec3(-slope.x, 1.0, -slope.y)), toEye = normalize(cameraPosition - vPlace);
         float facing = max(dot(lies, toEye), 0.0);
@@ -221,11 +247,21 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
         frothy_ = 0.0;
         float bubbles = smooth_(land * 31.0) * 0.5 + smooth_(land * 74.0) * 0.5;
         frothy_ = smoothstep(0.30, 0.85, sim.a * 1.15 + (bubbles - 0.62) * 0.9) * smoothstep(0.02, 0.12, sim.a);
-        diffuseColor.rgb = mix(diffuseColor.rgb, weedHue, weedy_);
+        diffuseColor.rgb = mix(mix(diffuseColor.rgb, weedHue, weedy_), slimeHue, slimy_);
+        if (away < 60.0) {
+          float rafts = cloudy_(loose * vec2(0.42, 0.55) + 1.4 * smooth_(loose * 0.5) + 200.0) * 0.75 + 0.25 * smooth_(loose * 3.7);
+          vec3 cells = leaflets_(loose * 34.0);
+          float scummy = smoothstep(0.590, 0.622, rafts + 0.075 * (smooth_(loose * 15.0) - 0.5) + 0.10 * (cells.y - 0.5) * (1.0 - smoothstep(4.0, 14.0, away))) * parted;
+          float close = 1.0 - smoothstep(0.3, 1.0, fwidth(loose.x * 34.0) + fwidth(loose.y * 34.0)), froth = mix(0.72, 0.45 + 0.75 * (1.0 - cells.x * cells.x) * (0.6 + 0.6 * cells.y), close);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.255, 0.200, 0.095), vec3(0.120, 0.080, 0.030), smooth_(loose * 1.9)) * froth, 0.92 * scummy);
+          weedy_ = max(weedy_, scummy);
+          slimy_ *= 1.0 - scummy;
+          oily_ *= 1.0 - scummy;
+        }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.355, 0.265) * (0.75 + 0.5 * bubbles), 0.82 * frothy_);
         float drifting = 0.0;
         if (away < 26.0) {
-          vec2 plot = land * 1.7, id = floor(plot), about = fract(plot) - 0.25 - 0.5 * speck_(id);
+          vec2 plot = loose * 1.7, id = floor(plot), about = fract(plot) - 0.25 - 0.5 * speck_(id);
           float turn = 6.283 * hash_(id + 5.0), lengthways = dot(about, vec2(cos(turn), sin(turn))), wide = dot(about, vec2(-sin(turn), cos(turn)));
           drifting = step(0.80 - 0.25 * smoothstep(0.7, 1.1, bed.a), hash_(id + 2.2)) * step(abs(wide), 0.030 * (1.0 - pow(abs(lengthways) / 0.085, 2.0))) * step(abs(lengthways), 0.085) * (1.0 - sim.b);
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.20, 0.10, 0.030), vec3(0.30, 0.22, 0.050), hash_(id + 8.0)), drifting);
@@ -236,7 +272,8 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
         vec3 lit_ = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
         float reaches_ = smoothstep(0.1, 0.9, dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(diffuseColor.rgb, vec3(1.0)), 1e-4)), dazzle_ = max(dot(reflect(-toEye, lies), uSunward), 0.0);
         mirror_ += reaches_ * vec3(1.0, 0.82, 0.55) * (3.0 * pow(dazzle_, 260.0) + 9.0 * pow(dazzle_, 2600.0));
-        float shows = shiny_ * mix(1.0, 0.18, weedy_);
+        float shows = min((shiny_ + 0.055 * oily_ + 0.020 * slimy_) * mix(mix(1.0, 0.18, weedy_), 0.42, slimy_), 1.0);
+        mirror_ *= mix(vec3(1.0), 0.45 + 1.15 * rainbow_, 0.5 * oily_);
         outgoingLight = lit_ * (1.0 - shows) + mirror_ * shows * vec3(0.96, 0.95, 0.92) + reflectedLight.directSpecular * 0.25 * weedy_;
         if (!gl_FrontFacing) {
           float above_ = smoothstep(0.50, 0.80, -toEye.y + 0.9 * dot(slope, toEye.xz));
@@ -262,6 +299,10 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
       uniforms.uToBoat.value.copy(toBoat)
       ripples.update(dt, uniforms.uHere.value, boat)
       uniforms.uSim.value = ripples.map
+    },
+    /** the water about the boat has moved over the land by so much */
+    carry(by) {
+      uniforms.uCarried.value.add(by)
     },
     reflect(camera, share = 0.6) {
       mesh.visible = false

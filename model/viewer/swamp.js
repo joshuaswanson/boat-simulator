@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { TILE, TRUNK, ferns, groundAt, groundMap, indexed, kneesNear, level, lilies, logsNear, nearest, reeds, trees, trunksNear } from './swamp-land.js'
+import { TILE, TRUNK, carcasses, ferns, groundAt, groundMap, indexed, kneesNear, level, lilies, logsNear, nearest, reeds, trees, trunksNear } from './swamp-land.js'
 import { bark, broadSprays, cypressSprays, fernFronds, litter, mossHanks, ripples } from './swamp-leaves.js'
 import { growFern, growKnee, growLilies, growLog, growReeds, growTree } from './swamp-plants.js'
 import { SUNWARD, createSwampSky, surroundings } from './swamp-sky.js'
@@ -8,6 +8,9 @@ import { createAnimals } from './swamp-animals.js'
 import { createClearing, createOutlook, stand } from './swamp-stands.js'
 import { UNREFLECTED, createWater } from './swamp-water.js'
 import { createMotes } from './swamp-motes.js'
+import { createDriftwood, flowAt } from './swamp-flow.js'
+import { createHouse } from './swamp-house.js'
+import { carcassHide, createRot, growCarcass } from './swamp-rot.js'
 
 const UP = new THREE.Vector3(0, 1, 0), MOVED = 2, MOVED_FAR = 8, PLAIN_PADS = 16, FAR_TREES = 330, SHADED = 46, SHADOW = matchMedia('(pointer: coarse)').matches ? 2048 : 4096, SHADING_LEAVES = 0.55
 const place = new THREE.Matrix4(), at = new THREE.Vector3()
@@ -89,6 +92,9 @@ export function createSwamp({ renderer, scene }) {
     stand(land, [0, 1].map(k => plain(growLilies(k), looks.lilies)), indexed(lilies), PLAIN_PADS, 600, { shadow: false, mirrored: false, fades: false, lies: adrift }),
     stand(land, [0, 1].map(k => plain(growLilies(k, true), looks.lilies)), indexed(lilies), 60, 2200, { shadow: false, mirrored: false, from: PLAIN_PADS, lies: adrift }),
   ]
+  stands.push(stand(land, [plain(growCarcass(), carcassHide())], indexed(carcasses), 34, 40, { mirrored: false, lies: adrift }))
+  const driftwood = createDriftwood(land, growLog(), looks.timber), rot = createRot(land, water.ripples), house = createHouse(land), current = new THREE.Vector2()
+  let t = 0
   const sun = new THREE.DirectionalLight(0xffdca8, 7.0), side = new THREE.Vector3().crossVectors(UP, SUNWARD).normalize(), over = new THREE.Vector3().crossVectors(SUNWARD, side)
   sun.castShadow = true
   sun.shadow.mapSize.setScalar(SHADOW)
@@ -97,7 +103,7 @@ export function createSwamp({ renderer, scene }) {
   scene.environment = surroundings(renderer, sky)
   scene.environmentIntensity = 0.78
   sky.uniforms.uDisc.value = 1
-  scene.add(sky.dome, land, water.mesh, motes.mesh, sun, sun.target)
+  scene.add(sky.dome, land, water.mesh, motes.mesh, rot.mesh, sun, sun.target)
   sun.layers.enable(UNREFLECTED)
   const animals = createAnimals(land, water.ripples), last = new THREE.Vector2(Infinity, Infinity), lastFar = new THREE.Vector2(Infinity, Infinity), now = new THREE.Vector2(), base = new THREE.Vector2(), outlook = createOutlook(), middle = new THREE.Vector2(), seat = new THREE.Vector3()
 
@@ -124,6 +130,7 @@ export function createSwamp({ renderer, scene }) {
       water.fit(hull, shape)
       makeWayFor(shape)
     },
+    driftwood, rot,
     sun, water, land, animals, sky, groundAt, trunksNear,
     /** `here` is where the boat is on the land; she herself stays at the middle of the scene, and is seen by `camera` */
     update(dt, here, ahead, boat, toBoat, camera) {
@@ -144,6 +151,7 @@ export function createSwamp({ renderer, scene }) {
           lastFar.copy(now)
           distant(now.x, now.y, base.x, base.y)
           bed.settle(now.x, now.y, base.x, base.y)
+          house.settle(now.x, now.y, base.x, base.y)
         }
       }
       if (outlook.turned(camera) || moved || Math.abs(level.value - laidAt) > 0.015) {
@@ -160,6 +168,11 @@ export function createSwamp({ renderer, scene }) {
       const under = eye.y < 0
       bed.bare(eye.y < 0.3)
       motes.update(dt, under, here, eye)
+      t += dt
+      driftwood.update(dt, t, here, base)
+      rot.update(dt, here, base, eye)
+      house.update(dt, here, eye, boat.aboard)
+      water.carry(flowAt(here.x, here.y, current).multiplyScalar(dt))
       aimSun(here, ahead)
       animals.update(dt, here, base, boat.blown)
       water.update(dt, here, boat, toBoat)

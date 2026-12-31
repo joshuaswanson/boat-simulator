@@ -37,11 +37,27 @@ const warbler = calls(1.7, t => {
   const e = within(t, 0, 1.25) ** 0.7, f = 3900 + 1900 * (t / 1.25) ** 1.4
   return e * Math.sin(TAU * f * t + 2.6 * Math.sin(TAU * 38 * t)) + 1.1 * within(t, 1.29, 0.09) * Math.sin(TAU * (7400 - 16000 * (t - 1.29)) * t)
 })
+/** marsh gas coming up through the mud in fat bubbles */
+const gurgle = calls(1.7, t => [0, 0.17, 0.29, 0.52, 0.61, 0.88, 1.12, 1.21].reduce((sum, from, k) => {
+  const s = t - from
+  return s < 0 || s > 0.16 ? sum : sum + (1 - k * 0.08) * Math.sin(Math.PI * s / 0.16) ** 0.7 * Math.exp(-s * 11) * Math.sin(TAU * (105 + 23 * (k * 5 % 4) + (240 + 40 * (k % 3)) * s * 2.4) * s)
+}, 0))
+/** blowflies: a few reedy wings that drift against each other over a whole number of beats */
+function blowflies(rate) {
+  const n = rate * SECONDS, out = new Float32Array(n)
+  for (const [pitch, wanders, slow, share] of [[172, 3, 1, 1], [196, 5, 2, 0.8], [221, 4, 3, 0.6]]) for (let i = 0; i < n; i++) {
+    const t = i / rate, phase = TAU * pitch * t + wanders * Math.sin(TAU * slow * t / SECONDS) + 1.4 * Math.sin(TAU * 3 * slow * t / SECONDS), near = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(TAU * slow * t / SECONDS + pitch)) ** 2
+    out[i] += share * near * (Math.sin(phase) + 0.6 * Math.sin(2 * phase) + 0.42 * Math.sin(3 * phase) + 0.25 * Math.sin(5 * phase))
+  }
+  return loud(out, 0.10)
+}
 const CALLS = [['bullfrog', bullfrog, 0.55, 1300, 4], ['treefrog', treeFrog, 0.20, 5200, 3], ['clicks', clicks, 0.30, 6000, 3], ['warbler', warbler, 0.10, 9000, 2]]
 
 export function createChorus(sound) {
   let next = 1.5
-  return (dt, hush) => {
+  return (dt, hush, rot) => {
+    sound.motor('blowflies', blowflies, 0.5 * rot.flies * hush, 1, 4200)
+    if (rot.gurgle && dt > 0) sound.chime('gurgle', gurgle, 0.55 * rot.gurgle * hush, 1500)
     sound.motor('insects', insects, 0.42 * hush, 1, 9000)
     next -= dt
     if (next > 0) return

@@ -109,7 +109,7 @@ export function createClearing(sorts, kinds) {
     const long = Math.hypot(eye.x, eye.z), s = one.grown, px = one.x - seat.x, pz = one.z - seat.z, trunk = tree.thick * s * 1.4
     for (let k = 0; k < SAMPLES; k++) {
       const u = 0.01 + 0.94 * k / (SAMPLES - 1), x = eye.x * (1 - u), z = eye.z * (1 - u), y = eye.y * (1 - u) + 0.6 * u + water - one.item.y, across = Math.hypot(px - x, pz - z)
-      if (y > tree.crown * tree.tall * s - 0.8 && y < tree.tall * s + 0.5 && across < tree.reach * s * 0.75 * slack + spread * u) return true
+      if (y > tree.crown * tree.tall * s - 2.6 && y < tree.tall * s + 0.5 && across < tree.reach * s * 1.05 * slack + spread * u) return true
     }
     if (long < 0.5) return false
     const u = 1 - (px * eye.x + pz * eye.z) / (long * long), off = Math.abs(px * eye.z - pz * eye.x) / long

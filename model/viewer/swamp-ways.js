@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { TILE, TRUNK, bankAt, channelAt, level, knees, logs, trees } from './swamp-land.js'
+import { TILE, TRUNK, bankAt, channelAt, level, knees, logs, stilts, trees } from './swamp-land.js'
 
 const { smoothstep } = THREE.MathUtils
 const CELL = 0.5, ACROSS = TILE / CELL, CELLS = ACROSS * ACROSS, FELT = 8, NEVER = 1e9, FINEST = 4
@@ -31,7 +31,9 @@ function roomEverywhere() {
     }
   }
   for (const tree of trees) mark(tall, tree.x, tree.z, trunkGirth(tree))
+  for (const post of stilts) if (post.tall) mark(tall, post.x, post.z, post.girth)
   const low = tall.slice()
+  for (const post of stilts) if (!post.tall) mark(low, post.x, post.z, post.girth)
   for (const knee of knees) if (kneeGirth(knee)) mark(low, knee.x, knee.z, kneeGirth(knee))
   for (const log of logs) postsOf(log, (dx, dz, girth) => mark(low, log.x + dx, log.z + dz, girth))
   return felt = { tall, low }

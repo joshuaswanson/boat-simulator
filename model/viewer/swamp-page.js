@@ -12,7 +12,8 @@ import { PLACES } from './boats.js'
 import { arrivalAt, crossTo, remember } from './crossing.js'
 import { hold, measure } from './swamp-boats.js'
 import { SUNWARD } from './swamp-sky.js'
-import { TRUNK, bankAt, channelAt, drawnBankAt, kneesNear, level, logsNear, nearest, trunksNear } from './swamp-land.js'
+import { TRUNK, bankAt, channelAt, drawnBankAt, kneesNear, level, logsNear, nearest, stiltsNear, trunksNear } from './swamp-land.js'
+import { flowAt } from './swamp-flow.js'
 import { findWays, kneeGirth, postsOf, trunkGirth } from './swamp-ways.js'
 import { UNREFLECTED } from './swamp-water.js'
 import { createSwamp } from './swamp.js'
@@ -151,7 +152,7 @@ addEventListener('blur', () => held.clear())
 document.body.classList.toggle('touch', touchFirst)
 again.addEventListener('click', () => { vessel.renew(); again.blur() })
 
-const RISES = 0.9, STAGES = [[-0.25, 'Low water'], [0.35, 'Normal water'], [1.1, 'High water'], [Infinity, 'Flood']]
+const RISES = 1.1, STAGES = [[-1.0, 'Drought'], [-0.25, 'Low water'], [0.35, 'Normal water'], [1.1, 'High water'], [Infinity, 'Flood']]
 const dial = document.querySelector('#storm input'), stage = document.querySelector('#storm output')
 dial.addEventListener('input', () => { stage.textContent = STAGES.find(([most]) => Number(dial.value) <= most)[1] })
 dial.addEventListener('change', () => dial.blur())
@@ -287,7 +288,7 @@ function findOut(dt) {
   const straight = course.findIndex(q => q.gear !== gear || Math.abs(wrap(q.heading - next.heading)) > 0.3), clear = straight < 0 ? course.length : straight
   const turn = wrap(next.heading - heading), askew = smoothstep(Math.abs(turn), 0.12, 0.5), pace = gear * Math.min(gear > 0 ? cruises : 1.2, 0.7 + 0.16 * clear) * (1 - 0.85 * askew), aside = clamp(1.5 * across, -0.5, 0.5), eased = 1 - Math.exp(-5 * dt)
   way.turn(way.turning + (clamp(turn * 2.5, -swings, swings) - way.turning) * eased)
-  way.haul(pace * c + aside * s, aside * c - pace * s, eased, dt)
+  way.haul(pace * c + aside * s - flow.x, aside * c - pace * s - flow.y, eased, dt)
   return { helm: clamp(2 * turn, -0.6, 0.6), throttle: gear > 0 ? motor ? 0.1 : 0.45 : gear < 0 && backs && !motor ? -0.35 : 0 }
 }
 
@@ -300,12 +301,13 @@ function towardLane() {
 /** a boat that cannot go astern by herself is poled back when she is asked to */
 function poleBack(dt, asked) {
   if (!asked || shape.backs || way.pace > 1.2) return false
-  way.haul(-1.1 * Math.cos(ship.heading), 1.1 * Math.sin(ship.heading), 1 - Math.exp(-3 * dt), dt)
+  const pace = lerp(1.1, 0.25, aground)
+  way.haul(-pace * Math.cos(ship.heading), pace * Math.sin(ship.heading), 1 - Math.exp(-3 * dt), dt)
   return true
 }
 
-const ahead = new THREE.Vector2(), onHull = new THREE.Vector2(), SOUNDED = [-0.42, -0.21, 0, 0.21, 0.42]
-let bumped = 0
+const drives = new THREE.Vector2(), flow = new THREE.Vector2(), ahead = new THREE.Vector2(), onHull = new THREE.Vector2(), SOUNDED = [-0.42, -0.21, 0, 0.21, 0.42]
+let bumped = 0, aground = 0, driftwood = null
 /** the nearest place to (x, z) along one part of the boat, all measured from amidships */
 function nearestOn([x0, z0, x1, z1], x, z) {
   const dx = x1 - x0, dz = z1 - z0, k = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz), 0, 1)
@@ -315,11 +317,13 @@ function nearestOn([x0, z0, x1, z1], x, z) {
 /** something solid and upright stops the boat and turns her aside; `dx`, `dz` say where it stands from her */
 function strike(dx, dz, girth, parts, tree) {
   const c = Math.cos(ship.heading), s = Math.sin(ship.heading), x = dx * c - dz * s, z = dx * s + dz * c
+  let deepest = 0
   for (const part of parts) {
     const met = nearestOn(part, x, z), offX = met.x - x, offZ = met.y - z, far = Math.hypot(offX, offZ), reach = girth + part[4]
     if (far >= reach || far < 1e-4) continue
-    const nx = (offX * c + offZ * s) / far, nz = (offZ * c - offX * s) / far, armX = met.x * c + met.y * s, armZ = met.y * c - met.x * s, going = way.way, turning = way.turning
+    const nx = (offX * c + offZ * s) / far, nz = (offZ * c - offX * s) / far, armX = met.x * c + met.y * s, armZ = met.y * c - met.x * s, going = drives.copy(way.way).add(flow), turning = way.turning
     const eased = Math.min(reach - far, 0.3)
+    deepest = Math.max(deepest, eased)
     advanceSea(nx * eased, nz * eased, 0)
     const into = going.x * nx + going.y * nz + turning * (armZ * nx - armX * nz)
     if (into >= 0) continue
@@ -332,48 +336,81 @@ function strike(dx, dz, girth, parts, tree) {
       if (tree) shake(tree, hit)
     }
   }
+  return deepest
 }
 
 function fendOff() {
   const reach = 6 + 0.5 * hull.length, low = shape.parts.slice(0, 1), tall = astray && shape.folds ? low : shape.parts
   trunksNear(here.x, here.y, reach, (tree, dx, dz) => strike(dx, dz, trunkGirth(tree), tall, tree))
+  stiltsNear(here.x, here.y, reach, (post, dx, dz) => strike(dx, dz, post.girth, post.tall ? tall : low))
   kneesNear(here.x, here.y, reach, (knee, dx, dz) => { if (kneeGirth(knee)) strike(dx, dz, kneeGirth(knee), low) })
   logsNear(here.x, here.y, reach, (log, dx, dz) => postsOf(log, (x, z, girth) => strike(dx + x, dz + z, girth, low)))
+  driftwood?.near(here, reach, (log, dx, dz) => postsOf({ ...log, y: level.value }, (x, z, girth) => {
+    const into = strike(dx + x, dz + z, girth, low), far = Math.hypot(dx + x, dz + z) || 1
+    if (into) driftwood.pushed(log, (dx + x) / far * into * 0.6, (dz + z) / far * into * 0.6, x, z)
+  }))
 }
 
-/** shoal water holds her keel and eases her back toward the deep; only what slides on its belly can cross a bank */
-function takeTheGround(dt) {
+/** a flood takes the boat along with it, all but what the mud holds */
+function goWithTheFlow(dt) {
+  flowAt(here.x, here.y, flow).multiplyScalar(1 - aground)
+  advanceSea(flow.x * dt, flow.y * dt, 0)
+}
+
+const HOLDS_FAST = 9, WORKS_FREE = 0.5
+/** shoal water holds her keel, and lets go only the way she came; only what slides on its belly can cross a bank */
+function takeTheGround(dt, backing) {
   const c = Math.cos(ship.heading), s = -Math.sin(ship.heading), { length, draught, slides } = shape
-  let aground = 0, backX = 0, backZ = 0
+  let backX = 0, backZ = 0
+  aground = 0
   for (const share of SOUNDED) {
     const x = here.x + share * length * c, z = here.y + share * length * s, over = bankAt(x, z) + (slides ? 0 : draught)
     aground += smoothstep(over, 0, slides ? 0.10 : 0.35) / SOUNDED.length
-    if (slides || over <= 0) continue
-    backX -= (bankAt(x + 0.8, z) - bankAt(x - 0.8, z)) * Math.min(over, 0.6)
-    backZ -= (bankAt(x, z + 0.8) - bankAt(x, z - 0.8)) * Math.min(over, 0.6)
+    if (over <= -0.1) continue
+    backX -= (bankAt(x + 0.8, z) - bankAt(x - 0.8, z)) * Math.min(over + 0.1, 0.6)
+    backZ -= (bankAt(x, z + 0.8) - bankAt(x, z - 0.8)) * Math.min(over + 0.1, 0.6)
   }
   if (!aground) return
-  way.slow(Math.exp((slides ? -1.1 : -3.5) * aground * dt))
-  if (!slides && !astray) advanceSea(clamp(2.2 * backX, -1.2, 1.2) * dt, clamp(2.2 * backZ, -1.2, 1.2) * dt, 0)
+  const { x: goingX, y: goingZ } = way.way, steep = Math.hypot(backX, backZ) || 1, downX = backX / steep, downZ = backZ / steep, down = goingX * downX + goingZ * downZ, off = down > 0.5 * Math.hypot(goingX, goingZ)
+  way.slow(Math.exp((slides ? -1.1 : astray || off ? -2 : -HOLDS_FAST) * aground * dt))
+  if (slides) return
+  way.turn(way.turning * Math.exp(-3 * aground * dt))
+  if (!astray) {
+    const slips = aground * (Math.max(-down, 0) + (backing ? WORKS_FREE : 0)) * dt
+    advanceSea(downX * slips, downZ * slips, 0)
+  }
+  if (auto && !astray) advanceSea(clamp(2.2 * backX, -1.2, 1.2) * dt, clamp(2.2 * backZ, -1.2, 1.2) * dt, 0)
 }
 
-const BEDDED = 0.05, BILGE = 0.4, ALONG_THE_KEEL = [0, 0.17, 0.33, 0.5, 0.67, 0.83, 1], rests = new THREE.Vector3(), LENGTHWAYS = new THREE.Vector3(0, 0, 1)
-let raised = 0, tipped = 0
-/** where the water has left too little to float her she stands on her keel, lying along the slope of the bank */
+const BEDDED = 0.05, BILGE = 0.4, STEEPEST = 0.45, ALONG_THE_KEEL = [0, 0.17, 0.33, 0.5, 0.67, 0.83, 1], ACROSS_HER = [-1, 0, 1], rests = new THREE.Vector3(), LENGTHWAYS = new THREE.Vector3(1, 0, 0), ACROSS = new THREE.Vector3(0, 0, 1)
+let raised = 0, tipped = 0, heeled = 0
+/** where the water has left too little to float her she stands on her keel, lying as the bank slopes */
 function restOnTheBed(dt) {
   if (shape.slides) return
-  const { stern, length, hullWide, apart, draught } = shape, middle = stern + length / 2
+  const { stern, length, hullWide, apart, draught } = shape, middle = stern + length / 2, beam = apart || BILGE * hullWide, places = []
   boat.updateMatrixWorld(true)
-  const wanted = ALONG_THE_KEEL.map(share => Math.max(0, ...[-1, 0, 1].map(side => {
-    boat.localToWorld(rests.set(stern + share * length, apart ? -draught : 0.3 * draught * Math.abs(side) - draught, side * (apart || BILGE * hullWide)))
-    return drawnBankAt(here.x + rests.x, here.y + rests.z) + BEDDED - rests.y
-  })))
-  const slope = (wanted[5] + wanted[6] - wanted[0] - wanted[1]) / (2 * 0.83 * length), highest = Math.max(...wanted.map((lift, k) => lift - slope * (ALONG_THE_KEEL[k] - 0.5) * length))
-  raised = damp(raised, highest, 8, dt)
-  tipped = damp(tipped, Math.atan(slope), 8, dt)
-  if (raised < 1e-4 && Math.abs(tipped) < 1e-4) return
-  boat.position.y += raised - Math.sin(tipped) * middle
-  boat.rotateOnAxis(LENGTHWAYS, tipped)
+  for (const share of ALONG_THE_KEEL) for (const side of ACROSS_HER) {
+    const x = stern + share * length, z = side * beam
+    boat.localToWorld(rests.set(x, -draught, z))
+    places.push({ x: x - middle, z, lift: drawnBankAt(here.x + rests.x, here.y + rests.z) + BEDDED - rests.y })
+  }
+  const touches = Math.max(0, ...places.map(p => p.lift)) > 0
+  let along = 0, across = 0, spanX = 0, spanZ = 0
+  if (touches) for (const { x, z, lift } of places) {
+    const held = Math.max(lift, 0)
+    along += x * held
+    spanX += x * x
+    across += z * Math.max(lift, -0.5 * beam)
+    spanZ += z * z
+  }
+  const pitch = clamp(along / (spanX || 1), -STEEPEST, STEEPEST), bears = smoothstep(Math.max(0, ...places.map(p => p.lift)), 0.02, 0.3), roll = clamp(across / (spanZ || 1), -STEEPEST, STEEPEST) * bears
+  raised = damp(raised, Math.max(0, ...places.map(({ x, z, lift }) => lift - pitch * x - roll * z - (apart ? 0 : 0.3 * draught * Math.abs(z) / beam))), 8, dt)
+  tipped = damp(tipped, Math.atan(pitch), 8, dt)
+  heeled = damp(heeled, -Math.atan(roll), 5, dt)
+  if (raised < 1e-4 && Math.abs(tipped) < 1e-4 && Math.abs(heeled) < 1e-4) return
+  boat.position.y += raised - Math.sin(tipped) * middle - draught * (1 - Math.cos(heeled))
+  boat.rotateOnAxis(ACROSS, tipped)
+  boat.rotateOnAxis(LENGTHWAYS, heeled)
   boat.updateMatrix()
   boat.updateMatrixWorld(true)
 }
@@ -512,6 +549,7 @@ let fitted = () => {}
 
 async function begin() {
   const swamp = createSwamp({ renderer, scene }), air = createAir(renderer, swamp.sun), toBoat = new THREE.Matrix4()
+  driftwood = swamp.driftwood
   fitted = () => {
     swamp.fit(hull, shape)
     heading = ship.heading
@@ -533,10 +571,12 @@ async function begin() {
     t += dt
     const steer = auto ? pilot(dt) : { helm: pressed(HELM, -pad.push.x), throttle: Math.min(pressed(THROTTLE, pad.push.y), shape.flies ? shape.effort : 1) }
     Object.assign(ship, { byHand: !auto, aboard })
-    if (!auto && poleBack(dt, steer.throttle < -0.3)) steer.helm = steer.throttle = 0
+    const backing = !auto && steer.throttle < -0.3
+    if (poleBack(dt, backing)) steer.helm = steer.throttle = 0
     bumped = Math.max(bumped - 3 * dt, 0)
     fendOff()
-    takeTheGround(dt)
+    takeTheGround(dt, backing)
+    goWithTheFlow(dt)
     vessel.advance(t, dt, steer.helm, steer.throttle)
     restOnTheBed(dt)
     flood(dt)
@@ -588,7 +628,7 @@ async function begin() {
     swamp.update(dt, here, ahead, { heading: ship.heading, pace: way.way.length(), blown, aboard, spread: 0.45 * lerp(shape.length, 2 * shape.hullWide, Math.abs(Math.cos(Math.atan2(-eye.position.z, eye.position.x) - ship.heading))) }, toBoat, eye)
     if (!drowned) swamp.water.reflect(eye, touchFirst ? 0.4 : 0.6)
     air.draw(scene, eye, { here, time: t })
-    chorus(paused ? 0 : dt, (shape.fan ? lerp(1, 0.25, smoothstep(blown, 0.03, 0.46)) : shape.motor ? 0.6 : 1) * (aboard ? 1 - 0.75 * (vessel.enclosed ?? 0) : drowned ? 0.2 : 1))
+    chorus(paused ? 0 : dt, (shape.fan ? lerp(1, 0.25, smoothstep(blown, 0.03, 0.46)) : shape.motor ? 0.6 : 1) * (aboard ? 1 - 0.75 * (vessel.enclosed ?? 0) : drowned ? 0.2 : 1), swamp.rot.heard)
     if (!onDrawn) return
     holdPicture()
     changing = true

@@ -152,7 +152,7 @@ document.body.classList.toggle('touch', touchFirst)
 again.addEventListener('click', () => { vessel.renew(); again.blur() })
 
 const RISES = 0.9, STAGES = [[-0.25, 'Low water'], [0.35, 'Normal water'], [1.1, 'High water'], [Infinity, 'Flood']]
-const dial = document.querySelector('#depth input'), stage = document.querySelector('#depth output')
+const dial = document.querySelector('#storm input'), stage = document.querySelector('#storm output')
 dial.addEventListener('input', () => { stage.textContent = STAGES.find(([most]) => Number(dial.value) <= most)[1] })
 dial.addEventListener('change', () => dial.blur())
 /** the water rises and falls to where it is set, and the ways out are found afresh once it stands still */

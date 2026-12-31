@@ -6,6 +6,6 @@
     document.getElementById('still').style.background = `url(${picture}) center / cover`
     document.querySelectorAll('.picker > button > span').forEach((name, i) => { name.textContent = titles[i] })
     for (const button of document.querySelectorAll('#storm button')) button.setAttribute('aria-pressed', button.value === (auto ? 'auto' : 'keys') || button.value === (aboard ? 'helm' : 'outside'))
-    if (slider && force !== undefined) slider.value = force
+    if (document.currentScript.dataset.place === 'ocean' && force !== undefined) slider.value = force
   }
 }

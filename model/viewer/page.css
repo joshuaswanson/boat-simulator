@@ -40,8 +40,8 @@ body:not(.sailing) :is(#storm, #sound, #pause, #pickers) { visibility: hidden; }
 #storm input { max-width: 340px; }
 #storm input { display: block; width: 100%; height: 28px; margin: 4px auto 0; appearance: none; background: none; cursor: grab; }
 #storm input:active { cursor: grabbing; }
-#storm input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #a9d4ea, #7f949c 55%, #232c31); box-shadow: 0 0 0 1px #ffffff40; }
-#storm input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #a9d4ea, #7f949c 55%, #232c31); box-shadow: 0 0 0 1px #ffffff40; }
+#storm input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--track, linear-gradient(90deg, #a9d4ea, #7f949c 55%, #232c31)); box-shadow: 0 0 0 1px #ffffff40; }
+#storm input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track, linear-gradient(90deg, #a9d4ea, #7f949c 55%, #232c31)); box-shadow: 0 0 0 1px #ffffff40; }
 #storm input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: #f7f9f9; box-shadow: 0 1px 6px #0009; }
 #storm input::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #f7f9f9; box-shadow: 0 1px 6px #0009; }
 #sound, #pause { position: fixed; right: calc(22px + env(safe-area-inset-right)); top: calc(22px + env(safe-area-inset-top)); width: 42px; height: 42px; padding: 9px; border: 0; border-radius: 50%; color: #f2f5f6; background: #1c262b80; box-shadow: 0 0 0 1px #ffffff30; cursor: pointer; opacity: 0; transition: opacity .8s, background .2s; }
@@ -91,7 +91,7 @@ body:not(.sailing) :is(#storm, #sound, #pause, #pickers) { visibility: hidden; }
 @media (orientation: landscape) and (max-height: 520px) { .picker [role=menu] { background: #27323a; } }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 760px) { #storm { column-gap: 12px; } .touch #storm button { padding: 11px 12px; } }
 #depth { --long: min(300px, 100vh - 330px); position: fixed; right: calc(22px + env(safe-area-inset-right)); top: calc(50% - 22px); width: 88px; height: var(--long); transform: translateY(-50%); color: #f2f5f6; font: 500 14px system-ui; text-shadow: 0 1px 5px #0008; text-align: center; opacity: 0; visibility: hidden; transition: opacity .5s, visibility .5s; }
-.sailing:is(.dives, .flies, .freezes, .floods) #depth { opacity: 1; visibility: visible; }
+.sailing:is(.dives, .flies, .freezes) #depth { opacity: 1; visibility: visible; }
 #depth input { position: absolute; left: 50%; top: 50%; width: var(--long); height: 32px; margin: 0; transform: translate(-50%, -50%) rotate(90deg); appearance: none; background: none; cursor: grab; touch-action: none; }
 #depth input:active { cursor: grabbing; }
 #depth input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #a9d4ea, #2b7f98 30%, #06202c); box-shadow: 0 0 0 1px #ffffff40; }
@@ -102,9 +102,6 @@ body:not(.sailing) :is(#storm, #sound, #pause, #pickers) { visibility: hidden; }
 .flies #depth input { --sky: linear-gradient(90deg, #1d6f8c 7%, #a9d4ea 7%, #3f86c4); transform: translate(-50%, -50%) rotate(-90deg); }
 .flies #depth input::-webkit-slider-runnable-track { background: var(--sky); }
 .flies #depth input::-moz-range-track { background: var(--sky); }
-.floods #depth input { --water: linear-gradient(90deg, #e0cfa8, #a98d5c 25%, #7f9a60); transform: translate(-50%, -50%) rotate(-90deg); }
-.floods #depth input::-webkit-slider-runnable-track { background: var(--water); }
-.floods #depth input::-moz-range-track { background: var(--water); }
 .freezes #depth input { --ice: linear-gradient(90deg, #0d4a5c, #3f8fa6 30%, #cfe6ee 75%, #ffffff); transform: translate(-50%, -50%) rotate(-90deg); }
 .freezes #depth output { left: 50%; right: auto; transform: translateX(-50%); padding: 4px 10px; border-radius: 999px; background: #20282c80; text-shadow: none; }
 .freezes #depth input::-webkit-slider-runnable-track { background: var(--ice); }
@@ -124,8 +121,8 @@ body:not(.sailing) :is(#storm, #sound, #pause, #pickers) { visibility: hidden; }
 @media (hover: hover) { #action:hover:not(:disabled) { filter: brightness(1.12); } }
 .touch #action { right: calc(26px + env(safe-area-inset-right)); bottom: calc(248px + env(safe-area-inset-bottom)); }
 @media (orientation: landscape) and (max-height: 520px) { #action, .touch #action { right: calc(22px + env(safe-area-inset-right)); bottom: calc(84px + env(safe-area-inset-bottom)); } }
-.touch.acts:is(.dives, .floods) #depth { --long: min(300px, 100vh - 490px); top: calc(92px + env(safe-area-inset-top) + var(--long) / 2); }
-@media (orientation: landscape) and (max-height: 520px) { .touch.acts:is(.dives, .floods) #depth { --long: min(170px, 100vh - 210px); top: calc(50% - 20px); } .acts:is(.dives, .floods) #action, .touch.acts:is(.dives, .floods) #action { right: calc(122px + env(safe-area-inset-right)); } }
+.touch.acts.dives #depth { --long: min(300px, 100vh - 490px); top: calc(92px + env(safe-area-inset-top) + var(--long) / 2); }
+@media (orientation: landscape) and (max-height: 520px) { .touch.acts.dives #depth { --long: min(170px, 100vh - 210px); top: calc(50% - 20px); } .acts.dives #action, .touch.acts.dives #action { right: calc(122px + env(safe-area-inset-right)); } }
 #lost { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 16px; opacity: 0; visibility: hidden; transition: opacity .8s, visibility .8s; }
 #lost p { margin: 0; font: 400 19px system-ui; color: #ffffff; text-shadow: 0 1px 10px #041824b0; }
 #again { border: 0; padding: 14px 34px; border-radius: 99px; font: 600 19px system-ui; color: #0b3a49; background: #ffffff; box-shadow: 0 6px 24px #04182440; cursor: pointer; touch-action: manipulation; }
@@ -141,5 +138,5 @@ body:not(.sailing) :is(#storm, #sound, #pause, #pickers) { visibility: hidden; }
   #places [role=menu] { left: auto; right: 0; }
   #sound, #pause { right: calc(16px + env(safe-area-inset-right)); }
   #pause { top: calc(74px + env(safe-area-inset-top)); }
-  .touch.acts:is(.dives, .floods) #depth { --long: min(300px, 100vh - 530px); top: calc(132px + env(safe-area-inset-top) + var(--long) / 2); }
+  .touch.acts.dives #depth { --long: min(300px, 100vh - 530px); top: calc(132px + env(safe-area-inset-top) + var(--long) / 2); }
 }

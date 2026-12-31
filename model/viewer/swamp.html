@@ -6,12 +6,11 @@
 <meta name="theme-color" content="#2a3322">
 <title>Swamp</title>
 <link rel="stylesheet" href="page.css">
-<style>html { background: #2a3322; }</style>
-<body class="sailing floods changing">
+<style>html { background: #2a3322; } #storm input { --track: linear-gradient(90deg, #e0cfa8, #a98d5c 25%, #7f9a60); }</style>
+<body class="sailing changing">
 <canvas id="still" width="1" height="1"></canvas>
 <div id="changing"></div>
-<div id="storm"><div role="group" aria-label="Steering" id="steering"><button value="auto">Autopilot</button><button value="keys"><span class="keys">WASD</span><span class="pad">Steer</span></button></div><div role="group" aria-label="View" id="view"><button value="helm">1st person</button><button value="outside">3rd person</button></div></div>
-<div id="depth"><input type="range" min="-0.6" max="1.8" step="0.05" value="0" aria-label="Water level"><output>Normal water</output></div>
+<div id="storm"><div role="group" aria-label="Steering" id="steering"><button value="auto">Autopilot</button><button value="keys"><span class="keys">WASD</span><span class="pad">Steer</span></button></div><div role="group" aria-label="View" id="view"><button value="helm">1st person</button><button value="outside">3rd person</button></div><output>Normal water</output><input type="range" min="-0.6" max="1.8" step="0.05" value="0" aria-label="Water level"></div>
 <div id="pad" aria-label="Steer"><svg viewBox="0 0 136 136"><path d="m62 16 6-6 6 6M62 120l6 6 6-6M16 62l-6 6 6 6M120 62l6 6-6 6"/></svg><i></i></div>
 <button id="pause" aria-pressed="false" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="bars" d="M8.5 6v12M15.5 6v12" stroke-width="3.4"/><path class="play" d="M8 5.5v13L18.5 12z" fill="currentColor"/></svg></button>
 <button id="sound" aria-pressed="true" aria-label="Turn sound on"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="waves" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.3a8 8 0 0 1 0 11.4"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button>

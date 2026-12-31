@@ -547,6 +547,8 @@ function dive(aboardWater) {
   return depth
 }
 
+/** how deep the eye is aboard; at periscope depth it still looks out above the sea */
+const eyeDeep = () => framing.windowed ? Math.max(ship.deep, vessel.aboardWater.depthOver(helm.camera.position, vessel.model)) : Math.max((ship.deep ?? 0) - (framing.depths?.periscope ?? 0), 0)
 const seesOut = () => !((ship.deep ?? 0) > PITCH_DARK)
 function drawScene() {
   renderer.toneMappingExposure = vessel.exposure ?? 1
@@ -596,7 +598,7 @@ async function start() {
   const advance = dt => {
     t += dt
     changeWeather(t, dt)
-    lightning.update(dt, aboard ? helm.camera : camera)
+    lightning.update(dt, aboard ? helm.camera : camera, aboard ? eyeDeep() : sunk)
     ship.byHand = !auto
     ship.aboard = aboard
     vessel.advance(t, dt, auto ? ship.autopilot() : pressed(HELM, -pad.push.x), auto ? ship.cruise ?? 1 : pressed(THROTTLE, pad.push.y))

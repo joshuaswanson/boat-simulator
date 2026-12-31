@@ -3,6 +3,8 @@ import { flash, iced, weather } from './sea.js'
 
 const FIRST_FORCE = 8.6
 const SECTIONS = 700
+/** metres of sea that leave about a third of a flash */
+const SWALLOWED = 3
 const COLOUR = new THREE.Color(0.72, 0.80, 1.0)
 
 function jagged(from, to, roughness, levels) {
@@ -91,17 +93,18 @@ export function createLightning(onStrike) {
 
   return {
     objects: [mesh, light],
-    update(dt, camera) {
+    /** `under` is how deep the eye is in the sea */
+    update(dt, camera, under) {
       const fury = THREE.MathUtils.clamp((weather.force - FIRST_FORCE) / (11 - FIRST_FORCE), 0, 1)
       age += dt
       if (fury > 0 && !iced.over && (wait -= dt) < 0) {
         strike(camera)
         wait = THREE.MathUtils.lerp(11, 3.2, fury) * (0.5 + Math.random())
       }
-      const glow = power * (Math.exp(-age * 7) + (age > second ? 0.7 * Math.exp(-(age - second) * 5) : 0))
+      const glow = power * (Math.exp(-age * 7) + (age > second ? 0.7 * Math.exp(-(age - second) * 5) : 0)) * Math.exp(-Math.max(under, 0) / SWALLOWED)
       flash.value.z = glow > 0.004 ? glow : 0
       light.intensity = flash.value.z * 1.6
-      mesh.visible = forked && glow > 0.02
+      mesh.visible = forked && glow > 0.02 && under <= 0
       uniforms.uGlow.value = Math.min(1, glow * 1.8)
     },
   }

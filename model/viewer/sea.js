@@ -33,7 +33,7 @@ export function swellAt(x, z) {
 }
 
 export const origin = new THREE.Vector2()
-export const weather = { force: 7, gale: 1, fair: 0, hurricane: 0, wind: 15.5, steepness: 0.82, uniforms: { uGale: { value: 1 }, uFair: { value: 0 }, uHurricane: { value: 0 }, uStill: { value: 0 }, uCalm: { value: 0 } } }
+export const weather = { force: 7, gale: 1, fair: 0, hurricane: 0, farSight: 1, wind: 15.5, steepness: 0.82, uniforms: { uGale: { value: 1 }, uFair: { value: 0 }, uHurricane: { value: 0 }, uFarSight: { value: 1 }, uStill: { value: 0 }, uCalm: { value: 0 } } }
 
 const table = (rows, x) => {
   const i = Math.max(1, rows.findIndex(row => row[0] >= x)), [a, u] = rows[i - 1], [b, v] = rows[i]
@@ -60,11 +60,12 @@ export function setForce(force) {
   Object.assign(weather, {
     force, steepness: Math.min(0.82, 0.92 / fold), wind: 0.836 * force ** 1.5,
     gale: THREE.MathUtils.clamp((force - 3) / 4, 0, 2), fair: 1 - THREE.MathUtils.smoothstep(force, 2.5, 6.3),
-    hurricane: THREE.MathUtils.smoothstep(force, 11, 12),
+    hurricane: THREE.MathUtils.smoothstep(force, 11, 12), farSight: 1 - THREE.MathUtils.smoothstep(force, 8, 11.5),
   })
   weather.uniforms.uGale.value = weather.gale
   weather.uniforms.uFair.value = weather.fair
   weather.uniforms.uHurricane.value = weather.hurricane
+  weather.uniforms.uFarSight.value = weather.farSight
   weather.uniforms.uStill.value = THREE.MathUtils.clamp(1 - force, 0, 1)
   weather.uniforms.uCalm.value = THREE.MathUtils.clamp(1 - force / 3, 0, 1) ** 1.5
 }
@@ -301,6 +302,7 @@ export const SKY_GLSL = /* glsl */`
   uniform float uGale, uFair, uPour;
   uniform vec3 uFlash;
   uniform vec4 uBlast;
+  uniform float uFarSight;
   vec3 strewn(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
   float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float vnoise(vec2 p) {
@@ -320,7 +322,7 @@ export const SKY_GLSL = /* glsl */`
     c += vec3(0.50, 0.60, 0.88) * uFlash.z * (exp(-off * 14.0) * exp(-h * 4.5) + 0.10);
     if (uBlast.z > 0.0) {
       float beside = 1.0 - dot(normalize(d.xz + 1e-5), uBlast.xy);
-      c += mix(vec3(1.0, 0.86, 0.66), vec3(1.0, 0.42, 0.13), uBlast.w) * uBlast.z * (1.9 * exp(-beside * 30.0) * exp(-h * 4.5) + 0.40 * exp(-beside * 3.5) * exp(-h * 2.5) + 0.05);
+      c += mix(vec3(1.0, 0.86, 0.66), vec3(1.0, 0.42, 0.13), uBlast.w) * uBlast.z * (mix(0.55 * exp(-beside * 5.0) * exp(-h * 2.6), 1.9 * exp(-beside * 30.0) * exp(-h * 4.5), uFarSight) + 0.40 * exp(-beside * 3.5) * exp(-h * 2.5) + 0.05);
     }
     return c;
   }
@@ -624,7 +626,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
   const uniforms = {
     ...haze, ...clearness, ...hull.frozen?.uniforms,
     ...washed, ...beneath, ...(small || ship ? nearby : {}), uImmersed: immersed, uSolid: { value: decks(deck) }, uSolidSpan: { value: new THREE.Vector4(deck.start - deck.cell / 2, -deck.cell * deck.rows / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows)) },
-    uFlash: flash, uBlast: blast, uShock: shock, uArc: arc, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uStill: weather.uniforms.uStill, uCalm: weather.uniforms.uCalm, uLight: { value: light }, uRipples: ripples, uLace: lace, uHalf: { value: half },
+    uFlash: flash, uBlast: blast, uFarSight: weather.uniforms.uFarSight, uShock: shock, uArc: arc, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uStill: weather.uniforms.uStill, uCalm: weather.uniforms.uCalm, uLight: { value: light }, uRipples: ripples, uLace: lace, uHalf: { value: half },
     uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uLifted: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
     uWave: { value: WAVES.map(w => new THREE.Vector4(w.x, w.z, w.k, w.amplitude)) },
     uBreaker: { value: new THREE.Vector4() }, uBreakerSize: { value: new THREE.Vector3(0, 6, 0) },
@@ -1296,7 +1298,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
 }
 
 export function createSky(light) {
-  const uniforms = { uFlash: flash, uBlast: blast, uShock: shock, uArc: arc, uPour: squall, uLight: { value: light }, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSubmerged: submerged, uEngulfed: engulfed, uWhiteout: whiteout, hazeAir: haze.hazeAir, ...clearness }
+  const uniforms = { uFlash: flash, uBlast: blast, uFarSight: weather.uniforms.uFarSight, uShock: shock, uArc: arc, uPour: squall, uLight: { value: light }, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSubmerged: submerged, uEngulfed: engulfed, uWhiteout: whiteout, hazeAir: haze.hazeAir, ...clearness }
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms,
     vertexShader: `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }`,

@@ -209,10 +209,10 @@ export function createMushroom(light) {
       painting.painted = ageOfPainting
       painting = null
     },
-    hang(fair, seemsAs) {
+    hang({ fair, farSight }, seemsAs) {
       uniforms.uSeemsAs.value = seemsAs
       const [newest, older] = [...pictures].filter(p => p !== painting && p.painted >= 0).sort((a, b) => b.painted - a.painted)
-      mesh.visible = Boolean(newest) && cloud.age !== Infinity
+      mesh.visible = Boolean(newest) && cloud.age !== Infinity && farSight > 0
       if (!mesh.visible) return
       const { cap, wide, tall } = shapeAt(cloud.age), before = older ?? newest
       uniforms.uSize.value.set(wide * 1.15, tall * 1.1)
@@ -222,8 +222,8 @@ export function createMushroom(light) {
       uniforms.uNewFrame.value.set(newest.frame.x, newest.frame.y, newest.frame.z / cap)
       const between = Math.max(newest.painted - before.painted, 1e-3)
       uniforms.uTurned.value = older ? THREE.MathUtils.clamp((cloud.age - newest.painted) / between - 1, 0, 1) : 1
-      uniforms.uLeft.value = (1 - THREE.MathUtils.smoothstep(cloud.age, FADES, GONE)) * (1 - Math.min(cloud.dismissed / 4, 1))
-      uniforms.uVeiled.value = Math.max(THREE.MathUtils.lerp(0.44, 0.17, fair), engulf.value)
+      uniforms.uLeft.value = (1 - THREE.MathUtils.smoothstep(cloud.age, FADES, GONE)) * (1 - Math.min(cloud.dismissed / 4, 1)) * farSight
+      uniforms.uVeiled.value = Math.max(1 - (1 - THREE.MathUtils.lerp(0.44, 0.17, fair)) * farSight, engulf.value)
     },
     release() {
       for (const { target } of pictures) target.dispose()

@@ -1,15 +1,15 @@
 import * as THREE from 'three'
 import { WATER, createGunSmoke } from './gun-smoke.js'
 import { createDetonations } from './detonation.js'
-import { hazed, seenHeight } from './sea.js'
+import { hazed, seenHeight, weather } from './sea.js'
 import { HATCHES, TUBE, createHatches } from './submarine-hatch.js'
 import { clang, ejection, hydraulics, rocket } from './submarine-sounds.js'
 import { buildTrident } from './submarine-trident.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const LONG = 12.6, GIRTH = 1.02, GRAVITY = 9.8, STILL = matchMedia('(prefers-reduced-motion: reduce)').matches
-const OPENS = [0.2, 2.9], EJECTS = 3.4, PUSH = 27, SHUTS_AFTER = 3.2, SHUTS_IN = 2.8, READY_AFTER = 75, COMES_DOWN = 16.5, ADMIRED = 50
-const RISES = 15, LIGHTS_AT = 5, THRUST = [20, 46], TILTS = 0.95, LOST_AT = 3400, WATCHED = 6.2
+const OPENS = [0.2, 2.9], EJECTS = 3.4, PUSH = 27, SHUTS_AFTER = 3.2, SHUTS_IN = 2.8, READY_AFTER = 75, COMES_DOWN = 16.5, ADMIRED = 50, GLOWS = 18
+const RISES = 15, LIGHTS_AT = 5, THRUST = [20, 46], TILTS = 0.95, LOST_AT = 3400, STEERS = 1.1, WATCHED = 6.2
 const UP = new THREE.Vector3(0, 1, 0), between = (a, b) => a + (b - a) * Math.random()
 
 function buildFlame() {
@@ -167,6 +167,8 @@ export function createLauncher({ ship, model, shell, drift, spray, sound, scene,
     }
   }
 
+  const swing = (toward, rate, dt) => axis.lerp(toward, 1 - Math.exp(-rate * dt)).normalize()
+
   function fly(dt) {
     const under = at.y + 0.4 * LONG < level(at.x, at.z), nose = at.y + LONG > level(at.x, at.z)
     if (stage === 'rising') {
@@ -175,7 +177,7 @@ export function createLauncher({ ship, model, shell, drift, spray, sound, scene,
       at.x -= drift.x * left * dt
       at.z -= drift.y * left * dt
       pushed = under ? damp(pushed, RISES, 0.9, dt) : pushed - GRAVITY * dt
-      axis.lerp(UP, 1 - Math.exp(-1.2 * dt)).normalize()
+      swing(UP, 1.2 * smoothstep(afloat, 0, 0.8), dt)
       if (under) sheathe(dt)
       if (at.y > level(at.x, at.z) + LIGHTS_AT || !under && pushed < 1.5) {
         stage = 'burning'
@@ -187,7 +189,7 @@ export function createLauncher({ ship, model, shell, drift, spray, sound, scene,
       burning += dt
       pushed += (lerp(...THRUST, smoothstep(burning, 0, 7)) * smoothstep(burning, 0, 0.35) - GRAVITY * axis.y) * dt
       const tilt = TILTS * smoothstep(burning, 1.2, 13)
-      axis.set(Math.cos(ship.heading) * Math.sin(tilt), Math.cos(tilt), -Math.sin(ship.heading) * Math.sin(tilt))
+      swing(leaning.set(Math.cos(ship.heading) * Math.sin(tilt), Math.cos(tilt), -Math.sin(ship.heading) * Math.sin(tilt)), STEERS * smoothstep(burning, 0, 1.5), dt)
     }
     if (nose && !broke) {
       broke = true
@@ -229,7 +231,7 @@ export function createLauncher({ ship, model, shell, drift, spray, sound, scene,
 
   function look(dt) {
     const below = smoothstep(ship.under, 0.1, 0.6)
-    if (clock > COMES_DOWN + lerp(ADMIRED, 38, below)) wanted = false
+    if (clock > COMES_DOWN + lerp(lerp(GLOWS, ADMIRED, weather.farSight), 38, below)) wanted = false
     watched.hold = clamp(watched.hold + (wanted ? dt / 1.3 : -dt / 2.6), 0, 1)
     turning = clamp(turning + (burning > WATCHED ? dt / 3.5 : 0), 0, 1)
     if (stage !== 'gone' && stage !== 'racked') follows.copy(at).addScaledVector(axis, 0.45 * LONG)

@@ -12,7 +12,7 @@ const between = (a, b) => a + (b - a) * Math.random()
 
 /** the wall of torn-up spray and squeezed air that travels with the shock */
 function buildWall() {
-  const uniforms = { uShock: shock, uFacing: { value: 0 }, uTime: { value: 0 }, uFair: weather.uniforms.uFair, hazeAir: haze.hazeAir }, sheets = 4, columns = 96, at = [], index = []
+  const uniforms = { uShock: shock, uFacing: { value: 0 }, uTime: { value: 0 }, uFair: weather.uniforms.uFair, uFarSight: weather.uniforms.uFarSight, hazeAir: haze.hazeAir }, sheets = 4, columns = 96, at = [], index = []
   for (let sheet = 0; sheet < sheets; sheet++) for (let i = 0; i <= columns; i++) {
     const base = at.length / 3
     for (const up of [0, 1]) at.push(2 * i / columns - 1, up, sheet / (sheets - 1))
@@ -36,7 +36,7 @@ function buildWall() {
       }`,
     fragmentShader: /* glsl */`
       uniform vec4 uShock, hazeAir;
-      uniform float uTime, uFair;
+      uniform float uTime, uFair, uFarSight;
       varying vec3 vAt;
       varying float vSheet, vFar;
       float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -46,7 +46,7 @@ function buildWall() {
         float torn = noise(p / 41.0 - vec2(0.0, uTime * 0.7)) * 0.5 + noise(p / 15.0 - vec2(0.0, uTime * 1.6)) * 0.3 + noise(p / 5.0 - vec2(0.0, uTime * 4.0)) * 0.2, tall = 46.0 + 95.0 * noise(vec2(vAt.x / 60.0 + vSheet * 9.0, uTime * 0.4));
         float spray = smoothstep(0.30, 0.62, torn + 0.55 - 0.75 * vAt.y / tall);
         float squeezed = 0.15 * exp(-max(vAt.y, 0.0) / 150.0) * (1.0 - smoothstep(${(0.7 * HIGH).toFixed(1)}, ${HIGH.toFixed(1)}, vAt.y)) * (0.6 + 0.8 * noise(p / vec2(50.0, 130.0)));
-        float shown = uShock.w * (1.0 - smoothstep(2000.0, 4200.0, vFar)) * (1.0 - smoothstep(0.55, 1.0, abs(vAt.x) / ${REACHES.toFixed(1)}));
+        float shown = uShock.w * (1.0 - smoothstep(mix(300.0, 2000.0, uFarSight), mix(1100.0, 4200.0, uFarSight), vFar)) * (1.0 - smoothstep(0.55, 1.0, abs(vAt.x) / ${REACHES.toFixed(1)}));
         gl_FragColor = vec4(hazeAir.rgb * mix(0.55, 1.30, smoothstep(0.1, 1.1, vAt.y / tall + 0.7 * (torn - 0.5))) * mix(1.15, 0.92, uFair), clamp(0.80 * spray + squeezed, 0.0, 1.0) * shown * mix(1.0, 0.55, vSheet));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -132,7 +132,7 @@ export function createDetonations({ ship, drift, spray, bubble, sound, light, re
     if (!front) return
     const { foot, age } = front, far = Math.hypot(foot.x, foot.z), reach = reachOf(age), passed = reach - far
     shock.value.set(foot.x, foot.z, reach, 1 - smoothstep(passed, 900, 2500))
-    arc.value.set(foot.x / far, foot.z / far, Math.min(reach / far, 1), smoothstep(age, 1.5, 4) * (1 - smoothstep(reach / far, 0.97, 1)))
+    arc.value.set(foot.x / far, foot.z / far, Math.min(reach / far, 1), smoothstep(age, 1.5, 4) * (1 - smoothstep(reach / far, 0.97, 1)) * weather.farSight)
     wall.uniforms.uFacing.value = Math.atan2(-foot.z, -foot.x)
     wall.uniforms.uTime.value = time
     wall.mesh.visible = passed > -4300
@@ -184,7 +184,7 @@ export function createDetonations({ ship, drift, spray, bubble, sound, light, re
       tremor *= Math.exp(-0.62 * dt)
       gust(dt)
       cavitate(dt)
-      events.dazzle = shed(youngest()) * (drowned ? 0.12 : 1)
+      events.dazzle = shed(youngest()) * (drowned ? 0.12 : lerp(0.4, 1, weather.farSight))
     },
     /** the lens outside is far longer than the eye, so the cloud is drawn as large there as it looks from aboard */
     see(isDrowned, { fov, aspect }) {
@@ -202,7 +202,7 @@ export function createDetonations({ ship, drift, spray, bubble, sound, light, re
         if (newest.age < 1.2) newest.paint(renderer, bright)
       }
       for (const cloud of clouds) {
-        cloud.hang(weather.fair, events.seemsAs)
+        cloud.hang(weather, events.seemsAs)
         if (drowned) cloud.mesh.visible = false
       }
     },

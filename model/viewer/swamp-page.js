@@ -12,7 +12,8 @@ import { PLACES } from './boats.js'
 import { arrivalAt, crossTo, remember } from './crossing.js'
 import { hold, measure } from './swamp-boats.js'
 import { SUNWARD } from './swamp-sky.js'
-import { TRUNK, channelAt, groundAt, kneesNear, logsNear, trunksNear } from './swamp-land.js'
+import { TRUNK, channelAt, groundAt, kneesNear, logsNear, nearest, trunksNear } from './swamp-land.js'
+import { findWays, kneeGirth, postsOf, trunkGirth } from './swamp-ways.js'
 import { UNREFLECTED } from './swamp-water.js'
 import { createSwamp } from './swamp.js'
 import { createChorus } from './swamp-sounds.js'
@@ -90,7 +91,10 @@ const held = new Set(), steering = document.querySelectorAll('#steering button')
 const pressed = (keys, push) => clamp([...held].reduce((sum, code) => sum + (keys[code] ?? 0), push), -1, 1)
 let auto = true, aboard = false
 function setAuto(on) {
-  if (on) onward = Math.cos(ship.heading) >= 0 ? 1 : -1
+  if (on) {
+    onward = towardLane() >= 0 ? 1 : -1
+    forget()
+  }
   auto = on
   steering.forEach(b => b.setAttribute('aria-pressed', (b.value === 'auto') === on))
   document.body.classList.toggle('steering', !on)
@@ -169,13 +173,13 @@ function resize() {
 }
 addEventListener('resize', resize)
 
-const GRIPS = 1.8, WATCHES = 15, WAY_OUT = 40, wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
-let onward = 1, wedged = 0, leaving = 0, driven = 0.25
+const GRIPS = 1.8, WATCHES = 15, wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+let onward = 1, driven = 0.25
 /** the place in the middle of the bayou that the boat is nearest */
 function nearestWay() {
   let x = here.x, near = Infinity
   for (let i = -30; i <= 30; i++) {
-    const far = Math.hypot(i, channelAt(here.x + i) - here.y)
+    const far = Math.hypot(i, nearest(channelAt(here.x + i) - here.y))
     if (far < near) [near, x] = [far, here.x + i]
   }
   return { x, near }
@@ -184,6 +188,7 @@ function nearestWay() {
 /** the bearings to places further along the bayou, measured along its own curve from where the boat is nearest it */
 function bearings(...lengths) {
   let { x } = nearestWay()
+  const over = here.y - nearest(here.y - channelAt(x)) - channelAt(x)
   let gone = 0, z = channelAt(x)
   return lengths.map(length => {
     while (gone < length) {
@@ -192,12 +197,14 @@ function bearings(...lengths) {
       z = channelAt(x)
       gone += Math.hypot(0.5, z - was)
     }
-    return Math.atan2(here.y - z, x - here.x)
+    return Math.atan2(here.y - over - z, x - here.x)
   })
 }
 
 /** keeps to the middle of the bayou, slowing for its bends and leaning away from trunks ahead, with a practised hold on her */
 function pilot(dt) {
+  const out = findOut(dt)
+  if (out) return out
   const { heading } = ship, { looks, cruises, creeps, swings, broad, effort } = shape, c = Math.cos(heading), s = Math.sin(heading), [close, aim, ...later] = bearings(4, looks, looks + 7, looks + 14, looks + 21)
   let turn = wrap(aim - heading), crowded = 0
   const bend = Math.max(...later.map(b => Math.abs(wrap(b - close)))), watched = WATCHES + 0.5 * hull.length
@@ -209,31 +216,76 @@ function pilot(dt) {
     crowded = Math.max(crowded, risk)
   })
   const wanted = lerp(cruises, creeps, smoothstep(Math.max(bend, Math.abs(turn), 1.5 * crowded), 0.15, 0.9)), missing = wanted - way.pace, limit = effort ?? Math.min(ship.cruise ?? 1, 0.75)
-  if (!leaving) {
-    way.turn(way.turning + (clamp(turn * 1.1, -swings, swings) - way.turning) * (1 - Math.exp(-3 * dt)))
-    way.grip(1 - Math.exp(-GRIPS * dt))
-  }
+  way.turn(way.turning + (clamp(turn * 1.1, -swings, swings) - way.turning) * (1 - Math.exp(-3 * dt)))
+  way.grip(1 - Math.exp(-GRIPS * dt))
   driven = clamp(driven + 0.12 * missing * dt, 0, limit)
   return { helm: clamp(turn * 1.7 - way.turning * 0.8, -1, 1), throttle: clamp(driven + 0.11 * missing, shape.backs ? -0.3 : 0, limit) }
 }
 
-const trail = []
-/** when she is wedged among trunks she is poled back out the way she came */
-function backOut(dt, asked) {
-  const last = trail.at(-1), pace = way.pace
-  if (!leaving && pace > 0.5 && (!last || Math.hypot(here.x - last.x, here.y - last.y) > 0.7)) {
-    trail.push(here.clone())
-    if (trail.length > WAY_OUT) trail.shift()
+const OUT_OF_THE_TREES = 5.5, ASTRAY = 8, STALLED = 3, ADRIFT = 0.9, FRUITLESS = 9
+let ways = null, astray = false, course = [], waited = 0, least = Infinity, fruitless = 0, ended = null
+function forget() {
+  astray = false
+  course = []
+  waited = fruitless = 0
+  least = Infinity
+}
+
+/** off the bayou she is handled out between the trees, ahead or astern, coming about wherever there is room */
+function findOut(dt) {
+  const { near } = nearestWay()
+  if (near < OUT_OF_THE_TREES) {
+    if (astray) {
+      onward = towardLane() >= 0 ? 1 : -1
+      forget()
+    }
+    return null
   }
-  wedged = auto && pace < 0.3 ? wedged + dt : 0
-  if (wedged > 4) leaving = 9
-  leaving = auto ? Math.max(leaving - dt, 0) : asked && !shape.backs && pace < 1.2 ? dt : 0
-  if (!leaving || !trail.length) return false
-  const to = trail.at(-1), dx = to.x - here.x, dz = to.y - here.y, far = Math.hypot(dx, dz)
-  if (far < 0.35) trail.pop()
-  const eased = 1 - Math.exp(-3 * dt), hauled = 1.1 / Math.max(far, 0.05)
-  way.haul(dx * hauled, dz * hauled, eased, dt)
-  if (auto) way.turn(way.turning + (clamp(wrap(bearings(shape.looks)[0] - ship.heading), -0.5, 0.5) - way.turning) * eased)
+  if (!astray && near < ASTRAY) return null
+  if (!astray) ways.forgive()
+  astray = true
+  const { heading } = ship, { cruises, swings, motor, backs } = shape, c = Math.cos(heading), s = Math.sin(heading)
+  const past = ({ x, z, heading: bearing, gear }) => gear ? gear * ((x - here.x) * Math.cos(bearing) - (z - here.y) * Math.sin(bearing)) < 0.12 : Math.abs(wrap(bearing - heading)) < 0.06
+  const effort = ways.left(here.x, here.y)
+  waited += dt
+  fruitless += dt
+  if (effort < least - 2) [least, fruitless] = [effort, 0]
+  while (course.length && past(course[0])) {
+    course.shift()
+    waited = 0
+  }
+  const strayed = course.length && Math.hypot(course[0].x - here.x, course[0].z - here.y) > ADRIFT + 0.6
+  if (!course.length || strayed || waited > STALLED) {
+    if (waited > STALLED || fruitless > FRUITLESS + 0.8 * shape.length) {
+      const onto = waited <= STALLED && ended || { x: here.x + 1.5 * c, z: here.y - 1.5 * s }
+      ways.shun(onto.x, onto.z)
+      fruitless = 0
+      least = Infinity
+    }
+    waited = 0
+    course = ways.handle(here.x, here.y, heading)
+    if (!course.falls) course = ways.handle(here.x, here.y, heading, 20000, 1.5)
+    ended = course.at(-1)
+    if (!course.length) return { helm: 0, throttle: 0 }
+  }
+  const [next] = course, { gear } = next, dx = next.x - here.x, dz = next.z - here.y, across = dx * s + dz * c
+  const straight = course.findIndex(q => q.gear !== gear || Math.abs(wrap(q.heading - next.heading)) > 0.3), clear = straight < 0 ? course.length : straight
+  const turn = wrap(next.heading - heading), askew = smoothstep(Math.abs(turn), 0.12, 0.5), pace = gear * Math.min(gear > 0 ? cruises : 1.2, 0.7 + 0.16 * clear) * (1 - 0.85 * askew), aside = clamp(1.5 * across, -0.5, 0.5), eased = 1 - Math.exp(-5 * dt)
+  way.turn(way.turning + (clamp(turn * 2.5, -swings, swings) - way.turning) * eased)
+  way.haul(pace * c + aside * s, aside * c - pace * s, eased, dt)
+  return { helm: clamp(2 * turn, -0.6, 0.6), throttle: gear > 0 ? motor ? 0.1 : 0.45 : gear < 0 && backs && !motor ? -0.35 : 0 }
+}
+
+/** how far her heading agrees with the bayou's own course */
+function towardLane() {
+  const { x } = nearestWay(), slope = channelAt(x + 0.5) - channelAt(x - 0.5)
+  return Math.cos(ship.heading) - slope * Math.sin(ship.heading)
+}
+
+/** a boat that cannot go astern by herself is poled back when she is asked to */
+function poleBack(dt, asked) {
+  if (!asked || shape.backs || way.pace > 1.2) return false
+  way.haul(-1.1 * Math.cos(ship.heading), 1.1 * Math.sin(ship.heading), 1 - Math.exp(-3 * dt), dt)
   return true
 }
 
@@ -267,15 +319,11 @@ function strike(dx, dz, girth, parts, tree) {
   }
 }
 
-const KNEE = 0.19, LOG = { half: 3.1, girth: 0.24, every: 0.8 }
 function fendOff() {
-  const reach = 6 + 0.5 * hull.length, low = shape.parts.slice(0, 1)
-  trunksNear(here.x, here.y, reach, (tree, dx, dz) => strike(dx, dz, TRUNK[tree.kind] * tree.size * 1.75, shape.parts, tree))
-  kneesNear(here.x, here.y, reach, (knee, dx, dz) => { if (knee.y + knee.size > 0) strike(dx, dz, KNEE * knee.size, low) })
-  logsNear(here.x, here.y, reach, (log, dx, dz) => {
-    const c = Math.cos(log.turn) * log.size, s = Math.sin(log.turn) * log.size
-    for (let along = -LOG.half; along <= LOG.half; along += LOG.every) strike(dx + along * c, dz - along * s, LOG.girth * log.size, low)
-  })
+  const reach = 6 + 0.5 * hull.length, low = shape.parts.slice(0, 1), tall = astray && shape.folds ? low : shape.parts
+  trunksNear(here.x, here.y, reach, (tree, dx, dz) => strike(dx, dz, trunkGirth(tree), tall, tree))
+  kneesNear(here.x, here.y, reach, (knee, dx, dz) => { if (kneeGirth(knee)) strike(dx, dz, kneeGirth(knee), low) })
+  logsNear(here.x, here.y, reach, (log, dx, dz) => postsOf(log, (x, z, girth) => strike(dx + x, dz + z, girth, low)))
 }
 
 /** shoal water holds her keel and eases her back toward the deep; only what slides on its belly can cross a bank */
@@ -291,7 +339,7 @@ function takeTheGround(dt) {
   }
   if (!aground) return
   way.slow(Math.exp((slides ? -1.1 : -3.5) * aground * dt))
-  if (!slides) advanceSea(clamp(2.2 * backX, -1.2, 1.2) * dt, clamp(2.2 * backZ, -1.2, 1.2) * dt, 0)
+  if (!slides && !astray) advanceSea(clamp(2.2 * backX, -1.2, 1.2) * dt, clamp(2.2 * backZ, -1.2, 1.2) * dt, 0)
 }
 
 const passing = new Map(), aside = new THREE.Vector2(), beside = new THREE.Vector2()
@@ -371,8 +419,8 @@ function castOff(heading) {
   vessel.embark(heading)
   vessel.settle?.()
   Object.assign(ship, { byHand: !auto, aboard })
-  trail.length = 0
-  wedged = leaving = 0
+  ways = findWays(shape)
+  forget()
   driven = shape.effort ?? 0.25
   fitAction()
 }
@@ -449,7 +497,7 @@ async function begin() {
     t += dt
     const steer = auto ? pilot(dt) : { helm: pressed(HELM, -pad.push.x), throttle: Math.min(pressed(THROTTLE, pad.push.y), shape.flies ? shape.effort : 1) }
     Object.assign(ship, { byHand: !auto, aboard })
-    if (backOut(dt, steer.throttle < -0.3)) steer.helm = steer.throttle = 0
+    if (!auto && poleBack(dt, steer.throttle < -0.3)) steer.helm = steer.throttle = 0
     bumped = Math.max(bumped - 3 * dt, 0)
     fendOff()
     takeTheGround(dt)
@@ -509,7 +557,7 @@ async function begin() {
     onDrawn()
     onDrawn = null
   }
-  if (['127.0.0.1', 'localhost'].includes(location.hostname)) window.swamp = { lane: channelAt, trunks: trunksNear, get ship() { return ship }, get vessel() { return vessel }, get helm() { return helm }, get shape() { return shape }, get way() { return way }, get changing() { return changing }, changeBoat, goTo, putAt, setPaused, here, camera, controls, renderer, scene, swamp, advance, frame, origin, setAboard, setAuto, get auto() { return auto } }
+  if (['127.0.0.1', 'localhost'].includes(location.hostname)) window.swamp = { lane: channelAt, trunks: trunksNear, get ship() { return ship }, get vessel() { return vessel }, get helm() { return helm }, get shape() { return shape }, get way() { return way }, get changing() { return changing }, changeBoat, goTo, putAt, setPaused, here, camera, controls, renderer, scene, swamp, advance, frame, origin, setAboard, setAuto, get auto() { return auto }, get way_() { return { near: nearestWay().near, astray, backing: course[0]?.gear < 0, course } } }
   frame(0.016)
   await renderer.compileAsync(scene, camera)
   renderer.domElement.classList.add('ready')

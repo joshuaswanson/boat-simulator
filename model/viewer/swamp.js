@@ -99,7 +99,7 @@ export function createSwamp({ renderer, scene, hull }) {
   sun.castShadow = true
   sun.shadow.mapSize.setScalar(SHADOW)
   Object.assign(sun.shadow.camera, { left: -SHADED, right: SHADED, top: SHADED, bottom: -SHADED, near: 1, far: 190 })
-  Object.assign(sun.shadow, { bias: -0.0005, normalBias: 0.03, radius: 2.5 })
+  Object.assign(sun.shadow, { bias: -0.00018, normalBias: 0.03, radius: 2.5 })
   scene.environment = surroundings(renderer, sky)
   scene.environmentIntensity = 0.78
   sky.uniforms.uDisc.value = 1

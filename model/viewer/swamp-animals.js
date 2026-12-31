@@ -6,7 +6,7 @@ import { growGator, hide } from './swamp-gator.js'
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils, TAU = 2 * Math.PI, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 /** where on a log, along it, across it and up, a bird has room to stand */
 const CLEAR_OF_SNAGS = [-2.35, 0.085, 0.283]
-const DETAILED = 30, GATOR_DETAILED = 13, SHY = 11, SETTLED = 34, MOVES_WITHIN = 1.8, WADES = 0.15, STARTLED = 17
+const DETAILED = 30, GATOR_DETAILED = 13, SHY = 15, SINKS_IN = 9, HURRIES_IN = 3.5, SURFACES_IN = 16, SETTLED = 34, MOVES_WITHIN = 1.8, WADES = 0.15, STARTLED = 17
 
 export function createAnimals(land, ripples) {
   const random = chance(77), lairs = [], perches = []
@@ -60,10 +60,11 @@ export function createAnimals(land, ripples) {
       swim.value.z = 0.5 + 0.12 * Math.sin(t * 0.21 + gator.beat)
       return
     }
-    gator.hidden = damp(gator.hidden, far < SHY ? 1 : 0, far < SHY ? 1.5 : 0.10, dt)
+    gator.sunk = clamp((gator.sunk ?? 0) + (far < SHY ? dt / lerp(HURRIES_IN, SINKS_IN, smoothstep(far, 3, 9)) : -dt / SURFACES_IN), 0, 1)
+    gator.hidden = gator.sunk ** 2.2
     if (far < SETTLED * 2) {
       const roam = Math.hypot(nearest(gator.x - gator.atX), nearest(gator.z - gator.atZ)), ax = gator.atX + 3.5 * Math.cos(gator.heading), az = gator.atZ - 3.5 * Math.sin(gator.heading), blocked = bankAt(ax, az) > -0.5 || openness(ax, az) > 1.15
-      const turn = blocked ? 0.5 : roam > 13 ? 0.4 * Math.sign(Math.sin(Math.atan2(-nearest(gator.z - gator.atZ), nearest(gator.x - gator.atX)) - gator.heading)) : 0.10 * Math.sin(t * 0.13 + gator.beat), pace = 0.10 + 0.22 * Math.max(Math.sin(t * 0.09 + gator.beat), 0) + 0.9 * gator.hidden * (1 - gator.hidden)
+      const turn = blocked ? 0.5 : roam > 13 ? 0.4 * Math.sign(Math.sin(Math.atan2(-nearest(gator.z - gator.atZ), nearest(gator.x - gator.atX)) - gator.heading)) : 0.10 * Math.sin(t * 0.13 + gator.beat), pace = 0.10 + 0.22 * Math.max(Math.sin(t * 0.09 + gator.beat), 0) + 0.5 * gator.hidden * (1 - gator.hidden)
       gator.heading += turn * dt
       gator.atX += Math.cos(gator.heading) * pace * dt * (blocked ? 0.3 : 1)
       gator.atZ -= Math.sin(gator.heading) * pace * dt * (blocked ? 0.3 : 1)
@@ -71,7 +72,7 @@ export function createAnimals(land, ripples) {
       swim.value.y = damp(swim.value.y, 0.5 + 2 * pace, 2, dt)
       if (far < 24 && gator.hidden < 0.7 && Math.random() < dt * (2 + 9 * pace)) ripples.plop((here.x + dx + 0.9 * gator.size * Math.cos(gator.heading)) , here.y + dz - 0.9 * gator.size * Math.sin(gator.heading), 0.10 + 0.6 * pace, 0.2)
     }
-    group.position.y = Math.max(groundAt(gator.atX, gator.atZ) + 0.112 * gator.size, level.value - 0.092 * gator.size) + 0.006 * Math.sin(t * 0.8 + gator.beat) - 0.75 * gator.hidden ** 1.5
+    group.position.y = Math.max(groundAt(gator.atX, gator.atZ) + 0.112 * gator.size, level.value - 0.092 * gator.size) + 0.006 * Math.sin(t * 0.8 + gator.beat) - 0.75 * gator.hidden
     group.rotation.set(0, gator.heading, 0.035 + 0.12 * gator.hidden, 'YZX')
   }
 

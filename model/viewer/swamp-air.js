@@ -147,12 +147,14 @@ export function createAir(renderer, sun) {
           vec3 back = behind * beyond.a + beyond.rgb, front = max(seen.rgb - shows * behind, 0.0) / max(1.0 - shows, 0.02) * before.a + before.rgb;
           c = brighter_(mix(dimmer_(back), dimmer_(front), 1.0 - shows));
         }
-        float drowned = smoothstep(0.02, -0.10, uEye.y);
-        if (drowned > 0.0) {
-          vec4 at = uBack * vec4(vec3(vUv, texture2D(uDepth, vUv + OFF_THE_CORNER).r) * 2.0 - 1.0, 1.0);
-          vec3 way = at.xyz / at.w - uEye;
-          float far = length(way), left = exp(-0.9 * max(far - ${WITHIN_THE_CABIN}, 0.0));
-          c = mix(c, mix(vec3(0.21, 0.098, 0.018) * (0.10 + 0.90 * pow(smoothstep(-0.9, 0.9, way.y / far), 2.2)), seen.rgb, left), drowned);
+        if (uEye.y < 0.5) {
+          vec4 at = uBack * vec4(vec3(vUv, texture2D(uDepth, vUv + OFF_THE_CORNER).r) * 2.0 - 1.0, 1.0), glass = uBack * vec4(vUv * 2.0 - 1.0, -1.0, 1.0);
+          vec3 met = at.xyz / at.w, lens = glass.xyz / glass.w, way = normalize(met - uEye);
+          float far = distance(met, uEye), begins = distance(lens, uEye), edge = max(fwidth(lens.y), 1e-5), dips = way.y < 0.0 ? uEye.y / -way.y : 1e6;
+          float drowned = max(smoothstep(edge, -edge, lens.y), step(met.y, -0.12) * step(dips, 3.0 * begins));
+          float through = way.y > 0.0 && lens.y < 0.0 ? min(far, begins - lens.y / way.y) : far;
+          float left = exp(-0.9 * max(through - ${WITHIN_THE_CABIN}, 0.0));
+          c = mix(c, mix(vec3(0.21, 0.098, 0.018) * (0.10 + 0.90 * pow(smoothstep(-0.9, 0.9, way.y), 2.2)), seen.rgb, left), drowned);
         }
         vec2 off = vUv - 0.5;
         gl_FragColor = vec4(c * (1.0 - 0.34 * dot(off, off)), 1.0);

@@ -143,7 +143,7 @@ export function createSwamp({ renderer, scene }) {
       land.position.set(base.x - here.x, 0, base.y - here.y)
       passing.uHeaded.value.set(Math.cos(boat.heading), Math.sin(boat.heading), boat.pace)
       const under = eye.y < 0
-      bed.bare(under)
+      bed.bare(eye.y < 0.3)
       motes.update(dt, under, here, eye)
       aimSun(here, ahead)
       animals.update(dt, here, base, boat.blown)

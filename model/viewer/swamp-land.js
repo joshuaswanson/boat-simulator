@@ -139,6 +139,8 @@ export const logs = scatter(29, 13, (x, z, pick, random) => {
   return pick < 0.30 && open > 0.80 && y > -0.75 ? { y: Math.max(y, -0.10), kind: 0, size: 0.7 + 0.7 * random() } : null
 })
 
+export const kneesNear = indexed(knees), logsNear = indexed(logs)
+
 export function groundMap() {
   const n = SIZE, data = new Float32Array(4 * n * n)
   for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {

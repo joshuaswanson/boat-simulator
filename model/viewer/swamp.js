@@ -1,11 +1,12 @@
 import * as THREE from 'three'
-import { TILE, TRUNK, ferns, groundAt, groundMap, indexed, knees, lilies, logs, nearest, reeds, trees, trunksNear } from './swamp-land.js'
+import { TILE, TRUNK, ferns, groundAt, groundMap, indexed, kneesNear, lilies, logsNear, nearest, reeds, trees, trunksNear } from './swamp-land.js'
 import { bark, broadSprays, cypressSprays, fernFronds, litter, mossHanks, ripples } from './swamp-leaves.js'
 import { growFern, growKnee, growLilies, growLog, growReeds, growTree } from './swamp-plants.js'
 import { SUNWARD, createSwampSky, surroundings } from './swamp-sky.js'
-import { NEAR_TREES, pictureTrees, skins, wind } from './swamp-skin.js'
+import { NEAR_TREES, makeWayFor, passing, pictureTrees, skins, wind } from './swamp-skin.js'
 import { createAnimals } from './swamp-animals.js'
 import { UNREFLECTED, createWater } from './swamp-water.js'
+import { createMotes } from './swamp-motes.js'
 
 const UP = new THREE.Vector3(0, 1, 0), MOVED = 2, PLAIN_PADS = 16, FAR_TREES = 330, SHADED = 46, SHADOW = 4096
 const place = new THREE.Matrix4(), turn = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3()
@@ -55,28 +56,32 @@ function farTrees(land, material, most = 9000) {
 }
 
 function banks(land, material) {
-  const cells = TILE, index = [], position = new Float32Array(3 * (cells + 1) ** 2), uv = new Float32Array(2 * (cells + 1) ** 2), normal = new Float32Array(3 * (cells + 1) ** 2)
+  const cells = TILE, index = [], deep = [], position = new Float32Array(3 * (cells + 1) ** 2), uv = new Float32Array(2 * (cells + 1) ** 2), normal = new Float32Array(3 * (cells + 1) ** 2)
   for (let j = 0, o = 0; j <= cells; j++) for (let i = 0; i <= cells; i++, o++) {
     position.set([i, groundAt(i, j), j], 3 * o)
     normal.set(at.set(groundAt(i - 0.5, j) - groundAt(i + 0.5, j), 1, groundAt(i, j - 0.5) - groundAt(i, j + 0.5)).normalize().toArray(), 3 * o)
     uv.set([i / 2.2, j / 2.2], 2 * o)
     if (i < cells && j < cells) {
       const corners = [o, o + 1, o + cells + 1, o + cells + 2]
-      if (Math.max(...[[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]].map(([a, b]) => groundAt(i + a, j + b))) > -0.12) index.push(corners[0], corners[2], corners[1], corners[1], corners[2], corners[3])
+      const shoal = Math.max(...[[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]].map(([a, b]) => groundAt(i + a, j + b))) > -0.12
+      ;(shoal ? index : deep).push(corners[0], corners[2], corners[1], corners[1], corners[2], corners[3])
     }
   }
   const geometry = new THREE.BufferGeometry()
   for (const [name, array, wide] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2]]) geometry.setAttribute(name, new THREE.BufferAttribute(array, wide))
-  geometry.setIndex(index)
+  const shoals = index.length
+  geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(index.concat(deep)), 1))
+  geometry.setDrawRange(0, shoals)
   const mesh = new THREE.InstancedMesh(geometry, material, 9)
   Object.assign(mesh, { receiveShadow: true, frustumCulled: false })
   land.add(mesh)
-  return (x, z, baseX, baseZ) => {
+  const settle = (x, z, baseX, baseZ) => {
     const i0 = Math.floor(x / TILE), j0 = Math.floor(z / TILE)
     let n = 0
     for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) mesh.setMatrixAt(n++, place.makeTranslation((i0 + i) * TILE - baseX, 0, (j0 + j) * TILE - baseZ))
     mesh.instanceMatrix.needsUpdate = true
   }
+  return { settle, bare(on) { geometry.setDrawRange(0, on ? Infinity : shoals) } }
 }
 
 export function createSwamp({ renderer, scene }) {
@@ -85,14 +90,15 @@ export function createSwamp({ renderer, scene }) {
   const near = kinds.map(tree => [[tree.wood, looks.wood], ...tree.leaves ? [[tree.leaves, tree.broad ? looks.broad : looks.cypress, tree.broad ? cast.broad : cast.cypress]] : [], [tree.moss, looks.moss, cast.moss]])
   const water = createWater({ renderer, scene, ground, litter: maps.ground, ripple: ripples(), sunward: SUNWARD })
   const woods = [stand(land, near, trunksNear, NEAR_TREES[1] + 3, 140, { fades: false }), farTrees(land, pictureTrees(renderer, kinds, maps))]
+  const bed = banks(land, looks.ground), motes = createMotes()
   const stands = [
-    stand(land, [0, 1, 2].map(k => [[growKnee(k), looks.timber]]), indexed(knees), 44, 500),
-    stand(land, [[[growLog(), looks.timber]]], indexed(logs), 90, 40),
+    stand(land, [0, 1, 2].map(k => [[growKnee(k), looks.timber]]), kneesNear, 44, 500),
+    stand(land, [[[growLog(), looks.timber]]], logsNear, 90, 40),
     stand(land, [0, 1].map(k => [[growReeds(k), looks.reeds]]), indexed(reeds), 52, 2600, { shadow: false }),
     stand(land, [[[growFern(), looks.fern]]], indexed(ferns), 42, 700, { shadow: false }),
     stand(land, [0, 1].map(k => [[growLilies(k), looks.lilies]]), indexed(lilies), PLAIN_PADS, 600, { shadow: false, mirrored: false, fades: false }),
     stand(land, [0, 1].map(k => [[growLilies(k, true), looks.lilies]]), indexed(lilies), 60, 2200, { shadow: false, mirrored: false, from: PLAIN_PADS }),
-    banks(land, looks.ground),
+    bed.settle,
   ]
   const sun = new THREE.DirectionalLight(0xffdca8, 7.0), side = new THREE.Vector3().crossVectors(UP, SUNWARD).normalize(), over = new THREE.Vector3().crossVectors(SUNWARD, side)
   sun.castShadow = true
@@ -102,7 +108,7 @@ export function createSwamp({ renderer, scene }) {
   scene.environment = surroundings(renderer, sky)
   scene.environmentIntensity = 0.78
   sky.uniforms.uDisc.value = 1
-  scene.add(sky.dome, land, water.mesh, sun, sun.target)
+  scene.add(sky.dome, land, water.mesh, motes.mesh, sun, sun.target)
   sun.layers.enable(UNREFLECTED)
   const animals = createAnimals(land, water.ripples), last = new THREE.Vector4(Infinity, Infinity, Infinity, Infinity), now = new THREE.Vector4(), base = new THREE.Vector2()
 
@@ -117,6 +123,10 @@ export function createSwamp({ renderer, scene }) {
   }
 
   return {
+    fit(hull, shape) {
+      water.fit(hull, shape)
+      makeWayFor(shape)
+    },
     sun, water, land, animals, sky, groundAt, trunksNear,
     /** `here` is where the boat is on the land; she herself stays at the middle of the scene, and is seen from `eye` */
     update(dt, here, ahead, boat, toBoat, eye) {
@@ -131,6 +141,10 @@ export function createSwamp({ renderer, scene }) {
         for (const settle of stands) settle(here.x + 0.5 * eye.x, here.y + 0.5 * eye.z, base.x, base.y, 0)
       }
       land.position.set(base.x - here.x, 0, base.y - here.y)
+      passing.uHeaded.value.set(Math.cos(boat.heading), Math.sin(boat.heading), boat.pace)
+      const under = eye.y < 0
+      bed.bare(under)
+      motes.update(dt, under, here, eye)
       aimSun(here, ahead)
       animals.update(dt, here, base, boat.blown)
       water.update(dt, here, boat, toBoat)

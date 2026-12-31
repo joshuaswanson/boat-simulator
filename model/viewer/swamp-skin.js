@@ -4,6 +4,14 @@ import { NOISE_GLSL } from './swamp-sky.js'
 export const wind = { uTime: { value: 0 }, uGust: { value: 1 } }
 export const NEAR_TREES = [38, 44]
 
+const PLACES_ALONG = 64, widths = new THREE.DataTexture(new Float32Array(2 * PLACES_ALONG), PLACES_ALONG, 1, THREE.RGFormat, THREE.FloatType)
+export const passing = { uWidths: { value: widths }, uLies: { value: new THREE.Vector4(0, 1, 0, 0) }, uHeaded: { value: new THREE.Vector3(1, 0, 0) } }
+export function makeWayFor({ floating, outline, stern, length, apart, draught }) {
+  floating.forEach((wide, k) => widths.image.data.set([wide, outline[k]], 2 * k))
+  widths.needsUpdate = true
+  passing.uLies.value.set(stern, length, apart, draught)
+}
+
 const SWAY = /* glsl */`
   float breeze_ = uTime * 0.8 + instanceMatrix[3].x * 0.07 + instanceMatrix[3].z * 0.05, high_ = max(position.y, 0.0) / 20.0;`
 const TREE_SWAY = `${SWAY}
@@ -14,6 +22,58 @@ const HANGS = /* glsl */`
   transformed.xz += uGust * sway.x * sway.x * 0.075 * vec2(sin(uTime * 0.95 + sway.y), cos(uTime * 0.75 + 1.3 * sway.y));`
 const BLADES = `${SWAY}
   transformed.xz += uGust * sway.x * 0.075 * vec2(sin(uTime * 1.5 + sway.y + breeze_), cos(uTime * 1.2 + sway.y));`
+
+/** a plant the boat reaches is pressed aside; one she runs over goes down beside her and under her keel, and comes up again astern */
+const BOAT = /* glsl */`
+  attribute vec3 rooted;
+  uniform sampler2D uWidths;
+  uniform vec4 uLies;
+  uniform vec3 uHeaded;
+  vec2 widthsAt_(float along) {
+    float place = clamp((along - uLies.x) / uLies.y, 0.0, 1.0) * ${PLACES_ALONG - 1}.0;
+    int from = int(place);
+    vec2 wide = mix(texelFetch(uWidths, ivec2(from, 0), 0).rg, texelFetch(uWidths, ivec2(min(from + 1, ${PLACES_ALONG - 1}), 0), 0).rg, fract(place));
+    float beyond = max(uLies.x - along, 0.0) / (0.7 + 0.35 * uHeaded.z) + max(along - uLies.x - uLies.y, 0.0) / 0.5;
+    return wide * (1.0 - smoothstep(0.0, 1.0, beyond));
+  }
+  float edge_(float wide, float room) { return wide + room * smoothstep(0.0, 0.15, wide); }
+  float pressed_(float share) { return max(share, 1.0 + 0.3 * clamp((share - 0.8) / 0.5, 0.0, 1.0)); }
+  vec2 toBoat_(vec2 land) { return vec2(land.x * uHeaded.x - land.y * uHeaded.y, land.x * uHeaded.y + land.y * uHeaded.x); }
+  vec2 toLand_(vec2 boat) { return vec2(boat.x * uHeaded.x + boat.y * uHeaded.y, boat.y * uHeaded.x - boat.x * uHeaded.y); }
+  vec3 rootOnLand_() { return (modelMatrix * instanceMatrix * vec4(rooted.x, 0.0, rooted.y, 1.0)).xyz; }
+  vec3 onPlant_(vec3 moved) { return transpose(mat3(instanceMatrix)) * moved / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz); }`
+const NEAR_HER = 'root_.x > uLies.x - 8.0 && root_.x < uLies.x + uLies.y + 3.0'
+const PADS_PART = /* glsl */`
+  {
+    vec3 rises_ = rootOnLand_();
+    vec2 root_ = toBoat_(rises_.xz);
+    if (${NEAR_HER}) {
+      float side_ = root_.y < 0.0 ? -1.0 : 1.0, off_ = abs(root_.y) - uLies.z, hand_ = off_ < 0.0 && uLies.z > 0.0 ? -1.0 : 1.0, wide_ = widthsAt_(root_.x).r, edge = edge_(wide_, rooted.z * length(instanceMatrix[0].xyz) + 0.05);
+      if (edge > 0.001 && abs(off_) < 1.3 * edge) {
+        float share_ = abs(off_) / edge, down_ = 1.0 - smoothstep(0.55, 0.80, share_), under_ = 1.0 - smoothstep(0.30, 0.55, share_);
+        vec2 to_ = vec2(root_.x, side_ * (uLies.z + hand_ * edge * mix(pressed_(share_), share_, under_)));
+        vec2 moved_ = toLand_(to_ - root_);
+        transformed += onPlant_(vec3(moved_.x, -(uLies.w + 0.12) * down_, moved_.y));
+      }
+    }
+  }`
+const STEMS_PART = /* glsl */`
+  {
+    vec3 rises_ = rootOnLand_(), now_ = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+    vec2 root_ = toBoat_(rises_.xz);
+    if (${NEAR_HER}) {
+      vec2 at_ = toBoat_(now_.xz);
+      float side_ = root_.y < 0.0 ? -1.0 : 1.0, edge = edge_(widthsAt_(root_.x).g + uLies.z, 0.05), share_ = abs(root_.y) / max(edge, 1e-3), down_ = 1.0 - smoothstep(0.55, 0.85, share_), under_ = 1.0 - smoothstep(0.30, 0.55, share_);
+      float bent_ = 1.45 * (1.0 - smoothstep(0.5, 1.15, share_)), tall_ = max(now_.y - rises_.y, 0.0), stands_ = min(now_.y - rises_.y, 0.0);
+      vec2 to_ = vec2(at_.x, side_ * edge * mix(pressed_(share_), share_, under_));
+      if (share_ >= 1.3) to_.y = root_.y;
+      to_.y += (at_.y - root_.y) * cos(bent_) + side_ * tall_ * sin(bent_);
+      float hull_ = edge_(widthsAt_(at_.x).g + uLies.z, 0.04);
+      to_.y = side_ * mix(max(side_ * to_.y, hull_), side_ * to_.y, down_);
+      vec2 moved_ = toLand_(to_ - at_);
+      transformed += onPlant_(vec3(moved_.x, stands_ + tall_ * cos(bent_) - (now_.y - rises_.y) - (uLies.w + 0.35) * down_, moved_.y));
+    }
+  }`
 
 /** a near tree appears over its picture a bough at a time, and the picture goes the same way only once the tree is whole, so that nothing shows through in between */
 const HALFWAY = ((NEAR_TREES[0] + NEAR_TREES[1]) / 2).toFixed(1)
@@ -31,13 +91,13 @@ const CLUMPS = /* glsl */`
 /** thin leaves glow when the sun is behind them */
 const THROUGH = 'reflectedLight.directDiffuse += max(-dot(geometryNormal, directLight.direction) * 0.75 + 0.18, 0.0) * directLight.color * BRDF_Lambert(material.diffuseColor * vec3(1.25, 1.20, 0.45));'
 
-function dressed(material, { key, sway = '', declare = '', vertex = '', colour = '', leafy = false, fades = false, rough = '' }) {
+function dressed(material, { key, sway = '', declare = '', reached = '', vertex = '', colour = '', leafy = false, fades = false, rough = '' }) {
   material.customProgramCacheKey = () => `swamp ${key}`
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, wind)
+    Object.assign(shader.uniforms, wind, passing)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 sway;\nuniform float uTime, uGust;\nvarying vec3 vPlace, vOwn;\nvarying float vAway;\n${declare}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${sway}`)
+      .replace('#include <common>', `#include <common>\nattribute vec2 sway;\nuniform float uTime, uGust;\nvarying vec3 vPlace, vOwn;\nvarying float vAway;\n${declare}\n${reached && BOAT}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${sway}\n${reached}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\nvOwn = position;\nvPlace = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\nvAway = distance((modelMatrix * instanceMatrix[3]).xz, cameraPosition.xz);\n${vertex}`)
     let { fragmentShader } = shader
     fragmentShader = fragmentShader
@@ -78,7 +138,7 @@ export function skins({ sprays, leaves, moss, fern, bark, slopes, ground }) {
     moss: dressed(new THREE.MeshStandardMaterial({ ...leafy(moss), alphaTest: 0.34, roughness: 1 }), { key: 'moss', sway: TREE_SWAY + HANGS, colour: KEEPS_ITS_COVER, leafy: true, fades: true }),
     fern: dressed(new THREE.MeshStandardMaterial(leafy(fern)), { key: 'fern', sway: BLADES, colour: `${KEEPS_ITS_COVER}diffuseColor.rgb *= 0.35 + 0.65 * smoothstep(0.0, 0.45, vOwn.y);`, leafy: true }),
     reeds: dressed(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55 }), {
-      key: 'reeds', sway: BLADES, leafy: true, declare: 'varying vec2 vBlade;', vertex: 'vBlade = uv;',
+      key: 'reeds', sway: BLADES, reached: STEMS_PART, leafy: true, declare: 'varying vec2 vBlade;', vertex: 'vBlade = uv;',
       colour: /* glsl */`
         {
           float tone_ = fract(vBlade.x * 7.31 + smooth_(vPlace.xz * 0.35)), up_ = vBlade.y;
@@ -91,7 +151,7 @@ export function skins({ sprays, leaves, moss, fern, bark, slopes, ground }) {
         }`,
     }),
     lilies: dressed(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.34 }), {
-      key: 'lilies', declare: 'varying vec2 vPad;\nvarying float vSpoke;', vertex: 'vPad = uv; vSpoke = sway.y;', leafy: true,
+      key: 'lilies', reached: PADS_PART, declare: 'varying vec2 vPad;\nvarying float vSpoke;', vertex: 'vPad = uv; vSpoke = sway.y;', leafy: true,
       colour: /* glsl */`
         {
           float tone_ = fract(vPad.x * 5.7), veins_ = pow(abs(cos(vSpoke * 31.4159)), 14.0) * smoothstep(0.05, 0.3, vPad.y), spots_ = smooth_(vPlace.xz * 60.0) * 0.6 + smooth_(vPlace.xz * 19.0) * 0.4;

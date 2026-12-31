@@ -6,13 +6,16 @@ const TAU = 2 * Math.PI, UP = new THREE.Vector3(0, 1, 0), v3 = (x = 0, y = 0, z 
 
 /** gathers shapes into one mesh; `sway` holds how far each corner gives to the wind and when */
 export class Shape {
-  constructor() { Object.assign(this, { position: [], normal: [], uv: [], sway: [], index: [] }) }
+  constructor() { Object.assign(this, { position: [], normal: [], uv: [], sway: [], index: [], own: null, rooted: [] }) }
+  /** what follows is one plant, standing at `x`, `z` and `round` about it, which a boat moves as a whole */
+  plant(x, z, round) { this.own = [x, z, round] }
   get count() { return this.position.length / 3 }
   corner(p, n, u, v, gives = 0, phase = 0) {
     this.position.push(p.x, p.y, p.z)
     this.normal.push(n.x, n.y, n.z)
     this.uv.push(u, v)
     this.sway.push(gives, phase)
+    if (this.own) this.rooted.push(...this.own)
   }
   tube(path, radii, sides, { around = 1, along = 0.5, flutes = () => 1, phase = 0, gives = () => 0 } = {}) {
     const first = this.count, side = v3(), over = v3(), way = v3(), n = v3(), p = v3()
@@ -49,6 +52,7 @@ export class Shape {
   build() {
     const geometry = new THREE.BufferGeometry()
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['sway', 2]]) geometry.setAttribute(name, new THREE.Float32BufferAttribute(this[name], size))
+    if (this.own) geometry.setAttribute('rooted', new THREE.Float32BufferAttribute(this.rooted, 3))
     geometry.setIndex(this.index)
     return geometry
   }
@@ -133,6 +137,7 @@ export function growReeds(kind) {
   const shape = new Shape(), random = chance(200 + kind), count = kind ? 14 : 26, p = v3(), n = v3()
   for (let b = 0; b < count; b++) {
     const a = TAU * random(), out = 0.32 * Math.sqrt(random()), root = v3(out * Math.cos(a), -0.45, out * Math.sin(a)), tall = (kind ? 1.75 : 1.35) * (0.6 + 0.55 * random()), lean = (kind ? 0.14 : 0.42) * (0.3 + random()), way = a + (random() - 0.5) * 1.6, wide = (kind ? 0.013 : 0.0085) * (0.8 + 0.5 * random()), turn = way + 1.2 + 0.8 * random(), first = shape.count, steps = 4, tone = random(), beat = 0.8 * random(), broken = random() < 0.13 ? 0.45 + 0.3 * random() : 2
+    shape.plant(root.x, root.z, 0)
     for (let i = 0; i <= steps; i++) {
       const t = i / steps, bowed = lean * tall * t * t + Math.max(t - broken, 0) * tall * 0.8, up = t * tall * (1 - 0.35 * lean * t) - 1.5 * Math.max(t - broken, 0) * tall * 0.9
       for (const s of [-1, 1]) {
@@ -144,6 +149,7 @@ export function growReeds(kind) {
     }
     if (kind && b < 4) {
       const top = tall * 1.12, x = root.x * 0.6, z = root.z * 0.6, tilt = 0.10 * (random() - 0.5), at = h => v3(x + tilt * h, h, z + tilt * h * 0.5)
+      shape.plant(x, z, 0.02)
       shape.tube([at(-0.4), at(top)], [0.006, 0.004], 5, { around: 0, gives: i => i * 1.2, phase: beat })
       const from = shape.count
       shape.tube([at(top - 0.42), at(top - 0.405), at(top - 0.22), at(top - 0.215)], [0.004, 0.0145, 0.0145, 0.004], 9, { around: 0, gives: () => 1, phase: beat })
@@ -171,6 +177,7 @@ export function growLilies(kind, plain = false) {
   const shape = new Shape(), random = chance(300 + kind), SPOKES = plain ? 11 : 22, rings = plain ? [[3, 1]] : [[1, 0.6], [2, 0.95], [3, 1]]
   for (let k = 0; k < (kind ? 3 : 4); k++) {
     const a = TAU * k / 4 + random(), away = k ? 0.33 + 0.14 * random() : 0, x = away * Math.cos(a), z = away * Math.sin(a), r = 0.12 + 0.09 * random(), facing = TAU * random(), first = shape.count, tone = random(), lifted = random() < 0.3 ? 0.035 : 0.004, high = 0.006 + 0.004 * k
+    shape.plant(x, z, r)
     for (let i = 0; i <= SPOKES; i++) shape.corner(v3(x, high, z), UP, tone, 0, 0, i / SPOKES)
     for (const [ring, share] of rings) for (let i = 0; i <= SPOKES; i++) {
       const b = facing + 0.13 + (TAU - 0.26) * i / SPOKES, rr = r * share * (1 + 0.025 * Math.sin(5 * b + k)), rim = ring === 1 ? 0 : lifted * (0.5 + 0.5 * Math.sin(b * 2 + k)) * (ring === 2 ? 0.6 : 1) + 0.002 * Math.sin(9 * b)
@@ -181,6 +188,7 @@ export function growLilies(kind, plain = false) {
       for (let ring = 1; ring < rings.length; ring++) { const o = first + ring * (SPOKES + 1) + i, up = o + SPOKES + 1; shape.index.push(o, o + 1, up, o + 1, up + 1, up) }
     }
   }
+  shape.plant(0.22, 0.18, 0.09)
   if (kind) for (let ring = 0; ring < 3; ring++) for (let i = 0; i < 9; i++) {
     const a = TAU * (i + ring / 3) / 9, out = [0.085, 0.066, 0.043][ring], up = [0.028, 0.055, 0.070][ring], first = shape.count, c = Math.cos(a), s = Math.sin(a)
     for (const [t, w] of [[0.1, 0.006], [0.5, 0.017], [0.8, 0.013], [1, 0.001]]) for (const e of [-1, 1]) shape.corner(v3(0.22 + c * out * t - s * w * e, 0.03 + up * t * t + 0.012 * t, 0.18 + s * out * t + c * w * e), v3(-c * 0.5, 0.8, -s * 0.5).normalize(), 5, t)

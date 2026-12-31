@@ -135,7 +135,7 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
     uGround: { value: ground }, uLitter: { value: litter }, uRipple: { value: ripple }, uSim: { value: null }, uCorner: { value: ripples.corner }, uHere: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen }, uTime: { value: 0 },
     uHull: { value: null }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector3() }, uApart: { value: 0 }, uSunward: { value: sunward },
   }
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.6, envMapIntensity: 1 })
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.6, envMapIntensity: 1, side: THREE.DoubleSide })
   material.customProgramCacheKey = () => 'swamp water'
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms)
@@ -235,6 +235,10 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
         mirror_ += reaches_ * vec3(1.0, 0.82, 0.55) * (3.0 * pow(dazzle_, 260.0) + 9.0 * pow(dazzle_, 2600.0));
         float shows = shiny_ * mix(1.0, 0.18, weedy_);
         outgoingLight = lit_ * (1.0 - shows) + mirror_ * shows * vec3(0.96, 0.95, 0.92) + reflectedLight.directSpecular * 0.25 * weedy_;
+        if (!gl_FrontFacing) {
+          float above_ = smoothstep(0.50, 0.80, -toEye.y + 0.9 * dot(slope, toEye.xz));
+          outgoingLight = mix(vec3(0.030, 0.014, 0.003), vec3(0.62, 0.36, 0.11), above_) * (0.75 + 0.6 * smooth_(land * 0.9)) * mix(vec3(1.0), vec3(0.16, 0.20, 0.05), weedy_);
+        }
         #include <opaque_fragment>`)
   }
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100).rotateX(-Math.PI / 2), material)

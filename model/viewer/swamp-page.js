@@ -12,7 +12,7 @@ import { PLACES } from './boats.js'
 import { arrivalAt, crossTo, remember } from './crossing.js'
 import { hold, measure } from './swamp-boats.js'
 import { SUNWARD } from './swamp-sky.js'
-import { TRUNK, channelAt, groundAt, trunksNear } from './swamp-land.js'
+import { TRUNK, channelAt, groundAt, kneesNear, logsNear, trunksNear } from './swamp-land.js'
 import { UNREFLECTED } from './swamp-water.js'
 import { createSwamp } from './swamp.js'
 import { createChorus } from './swamp-sounds.js'
@@ -66,8 +66,9 @@ scene.add(spray.points)
 let { name: berthed, framing, vessel, ship, helm, hull, boat, shape, way } = await hire(arrival?.boat ?? FIRST)
 scene.add(vessel.root)
 
+const LEVEL = 1.53, OFF_THE_BED = 0.35, bedUnder = at => groundAt(here.x + at.x, here.y + at.z) + OFF_THE_BED
 const controls = new OrbitControls(camera, renderer.domElement)
-Object.assign(controls, { enableDamping: true, dampingFactor: 0.06, enablePan: false, maxPolarAngle: 1.53 })
+Object.assign(controls, { enableDamping: true, dampingFactor: 0.06, enablePan: false, maxPolarAngle: LEVEL })
 const FITS = 1.05, BEHIND = new THREE.Vector3(-0.886, 0.148, 0.380), lookedAt = () => Math.min(framing.target.y, 0.72 + 0.07 * hull.length)
 function frameBoat() {
   controls.minDistance = framing.nearest
@@ -244,28 +245,36 @@ function nearestOn([x0, z0, x1, z1], x, z) {
   return onHull.set(x0 + k * dx, z0 + k * dz)
 }
 
-/** trunks stop the boat and turn her aside */
-function fendOff() {
-  const c = Math.cos(ship.heading), s = Math.sin(ship.heading)
-  trunksNear(here.x, here.y, 6 + 0.5 * hull.length, (tree, dx, dz) => {
-    const trunk = TRUNK[tree.kind] * tree.size * 1.75, x = dx * c - dz * s, z = dx * s + dz * c
-    for (const part of shape.parts) {
-      const met = nearestOn(part, x, z), offX = met.x - x, offZ = met.y - z, far = Math.hypot(offX, offZ), reach = trunk + part[4]
-      if (far >= reach || far < 1e-4) continue
-      const nx = (offX * c + offZ * s) / far, nz = (offZ * c - offX * s) / far, armX = met.x * c + met.y * s, armZ = met.y * c - met.x * s, going = way.way, turning = way.turning
-      const eased = Math.min(reach - far, 0.3)
-      advanceSea(nx * eased, nz * eased, 0)
-      const into = going.x * nx + going.y * nz + turning * (armZ * nx - armX * nz)
-      if (into >= 0) continue
-      const hit = -into
-      way.push(nx * hit * 1.25, nz * hit * 1.25)
-      way.turn(turning + clamp((armZ * nx - armX * nz) * hit * 0.28 * Math.min(5.5 / shape.length, 1) ** 2, -1.6, 1.6))
-      if (hit > 0.8 && !bumped) {
-        bumped = 1
-        sound.crack(clamp(hit / 14, 0.08, 0.6))
-        shake(tree, hit)
-      }
+/** something solid and upright stops the boat and turns her aside; `dx`, `dz` say where it stands from her */
+function strike(dx, dz, girth, parts, tree) {
+  const c = Math.cos(ship.heading), s = Math.sin(ship.heading), x = dx * c - dz * s, z = dx * s + dz * c
+  for (const part of parts) {
+    const met = nearestOn(part, x, z), offX = met.x - x, offZ = met.y - z, far = Math.hypot(offX, offZ), reach = girth + part[4]
+    if (far >= reach || far < 1e-4) continue
+    const nx = (offX * c + offZ * s) / far, nz = (offZ * c - offX * s) / far, armX = met.x * c + met.y * s, armZ = met.y * c - met.x * s, going = way.way, turning = way.turning
+    const eased = Math.min(reach - far, 0.3)
+    advanceSea(nx * eased, nz * eased, 0)
+    const into = going.x * nx + going.y * nz + turning * (armZ * nx - armX * nz)
+    if (into >= 0) continue
+    const hit = -into
+    way.push(nx * hit * 1.25, nz * hit * 1.25)
+    way.turn(turning + clamp((armZ * nx - armX * nz) * hit * 0.28 * Math.min(5.5 / shape.length, 1) ** 2, -1.6, 1.6))
+    if (hit > 0.8 && !bumped) {
+      bumped = 1
+      sound.crack(clamp(hit / 14, 0.08, 0.6))
+      if (tree) shake(tree, hit)
     }
+  }
+}
+
+const KNEE = 0.19, LOG = { half: 3.1, girth: 0.24, every: 0.8 }
+function fendOff() {
+  const reach = 6 + 0.5 * hull.length, low = shape.parts.slice(0, 1)
+  trunksNear(here.x, here.y, reach, (tree, dx, dz) => strike(dx, dz, TRUNK[tree.kind] * tree.size * 1.75, shape.parts, tree))
+  kneesNear(here.x, here.y, reach, (knee, dx, dz) => { if (knee.y + knee.size > 0) strike(dx, dz, KNEE * knee.size, low) })
+  logsNear(here.x, here.y, reach, (log, dx, dz) => {
+    const c = Math.cos(log.turn) * log.size, s = Math.sin(log.turn) * log.size
+    for (let along = -LOG.half; along <= LOG.half; along += LOG.every) strike(dx + along * c, dz - along * s, LOG.girth * log.size, low)
   })
 }
 
@@ -420,7 +429,7 @@ let fitted = () => {}
 async function begin() {
   const swamp = createSwamp({ renderer, scene }), air = createAir(renderer, swamp.sun), toBoat = new THREE.Matrix4()
   fitted = () => {
-    swamp.water.fit(hull, shape)
+    swamp.fit(hull, shape)
     heading = ship.heading
     last = performance.now()
   }
@@ -461,29 +470,39 @@ async function begin() {
     if (vessel.wrecked) fate.textContent = howSheWasLost()
   }
 
+  let drowned = false
+  function goUnder(height) {
+    if (height < 0 === drowned || Math.abs(height) < 0.03) return
+    drowned = height < 0
+    spray.points.visible = !drowned
+    if (!aboard) sound.splash(drowned ? 0.5 : 0.35)
+  }
+
   const frame = dt => {
     if (dt > 0) advance(dt)
     controls.target.y = damp(controls.target.y, lookedAt() + boat.position.y, 6, dt || 0.016)
     camera.position.x -= aside.x
     camera.position.z -= aside.y
     if (framing.closest) controls.minDistance = framing.closest(speck.subVectors(camera.position, controls.target).normalize())
+    controls.maxPolarAngle = framing.depths ? Math.max(LEVEL, Math.acos(clamp((bedUnder(camera.position) - controls.target.y) / camera.position.distanceTo(controls.target), -0.95, 0))) : LEVEL
     controls.update()
     roundTrunks(dt || 0.016)
-    camera.position.y = Math.max(camera.position.y, 0.3, groundAt(here.x + camera.position.x, here.y + camera.position.z) + 0.35)
+    camera.position.y = Math.max(camera.position.y, framing.depths ? -Infinity : 0.3, bedUnder(camera.position))
     camera.lookAt(controls.target)
     camera.updateMatrixWorld()
     if (aboard) helm.update(dt, dt > 0)
     const eye = aboard ? helm.camera : camera
     eye.getWorldDirection(speck)
     ahead.set(speck.x, speck.z).setLength(24)
+    goUnder(eye.position.y)
     vessel.sound(eye)
     toBoat.copy(vessel.model.matrixWorld).invert()
     renderer.toneMappingExposure = EXPOSURE * (vessel.exposure ?? 1)
     const blown = shape.fan && ship.running ? ship.revs ** 1.5 : 0
     swamp.update(dt, here, ahead, { heading: ship.heading, pace: way.way.length(), blown }, toBoat, eye.position)
-    swamp.water.reflect(eye, touchFirst ? 0.4 : 0.6)
+    if (!drowned) swamp.water.reflect(eye, touchFirst ? 0.4 : 0.6)
     air.draw(scene, eye, { here, time: t })
-    chorus(paused ? 0 : dt, (shape.fan ? lerp(1, 0.25, smoothstep(blown, 0.03, 0.46)) : shape.motor ? 0.6 : 1) * (aboard ? 1 - 0.75 * (vessel.enclosed ?? 0) : 1))
+    chorus(paused ? 0 : dt, (shape.fan ? lerp(1, 0.25, smoothstep(blown, 0.03, 0.46)) : shape.motor ? 0.6 : 1) * (aboard ? 1 - 0.75 * (vessel.enclosed ?? 0) : drowned ? 0.2 : 1))
     if (!onDrawn) return
     holdPicture()
     changing = true

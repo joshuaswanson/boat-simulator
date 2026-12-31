@@ -12,21 +12,24 @@ const OWN = {
   yellowsub: { cruises: 2.6 }, vaka: { cruises: 1.8, apart: 2.35, backs: false }, longship: { cruises: 2.4, backs: false, limbs: [[-5, -5.0, -5, 5.0, 0.5], [4.5, -5.0, 4.5, 5.0, 0.5]] },
 }
 
-function atWaterline({ half, columns, rows, bottom, top }) {
-  const row = clamp(-bottom / (top - bottom), 0, 1) * (rows - 1), low = Math.floor(row), high = Math.min(low + 1, rows - 1)
+function atHeight({ half, columns, rows, bottom, top }, height) {
+  const row = clamp((height - bottom) / (top - bottom), 0, 1) * (rows - 1), low = Math.floor(row), high = Math.min(low + 1, rows - 1)
   return Array.from({ length: PLACES_ALONG }, (_, k) => {
     const at = k / (PLACES_ALONG - 1) * (columns - 1), i = Math.floor(at), j = Math.min(i + 1, columns - 1), across = r => lerp(half[r * columns + i], half[r * columns + j], at - i)
     return lerp(across(low), across(high), row - low)
   })
 }
 
+const RAILS = Array.from({ length: 9 }, (_, i) => i / 8)
+const broadest = (hull, heights) => heights.map(height => atHeight(hull, height)).reduce((most, widths) => most.map((wide, k) => Math.max(wide, widths[k])))
+
 /** what the swamp needs to know of a boat: her shape at the water, what trunks can strike, and how she is handled among them */
 export function measure(name, hull, origin) {
   const { cruises, body: slab, apart = 0, limbs = [], backs = true, fan = false, motor = false, slides = false, flies = false, effort } = OWN[name]
-  const stern = slab ? slab[0] : origin, length = slab ? slab[1] - slab[0] : hull.length, body = slab ? Array(PLACES_ALONG).fill(slab[2]) : atWaterline(hull), wide = Math.max(...body)
+  const stern = slab ? slab[0] : origin, length = slab ? slab[1] - slab[0] : hull.length, all = slab && Array(PLACES_ALONG).fill(slab[2]), body = all ?? atHeight(hull, 0), wide = Math.max(...body)
   const broad = Math.max(wide, ...hull.half) + apart, ends = Math.min(0.75 * broad, 0.4 * length)
   return {
-    stern, length, body, wide, apart, cruises, backs, fan, motor, slides, flies, effort, broad: Math.max(broad, ...limbs.map(limb => limb[3])),
+    stern, length, body, wide, floating: all ?? broadest(hull, [0, 0.08, 0.16]), outline: all ?? broadest(hull, RAILS.map(share => share * hull.top)), apart, cruises, backs, fan, motor, slides, flies, effort, broad: Math.max(broad, ...limbs.map(limb => limb[3])),
     draught: -hull.bottom, creeps: Math.min(cruises, 3.1), swings: Math.min(0.7, 5 / length), looks: 7.1 + 0.35 * length,
     parts: [[stern + ends, 0, stern + length - ends, 0, broad], ...limbs],
   }

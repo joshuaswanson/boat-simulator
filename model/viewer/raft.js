@@ -225,6 +225,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       ship.heading = heading
       this.renew()
     },
+    release() { pond.still() },
     renew() {
       wreckage.gather()
       for (const piece of Object.values(pieces)) piece.adrift = false

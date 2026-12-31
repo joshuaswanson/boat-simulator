@@ -5,13 +5,14 @@ import { breaker } from './breaker.js'
 import { LENGTH, MIDDLE, OAR, ROWLOCK, beamAt, buildClinker, holdsUntil, hullHalf, damp as soaked, railAt, tables } from './clinker.js'
 import { Dinghy } from './dinghy.js'
 import { createMirror } from './mirror.js'
+import { swungIn } from './oar-room.js'
 import { createPond } from './pond.js'
 import { createWash, seenHeight, weather } from './sea.js'
 import { rainfall } from './weather.js'
 import { createWreckage } from './wreckage.js'
 
 const { clamp, damp, lerp, smootherstep, smoothstep } = THREE.MathUtils
-const DRIVE = 0.42
+const DRIVE = 0.42, TRAILS = -1.42
 const SECONDS_BEFORE_ANOTHER = 3
 const HARD = 1.7
 const STRIKES = Array.from({ length: 12 }, (_, i) => LENGTH * (i + 0.5) / 12).flatMap(x => [0.1, 0.24, 0.4].flatMap(y => [-1, 1].map(side => {
@@ -42,9 +43,13 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     drips = drips.filter(drip => drip.wait > 0)
     ship.oars.forEach((oar, i) => {
       if (oar.lost) return
-      const group = clinker.oars[i], { side, phase } = oar, driving = phase < DRIVE, working = driving && Math.abs(oar.effort) > 0.08, u = driving ? phase / DRIVE : (phase - DRIVE) / (1 - DRIVE), eased = (1 - Math.cos(Math.PI * u)) / 2
+      const group = clinker.oars[i], { side, phase } = oar, driving = phase < DRIVE, working = driving && Math.abs(oar.effort) > 0.08 && (oar.aft ?? 0) < 0.15, u = driving ? phase / DRIVE : (phase - DRIVE) / (1 - DRIVE), eased = (1 - Math.cos(Math.PI * u)) / 2
       const reach = smoothstep(ship.upright, 0.2, 0.6) * (1 - ship.swamped)
-      const travelled = lerp(driving ? eased : 1 - eased, driving ? 1 - eased : eased, oar.backing), swing = lerp(-0.5, lerp(0.62, -0.5, travelled), reach)
+      oar.aft = swungIn(oar.aft ?? 0, dt, ship, boat, 3, (share, k, point) => {
+        const far = OAR.outboard * (0.5 + 0.25 * k)
+        return point.set(ROWLOCK.x - MIDDLE + far * Math.sin(TRAILS * share), ROWLOCK.y, side * (ROWLOCK.z + far * Math.cos(TRAILS * share)))
+      })
+      const travelled = lerp(driving ? eased : 1 - eased, driving ? 1 - eased : eased, oar.backing), swing = lerp(lerp(-0.5, lerp(0.62, -0.5, travelled), reach), TRAILS, oar.aft)
       boat.localToWorld(blade.set(ROWLOCK.x - MIDDLE + 1.35 * Math.sin(swing), ROWLOCK.y, side * (ROWLOCK.z + 1.35 * Math.cos(swing))))
       const surface = seenHeight(blade.x, blade.z), above = working ? lerp(0.12, -0.06, Math.min(Math.sin(Math.PI * u) * 3, 1)) : 0.12 + 0.1 * Math.sin(Math.PI * u)
       const dip = lerp(0.55 * clamp(ship.upright * 2.5, -1, 1), Math.asin(clamp((blade.y - surface - above) / (OAR.outboard - 0.25), -0.38, 0.6)), reach)

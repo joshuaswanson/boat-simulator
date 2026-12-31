@@ -5,6 +5,7 @@ import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
 import { createField } from './field.js'
 import { createMirror } from './mirror.js'
+import { swungIn } from './oar-room.js'
 import { createPond } from './pond.js'
 import { LOOSE, createCargo } from './raft-cargo.js'
 import { DRIVE, Raft } from './raft-motion.js'
@@ -17,7 +18,7 @@ import { rainfall } from './weather.js'
 import { createWreckage } from './wreckage.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
-const SECONDS_BEFORE_ANOTHER = 4, SWING = 0.42, BLADE = 1.72
+const SECONDS_BEFORE_ANOTHER = 4, SWING = 0.42, TRAILS = -1.45, BLADE = 1.72
 const SAIL_HOLDS = 190, OAR_HOLDS = [9, 16], HANGS = 0.21
 const HUNG = { oarport: 'port', bladeport: 'port', oarstar: 'starboard', bladestar: 'starboard', wire: 'lantern', tin: 'lantern', glass: 'lantern', flame: 'lantern', canvas: 'sail', spar: 'sail', sparlash: 'sail' }
 
@@ -66,8 +67,13 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     const { phase } = ship, driving = phase < DRIVE, u = driving ? phase / DRIVE : (phase - DRIVE) / (1 - DRIVE), eased = (1 - Math.cos(Math.PI * u)) / 2
     for (const oar of ship.oars) {
       if (oar.lost) continue
-      const { side } = oar, group = side > 0 ? hung.starboard : hung.port, working = Math.abs(oar.effort) > 0.07
-      const swept = working ? lerp(driving ? 1 - eased : eased, driving ? eased : 1 - eased, oar.backing) : 0.62, swing = SWING * (2 * swept - 1)
+      const { side } = oar, group = side > 0 ? hung.starboard : hung.port
+      oar.aft = swungIn(oar.aft ?? 0, dt, ship, boat, 3, (share, k, point) => {
+        const far = OAR.outboard * (0.5 + 0.25 * k)
+        return point.set(THOLE.x + far * Math.sin(TRAILS * share), THOLE.y, side * (THOLE.z + far * Math.cos(TRAILS * share)))
+      })
+      const working = Math.abs(oar.effort) > 0.07 && oar.aft < 0.15
+      const swept = working ? lerp(driving ? 1 - eased : eased, driving ? eased : 1 - eased, oar.backing) : 0.62, swing = lerp(SWING * (2 * swept - 1), TRAILS, oar.aft)
       boat.localToWorld(point.set(THOLE.x + 2.1 * Math.sin(swing), THOLE.y, side * (THOLE.z + 2.1 * Math.cos(swing))))
       const above = working && driving ? lerp(0.16, -0.12, Math.min(Math.sin(Math.PI * u) * 2.6, 1)) : 0.17 + 0.12 * Math.sin(Math.PI * u)
       const dip = ship.upright > 0.3 ? Math.asin(clamp((point.y - seenHeight(point.x, point.z) - above) / 2.1, -0.24, 0.52)) : 0.4

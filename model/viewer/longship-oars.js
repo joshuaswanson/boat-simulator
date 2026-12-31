@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { breadth } from './longship-plan.js'
 import { OARPORTS } from './longship/gear.js'
+import { swungIn } from './oar-room.js'
 import { seenHeight } from './sea.js'
 
 const { damp, lerp, smoothstep, smootherstep } = THREE.MathUtils
@@ -42,16 +43,22 @@ export function createOars(skins, splash) {
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   const oars = OARPORTS.map(([x, y, z, side]) => {
     const widens = Math.atan2(breadth(x - 3.4, y) - breadth(x, y), 3.4)
-    return { x, y, z, side, trailed: -Math.PI / 2 + 0.20 + Math.max(widens, -0.1), late: 0.022 * (Math.random() - 0.5), reach: 0.94 + 0.1 * Math.random(), dip: Math.asin((y - TRAILED_AT) / WETTED), was: 0 }
+    return { x, y, z, side, trailed: -Math.PI / 2 + 0.20 + Math.max(widens, -0.1), along: -Math.PI / 2 + 0.03 + Math.max(widens, -0.1), late: 0.022 * (Math.random() - 0.5), reach: 0.94 + 0.1 * Math.random(), dip: Math.asin((y - TRAILED_AT) / WETTED), was: 0 }
   })
+
+  const sides = [...new Set(oars.map(({ side }) => side))].map(side => ({ side, oars: oars.filter(oar => oar.side === side), aft: 0 }))
 
   return {
     mesh,
     update(dt, ship) {
-      const { matrixWorld } = mesh.parent, plying = smoothstep(ship.rowing, 0.05, 0.9)
+      const { matrixWorld } = mesh.parent, rowing = smoothstep(ship.rowing, 0.05, 0.9)
       up.setFromMatrixColumn(matrixWorld, 1)
+      for (const bank of sides) bank.aft = swungIn(bank.aft, dt, ship, mesh.parent, 3 * bank.oars.length, (share, k, point) => {
+        const { x, y, z, side, trailed, along } = bank.oars[Math.floor(k / 3)], angle = lerp(lerp(trailed, 0, rowing), along, share), far = OUTBOARD * (0.5 + 0.25 * (k % 3))
+        return point.set(x + far * Math.sin(angle), y, z + side * far * Math.cos(angle))
+      })
       oars.forEach((oar, i) => {
-        const phase = (ship.stroke + oar.late + 1) % 1, angle = lerp(oar.trailed, swing(phase) * oar.reach, plying), under = immersed(phase)
+        const { aft } = sides.find(({ side }) => side === oar.side), plying = rowing * (1 - smoothstep(aft, 0.02, 0.3)), phase = (ship.stroke + oar.late + 1) % 1, angle = lerp(lerp(oar.trailed, swing(phase) * oar.reach, plying), oar.along, smoothstep(aft, 0, 1)), under = immersed(phase)
         const aim = dip => out.set(Math.sin(angle) * Math.cos(dip), -Math.sin(dip), oar.side * Math.cos(angle) * Math.cos(dip))
         aim(oar.dip)
         blade.set(oar.x, oar.y, oar.z).addScaledVector(out, WETTED)

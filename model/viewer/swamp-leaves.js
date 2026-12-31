@@ -9,6 +9,12 @@ function page(width, height) {
   return canvas.getContext('2d', { willReadFrequently: true })
 }
 
+/** a texture whose pixels are let go once the graphics card has them */
+function handedOver(map) {
+  map.onUpdate = () => { map.image.data = null }
+  return map
+}
+
 /** a picture whose clear parts carry its average colour, so that leaves keep their hue at their edges */
 function picture(pen, { repeats = false, colour = true } = {}) {
   const { width, height } = pen.canvas, { data } = pen.getImageData(0, 0, width, height), mean = [0, 0, 0]
@@ -21,9 +27,10 @@ function picture(pen, { repeats = false, colour = true } = {}) {
   for (let i = 0; i < data.length; i += 4) if (data[i + 3] < 40) for (let k = 0; k < 3; k++) data[i + k] = mean[k] / total
   const map = new THREE.DataTexture(new Uint8Array(data.buffer), width, height)
   Object.assign(map, { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8, needsUpdate: true })
+  Object.assign(pen.canvas, { width: 0, height: 0 })
   if (colour) map.colorSpace = THREE.SRGBColorSpace
   if (repeats) map.wrapS = map.wrapT = THREE.RepeatWrapping
-  return map
+  return handedOver(map)
 }
 
 const shade = (h, s, l) => `hsl(${h} ${s}% ${l}%)`
@@ -172,7 +179,7 @@ export function bark() {
     const map = new THREE.DataTexture(data, width, height)
     Object.assign(map, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8, needsUpdate: true })
     if (!k) map.colorSpace = THREE.SRGBColorSpace
-    return map
+    return handedOver(map)
   })
 }
 

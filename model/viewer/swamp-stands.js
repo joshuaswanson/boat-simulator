@@ -36,14 +36,14 @@ export function createOutlook() {
   return outlook
 }
 
-/** everything of one sort that stands within reach, drawn from a few shapes: what is in view first, then what only throws a shadow into it */
-export function stand(land, shapes, near, reach, most, { shadow = true, mirrored = true, fades = true, from = 0, round = 2, fine = 0, lies = item => item.y } = {}) {
+/** Everything of one sort that stands within reach, drawn from a few shapes: what is in view first, then what only throws a shadow into it. With `shades`, the height and width of each shape, those that throw shadows are looked for on their own, however far off they stand. */
+export function stand(land, shapes, near, reach, most, { shadow = true, mirrored = true, fades = true, from = 0, round = 2, fine = 0, shades = null, lies = item => item.y } = {}) {
   const sorts = shapes.map(parts => {
     const matrices = new THREE.InstancedBufferAttribute(new Float32Array(16 * most), 16), shown = fine ? new THREE.InstancedBufferAttribute(new Float32Array(most).fill(1), 1) : null, sort = { matrices, shown, seen: 0, close: 0, cast: 0, list: [] }
     sort.meshes = parts.map(({ geometry, material, depth, range, shade, twigs }) => {
       const mesh = new THREE.InstancedMesh(geometry, material, 1)
       mesh.instanceMatrix = matrices
-      Object.assign(mesh, { castShadow: shadow && !twigs, receiveShadow: true, frustumCulled: false, count: 0 })
+      Object.assign(mesh, { castShadow: shadow && !twigs && !shades, receiveShadow: true, frustumCulled: false, count: 0 })
       if (shown) geometry.setAttribute('shown', shown)
       if (depth) mesh.customDepthMaterial = depth
       if (!mirrored || twigs) mesh.layers.set(UNREFLECTED)
@@ -57,8 +57,38 @@ export function stand(land, shapes, near, reach, most, { shadow = true, mirrored
       land.add(mesh)
       return mesh
     })
+    if (shades) {
+      sort.throwing = new THREE.InstancedBufferAttribute(new Float32Array(16 * most), 16)
+      sort.casters = parts.filter(({ twigs }) => !twigs).map(({ geometry, material, depth, range, shade }) => {
+        const mesh = new THREE.InstancedMesh(geometry, material, 1), [first, many] = shade ?? range ?? [0, Infinity]
+        mesh.instanceMatrix = sort.throwing
+        Object.assign(mesh, { castShadow: true, frustumCulled: false, count: 0 })
+        if (depth) mesh.customDepthMaterial = depth
+        mesh.onBeforeRender = () => { mesh.count = 0 }
+        mesh.onBeforeShadow = () => {
+          mesh.count = sort.thrown
+          geometry.setDrawRange(first, many)
+        }
+        land.add(mesh)
+        return mesh
+      })
+    }
     return sort
   })
+  const throwShadows = (shade, baseX, baseZ) => {
+    for (const sort of sorts) sort.thrown = 0
+    near(shade.middle.x, shade.middle.y, shade.reach, (item, dx, dz) => {
+      const sort = sorts[item.kind], { tall, wide } = shades[item.kind]
+      if (sort.thrown === most || !shade.reaches(dx, dz, tall * item.size + item.y, wide * item.size)) return
+      place.compose(at.set(shade.middle.x + dx - baseX, item.y, shade.middle.y + dz - baseZ), turn.setFromAxisAngle(UP, item.turn), size.setScalar(item.size)).toArray(sort.throwing.array, 16 * sort.thrown++)
+    })
+    for (const { throwing, thrown, casters } of sorts) {
+      throwing.clearUpdateRanges()
+      throwing.addUpdateRange(0, 16 * thrown)
+      throwing.needsUpdate = true
+      for (const mesh of casters) mesh.visible = thrown > 0
+    }
+  }
   const seen = [], unseen = []
   return {
     sorts,
@@ -71,13 +101,14 @@ export function stand(land, shapes, near, reach, most, { shadow = true, mirrored
         sort.list.push({ item, x: x + dx - baseX, z: z + dz - baseZ, grown: Math.max(grown, 1e-3) })
       })
     },
-    arrange(outlook, throws) {
+    arrange(outlook, shade, baseX, baseZ) {
+      if (shades) throwShadows(shade, baseX, baseZ)
       for (const sort of sorts) {
         seen.length = unseen.length = 0
         for (const one of sort.list) {
           one.far = Math.hypot(one.x - outlook.x, one.z - outlook.z)
           if (outlook.holds(one.x, one.z, round * one.grown)) seen.push(one)
-          else if (shadow && throws(one.x, one.z)) unseen.push(one)
+          else if (shadow && !shades && shade.reaches(one.x + baseX - shade.middle.x, one.z + baseZ - shade.middle.y, 3, 2)) unseen.push(one)
         }
         if (fine || seen.length > most) seen.sort((a, b) => a.far - b.far)
         sort.seen = Math.min(seen.length, most)

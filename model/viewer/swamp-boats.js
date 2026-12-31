@@ -3,11 +3,11 @@ import { advanceSea } from './sea.js'
 
 const { clamp, lerp } = THREE.MathUtils
 const PLACES_ALONG = 64
-/** `cruises` in m/s; `limbs` are what reaches out beyond the hull, from one end to the other with its thickness; `folds` when those are oars, which can be drawn in; `backs` is false for what cannot go astern; `draught` is given where something reaches below the hull; `effort` is how hard she is driven here, where that differs from the open sea */
+/** `cruises` in m/s; `limbs` are what reaches out beyond the hull, from one end to the other with its thickness; `folds` when those are oars, which can be drawn in; `backs` is false for what cannot go astern; `dives` for what can go under even here; `draught` is given where something reaches below the hull; `effort` is how hard she is driven here, where that differs from the open sea */
 const OWN = {
   kayak: { cruises: 1.6 }, rowboat: { cruises: 1.6, effort: 0.85, folds: true, limbs: [[0, -1.7, 0, 1.7, 0.35]] }, raft: { cruises: 1.1, effort: 0.85, folds: true, body: [-2.5, 2.7, 1.4], limbs: [[-0.9, -3.0, -0.9, 3.0, 0.3]] }, pedalboat: { cruises: 1.3 },
   jetski: { cruises: 6.5, motor: true, backs: false }, airboat: { cruises: 7.3, fan: true, motor: true, slides: true, backs: false }, speedboat: { cruises: 6.0, motor: true },
-  submersible: { cruises: 1.0, draught: 2.12 }, seaplane: { cruises: 3.6, flies: true, fan: true, motor: true, backs: false, effort: 0.34, body: [-3.85, 4.35, 0.42], apart: 1.45, limbs: [[0.4, -7.1, 0.4, 7.1, 0.9]] },
+  submersible: { cruises: 1.0, draught: 2.12, dives: true }, seaplane: { cruises: 3.6, flies: true, fan: true, motor: true, backs: false, effort: 0.34, body: [-3.85, 4.35, 0.42], apart: 1.45, limbs: [[0.4, -7.1, 0.4, 7.1, 0.9]] },
   stocherkahn: { cruises: 1.4 }, gondola: { cruises: 1.6 }, landingcraft: { cruises: 3.6, motor: true }, sailboat: { cruises: 2.5, motor: true, backs: false }, motorlifeboat: { cruises: 4.2, motor: true },
   yellowsub: { cruises: 2.6 }, vaka: { cruises: 1.8, apart: 2.35, backs: false }, longship: { cruises: 2.4, backs: false, folds: true, limbs: [[-5, -5.0, -5, 5.0, 0.5], [4.5, -5.0, 4.5, 5.0, 0.5]] },
 }
@@ -25,11 +25,11 @@ const broadest = (hull, heights) => heights.map(height => atHeight(hull, height)
 
 /** what the swamp needs to know of a boat: her shape at the water, what trunks can strike, and how she is handled among them */
 export function measure(name, hull, origin) {
-  const { cruises, body: slab, apart = 0, limbs = [], backs = true, fan = false, motor = false, slides = false, flies = false, folds = false, effort, draught = -hull.bottom } = OWN[name]
+  const { cruises, body: slab, apart = 0, limbs = [], backs = true, fan = false, motor = false, slides = false, flies = false, folds = false, dives = false, effort, draught = -hull.bottom } = OWN[name]
   const stern = slab ? slab[0] : origin, length = slab ? slab[1] - slab[0] : hull.length, all = slab && Array(PLACES_ALONG).fill(slab[2]), body = all ?? atHeight(hull, 0), wide = Math.max(...body)
   const broad = Math.max(wide, ...hull.half) + apart, ends = Math.min(0.75 * broad, 0.4 * length)
   return {
-    stern, length, body, wide, floating: all ?? broadest(hull, [0, 0.08, 0.16]), outline: all ?? broadest(hull, RAILS.map(share => share * hull.top)), apart, cruises, backs, fan, motor, slides, flies, folds, effort, broad: Math.max(broad, ...limbs.map(limb => limb[3])), hullWide: broad,
+    stern, length, body, wide, floating: all ?? broadest(hull, [0, 0.08, 0.16]), outline: all ?? broadest(hull, RAILS.map(share => share * hull.top)), apart, cruises, backs, fan, motor, slides, flies, folds, dives, effort, broad: Math.max(broad, ...limbs.map(limb => limb[3])), hullWide: broad,
     draught, creeps: Math.min(cruises, 3.1), swings: Math.min(0.7, 5 / length), looks: 7.1 + 0.35 * length,
     parts: [[stern + ends, 0, stern + length - ends, 0, broad], ...limbs],
   }

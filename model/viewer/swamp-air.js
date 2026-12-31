@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { BEYOND } from './swamp-shade.js'
 import { SUNWARD } from './swamp-sky.js'
 
 /** a coarse point's middle lies where four fine points meet, and every pass has to pick the same one */
@@ -20,7 +21,7 @@ export function markCover(whole) {
 }
 
 /** draws the scene with the mist that hangs in it, lit wherever the sun comes through the trees */
-export function createAir(renderer, sun) {
+export function createAir(renderer, sun, canopy) {
   const size = new THREE.Vector2(), scene = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   quad.frustumCulled = false
   scene.add(quad)
@@ -29,11 +30,11 @@ export function createAir(renderer, sun) {
   const beams = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }))
   const march = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false, vertexShader: full,
-    uniforms: { uDepth: { value: picture.depthTexture }, uShade: { value: null }, uToShade: { value: sun.shadow.matrix }, uBack: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uSunward: { value: SUNWARD }, uHere: { value: new THREE.Vector2() }, uTime: { value: 0 }, uFrame: { value: 0 } },
+    uniforms: { uDepth: { value: picture.depthTexture }, uShade: { value: sun.shadow.map.texture }, uToShade: { value: sun.shadow.matrix }, uCanopy: { value: canopy.shadow.map.texture }, uToCanopy: { value: canopy.shadow.matrix }, uBack: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uSunward: { value: SUNWARD }, uHere: { value: new THREE.Vector2() }, uTime: { value: 0 }, uFrame: { value: 0 } },
     fragmentShader: /* glsl */`${DEPTH_AT}
-      #include <packing>
-      uniform sampler2D uDepth, uShade;
-      uniform mat4 uToShade, uBack;
+      ${BEYOND}
+      uniform sampler2D uDepth, uShade, uCanopy;
+      uniform mat4 uToShade, uToCanopy, uBack;
       uniform vec3 uEye, uSunward;
       uniform vec2 uHere;
       uniform float uTime, uFrame;
@@ -57,9 +58,9 @@ export function createAir(renderer, sun) {
           vec3 p = uEye + way * s;
           vec4 shade = uToShade * vec4(p, 1.0);
           vec3 in_ = shade.xyz / shade.w;
-          vec2 inside = min(in_.xy, 1.0 - in_.xy);
-          float lit = 0.45;
-          if (min(inside.x, inside.y) > 0.0) lit = mix(0.45, step(in_.z - 0.0012, unpackRGBAToDepth(texture2D(uShade, in_.xy))), smoothstep(0.0, 0.08, min(inside.x, inside.y)));
+          float beyond = beyond_(in_.xy), lit = 0.0;
+          if (beyond < 1.0) lit = step(in_.z - 0.0012, texture2D(uShade, in_.xy).r);
+          if (beyond > 0.0) { vec4 over = uToCanopy * vec4(p, 1.0); lit = mix(lit, step(over.z - 0.005, texture2D(uCanopy, over.xy).r), beyond); }
           vec3 land = vec3(p.x + uHere.x, p.y, p.z + uHere.y);
           float wisps = drift_(land * vec3(0.10, 0.5, 0.10) + uTime * vec3(0.05, 0.0, 0.03)) * 0.65 + drift_(land * vec3(0.31, 1.3, 0.31) - uTime * vec3(0.04, 0.02, 0.0)) * 0.35;
           float thick = 0.0016 + 0.050 * exp(-max(p.y, 0.0) * 1.5) * smoothstep(0.50, 0.88, wisps) + 0.0062 * exp(-max(p.y, 0.0) * 0.10);
@@ -179,7 +180,6 @@ export function createAir(renderer, sun) {
       renderer.clear()
       renderer.render(world, camera)
       const { uniforms } = march
-      uniforms.uShade.value = sun.shadow.map.texture
       uniforms.uBack.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert()
       uniforms.uEye.value.setFromMatrixPosition(camera.matrixWorld)
       uniforms.uHere.value.copy(here)

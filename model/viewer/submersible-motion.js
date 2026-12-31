@@ -3,7 +3,7 @@ import { DEEPEST, SKIDS, breadth } from './submersible-plan.js'
 import { Submarine } from './submarine-motion.js'
 
 const { clamp, damp, smoothstep } = THREE.MathUtils
-const STILL = 1e-4, GATHERS = 0.16, FASTEST_FALL = 75, SLOWS_WITHIN = 0.30, TOUCHES_AT = 0.22, FLIES_AT = 0.85
+const STILL = 1e-4, GATHERS = 0.16, FASTEST_FALL = 75, SLOWS_WITHIN = 0.30, TOUCHES_AT = 0.22, FLIES_AT = 0.85, SKIMS_AT = 0.12
 const BODY = [{ x: 3.35, r: 1.35 }, { x: 2.3, r: 1.55 }, { x: -0.4, r: 1.6 }, { x: -2.6, r: 1.3 }], STANDS_OFF = 3.8, TOURS_WITHIN = 12
 const UNHURRIED = 0.22, BACKS_AWAY = -0.35
 
@@ -46,6 +46,12 @@ export class Submersible extends Submarine {
 
   autopilot() { return this.touring ? clamp(this.bend * Math.abs(this.speed) / this.spec.turn.sharpest, -1, 1) : super.autopilot() }
 
+  /** how far she can go down before her skids stand on the bed of shallow water */
+  get roomBelow() {
+    const c = Math.cos(this.heading), s = Math.sin(this.heading)
+    return Math.max(Math.min(...BODY.map(({ x }) => -this.bed(x * c, -x * s))) + SKIDS, 0)
+  }
+
   lookAround(dt) {
     const { floor, touring } = this
     if (touring) this.bend = floor.tour.steer(dt, ...floor.whereabouts, this.heading)
@@ -64,16 +70,16 @@ export class Submersible extends Submarine {
 
   changeDepth(dt) {
     const { floods, blows, hidden } = this.spec.dives, { order, deep, floor } = this, before = this.ballast
-    const flying = FLIES_AT * smoothstep(Math.max(Math.abs(this.speed) * 3, Math.abs(this.push) * 1.4, Math.abs(this.rudder)), 0.12, 0.7), bottom = this.nearFloor ? floor.shallowestUnder(this.heading) + SKIDS : DEEPEST
-    const wanted = Math.min(order >= DEEPEST ? Infinity : order, bottom - flying), need = wanted - deep
+    const flying = FLIES_AT * smoothstep(Math.max(Math.abs(this.speed) * 3, Math.abs(this.push) * 1.4, Math.abs(this.rudder)), 0.12, 0.7), bottom = this.nearFloor ? floor.shallowestUnder(this.heading) + SKIDS : this.bed ? this.roomBelow : DEEPEST
+    const wanted = Math.min(order >= DEEPEST ? Infinity : order, bottom - (this.bed ? Math.min(SKIMS_AT, bottom) : flying)), need = wanted - deep
     this.ballast = order > 0 ? Math.min(this.ballast + dt / floods, 1) : deep < hidden[1] ? Math.max(this.ballast - dt / blows, 0) : this.ballast
     this.venting = clamp((this.ballast - before) / Math.max(dt, 1e-3) * floods, 0, 1)
     this.blowing = clamp((before - this.ballast) / Math.max(dt, 1e-3) * blows, 0, 1)
     const fastest = Math.min(1.2 + GATHERS * deep, FASTEST_FALL, TOUCHES_AT + SLOWS_WITHIN * Math.abs(need)) * (need > 0 ? this.ballast ** 2 : 1)
     this.sinking = damp(this.sinking, clamp(need * 1.2, -fastest, fastest), 1.6, dt)
     const next = Math.max(deep + this.sinking * dt, 0), held = Math.min(next, bottom)
-    this.touched = held < next && !this.landed ? Math.max(this.sinking, 0.05) : 0
-    this.landed = bottom - held < 0.02
+    this.touched = this.nearFloor && held < next && !this.landed ? Math.max(this.sinking, 0.05) : 0
+    this.landed = this.nearFloor && bottom - held < 0.02
     if (held < next || held === 0) this.sinking = held === 0 ? Math.max(this.sinking, 0) : Math.min(this.sinking, 0)
     this.deep = held
     this.above = this.nearFloor ? bottom - held : Infinity

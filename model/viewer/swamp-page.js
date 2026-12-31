@@ -18,6 +18,8 @@ import { findWays, kneeGirth, postsOf, trunkGirth } from './swamp-ways.js'
 import { UNREFLECTED } from './swamp-water.js'
 import { createSwamp } from './swamp.js'
 import { createChorus } from './swamp-sounds.js'
+import { shadeByCanopy } from './swamp-shade.js'
+import { createGlow } from './glow.js'
 import { createAir, markCover } from './swamp-air.js'
 
 const EXPOSURE = 1.12, { clamp, damp, lerp, smoothstep } = THREE.MathUtils, UP = new THREE.Vector3(0, 1, 0)
@@ -27,6 +29,7 @@ renderer.toneMapping = THREE.NeutralToneMapping
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = touchFirst ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap
 if (!touchFirst) softenShadows()
+shadeByCanopy()
 document.body.prepend(renderer.domElement)
 weather.sheltered = true
 settling.uSettling.value = 1
@@ -68,7 +71,7 @@ scene.add(spray.points)
 let { name: berthed, framing, vessel, ship, helm, hull, boat, shape, way } = await hire(arrival?.boat ?? FIRST)
 scene.add(vessel.root)
 
-const LEVEL = 1.53, OFF_THE_BED = 0.35, bedUnder = at => bankAt(here.x + at.x, here.y + at.z) + OFF_THE_BED
+const SINKS_FROM_SIGHT = 0.5, LEVEL = 1.53, OFF_THE_BED = 0.35, bedUnder = at => bankAt(here.x + at.x, here.y + at.z) + OFF_THE_BED
 const controls = new OrbitControls(camera, renderer.domElement)
 Object.assign(controls, { enableDamping: true, dampingFactor: 0.06, enablePan: false, maxPolarAngle: LEVEL })
 const FITS = 1.05, BEHIND = new THREE.Vector3(-0.886, 0.148, 0.380), lookedAt = () => Math.min(framing.target.y, 0.72 + 0.07 * hull.length)
@@ -150,7 +153,26 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => held.delete(e.code))
 addEventListener('blur', () => held.clear())
 document.body.classList.toggle('touch', touchFirst)
-again.addEventListener('click', () => { vessel.renew(); again.blur() })
+again.addEventListener('click', () => { vessel.renew(); depthDial.value = 0; fitDepthDial(); again.blur() })
+
+const depthDial = document.querySelector('#depth input'), depthLabel = document.querySelector('#depth output'), BARELY_UNDER = 0.25, DEEPEST_CHANNEL = 3.8
+const orderedDepth = () => Number(depthDial.value) < BARELY_UNDER ? 0 : Number(depthDial.value)
+function orderDepth() {
+  ship.order = orderedDepth()
+  depthLabel.textContent = ship.order ? `${ship.order.toFixed(1)} m` : 'Surface'
+}
+depthDial.addEventListener('input', orderDepth)
+for (const end of ['pointerup', 'change']) depthDial.addEventListener(end, () => {
+  depthDial.value = orderedDepth()
+  depthDial.blur()
+})
+/** the dial reaches down to where she stands on the bed of the channel, as deep as the water now is */
+function fitDepthDial() {
+  document.body.classList.toggle('dives', shape.dives)
+  if (!shape.dives) return
+  depthDial.max = (DEEPEST_CHANNEL + level.value - shape.draught).toFixed(2)
+  orderDepth()
+}
 
 const RISES = 1.1, STAGES = [[-1.0, 'Drought'], [-0.25, 'Low water'], [0.35, 'Normal water'], [1.1, 'High water'], [Infinity, 'Flood']]
 const dial = document.querySelector('#storm input'), stage = document.querySelector('#storm output')
@@ -163,6 +185,7 @@ function flood(dt) {
   level.value += clamp((wanted - before) * 2, -RISES, RISES) * dt
   if (Math.abs(wanted - level.value) > 0.005) return
   level.value = wanted
+  fitDepthDial()
   ways = findWays(shape)
   forget()
 }
@@ -345,7 +368,7 @@ function fendOff() {
   stiltsNear(here.x, here.y, reach, (post, dx, dz) => strike(dx, dz, post.girth, post.tall ? tall : low))
   kneesNear(here.x, here.y, reach, (knee, dx, dz) => { if (kneeGirth(knee)) strike(dx, dz, kneeGirth(knee), low) })
   logsNear(here.x, here.y, reach, (log, dx, dz) => postsOf(log, (x, z, girth) => strike(dx + x, dz + z, girth, low)))
-  driftwood?.near(here, reach, (log, dx, dz) => postsOf({ ...log, y: level.value }, (x, z, girth) => {
+  if (!(ship.deep > PASSES_BENEATH)) driftwood?.near(here, reach, (log, dx, dz) => postsOf({ ...log, y: level.value }, (x, z, girth) => {
     const into = strike(dx + x, dz + z, girth, low), far = Math.hypot(dx + x, dz + z) || 1
     if (into) driftwood.pushed(log, (dx + x) / far * into * 0.6, (dz + z) / far * into * 0.6, x, z)
   }))
@@ -357,7 +380,7 @@ function goWithTheFlow(dt) {
   advanceSea(flow.x * dt, flow.y * dt, 0)
 }
 
-const HOLDS_FAST = 9, WORKS_FREE = 0.5
+const PASSES_BENEATH = 0.9, HOLDS_FAST = 9, WORKS_FREE = 0.5
 /** shoal water holds her keel, and lets go only the way she came; only what slides on its belly can cross a bank */
 function takeTheGround(dt, backing) {
   const c = Math.cos(ship.heading), s = -Math.sin(ship.heading), { length, draught, slides } = shape
@@ -495,6 +518,8 @@ function castOff(heading) {
   ways = findWays(shape)
   forget()
   driven = shape.effort ?? 0.25
+  depthDial.value = 0
+  fitDepthDial()
   fitAction()
 }
 
@@ -548,7 +573,7 @@ const howSheWasLost = () => vessel.fate ?? (wentUnder() ? 'You sank' : ship.over
 let fitted = () => {}
 
 async function begin() {
-  const swamp = createSwamp({ renderer, scene }), air = createAir(renderer, swamp.sun), toBoat = new THREE.Matrix4()
+  const swamp = createSwamp({ renderer, scene }), air = createAir(renderer, swamp.sun, swamp.shade.canopy), glow = createGlow(renderer, { above: 2.2, strength: 0.16 }), toBoat = new THREE.Matrix4()
   driftwood = swamp.driftwood
   fitted = () => {
     swamp.fit(hull, shape)
@@ -606,7 +631,7 @@ async function begin() {
 
   const frame = dt => {
     if (dt > 0) advance(dt)
-    controls.target.y = damp(controls.target.y, lookedAt() + boat.position.y, 6, dt || 0.016)
+    controls.target.y = damp(controls.target.y, lookedAt() + Math.max(boat.position.y, -SINKS_FROM_SIGHT), 6, dt || 0.016)
     camera.position.x -= aside.x
     camera.position.z -= aside.y
     if (framing.closest) controls.minDistance = framing.closest(speck.subVectors(camera.position, controls.target).normalize())
@@ -619,7 +644,7 @@ async function begin() {
     if (aboard) helm.update(dt, dt > 0)
     const eye = aboard ? helm.camera : camera
     eye.getWorldDirection(speck)
-    ahead.set(speck.x, speck.z).setLength(24)
+    ahead.set(speck.x, speck.z).setLength(Math.max(20 - 0.5 * Math.hypot(eye.position.x, eye.position.z), 4))
     goUnder(eye.position.y)
     vessel.sound(eye)
     toBoat.copy(vessel.model.matrixWorld).invert()
@@ -628,6 +653,7 @@ async function begin() {
     swamp.update(dt, here, ahead, { heading: ship.heading, pace: way.way.length(), blown, aboard, spread: 0.45 * lerp(shape.length, 2 * shape.hullWide, Math.abs(Math.cos(Math.atan2(-eye.position.z, eye.position.x) - ship.heading))) }, toBoat, eye)
     if (!drowned) swamp.water.reflect(eye, touchFirst ? 0.4 : 0.6)
     air.draw(scene, eye, { here, time: t })
+    glow()
     chorus(paused ? 0 : dt, (shape.fan ? lerp(1, 0.25, smoothstep(blown, 0.03, 0.46)) : shape.motor ? 0.6 : 1) * (aboard ? 1 - 0.75 * (vessel.enclosed ?? 0) : drowned ? 0.2 : 1), swamp.rot.heard)
     if (!onDrawn) return
     holdPicture()

@@ -9,10 +9,11 @@ import { createClearing, createOutlook, stand } from './swamp-stands.js'
 import { UNREFLECTED, createWater } from './swamp-water.js'
 import { createMotes } from './swamp-motes.js'
 import { createDriftwood, flowAt } from './swamp-flow.js'
+import { createShade } from './swamp-shade.js'
 import { createHouse } from './swamp-house.js'
 import { carcassHide, createRot, growCarcass } from './swamp-rot.js'
 
-const UP = new THREE.Vector3(0, 1, 0), MOVED = 2, MOVED_FAR = 8, PLAIN_PADS = 16, FAR_TREES = 330, SHADED = 46, SHADOW = matchMedia('(pointer: coarse)').matches ? 2048 : 4096, SHADING_LEAVES = 0.55
+const UP = new THREE.Vector3(0, 1, 0), MOVED = 2, MOVED_FAR = 8, PLAIN_PADS = 16, FAR_TREES = 330, FINE = matchMedia('(pointer: coarse)').matches ? 2048 : 4096, SHADING_LEAVES = 0.55
 const place = new THREE.Matrix4(), at = new THREE.Vector3()
 
 function farTrees(land, material) {
@@ -81,7 +82,7 @@ export function createSwamp({ renderer, scene }) {
     { geometry: moss, material: looks.moss, depth: cast.moss },
   ])
   const water = createWater({ renderer, scene, ground, litter: maps.ground, ripple: ripples(), sunward: SUNWARD })
-  const forest = stand(land, near, trunksNear, NEAR_TREES[1] + 3, 260, { fades: false, round: 7, fine: 26 }), distant = farTrees(land, pictureTrees(renderer, kinds, maps)), clearing = createClearing(forest.sorts, kinds)
+  const forest = stand(land, near, trunksNear, NEAR_TREES[1] + 3, 260, { fades: false, round: 7, fine: 26, shades: kinds.map(({ tall, wide }) => ({ tall, wide })) }), distant = farTrees(land, pictureTrees(renderer, kinds, maps)), clearing = createClearing(forest.sorts, kinds)
   const bed = banks(land, looks.ground), motes = createMotes(), plain = (geometry, material) => [{ geometry, material }]
   const adrift = pad => Math.max(level.value, pad.bed + 0.02)
   const stands = [
@@ -95,35 +96,16 @@ export function createSwamp({ renderer, scene }) {
   stands.push(stand(land, [plain(growCarcass(), carcassHide())], indexed(carcasses), 34, 40, { mirrored: false, lies: adrift }))
   const driftwood = createDriftwood(land, growLog(), looks.timber), rot = createRot(land, water.ripples), house = createHouse(land), current = new THREE.Vector2()
   let t = 0
-  const sun = new THREE.DirectionalLight(0xffdca8, 7.0), side = new THREE.Vector3().crossVectors(UP, SUNWARD).normalize(), over = new THREE.Vector3().crossVectors(SUNWARD, side)
-  sun.castShadow = true
-  sun.shadow.mapSize.setScalar(SHADOW)
-  Object.assign(sun.shadow.camera, { left: -SHADED, right: SHADED, top: SHADED, bottom: -SHADED, near: 1, far: 190 })
-  Object.assign(sun.shadow, { bias: -0.00018, normalBias: 0.03, radius: 2.5 })
+  const sun = new THREE.DirectionalLight(0xffdca8, 7.0), bare = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide })
+  const shade = createShade({ renderer, sun, kinds, fine: FINE, casts: near.map(parts => parts.filter(({ twigs }) => !twigs).map(({ geometry, depth }) => ({ geometry, material: depth ?? bare }))) })
   scene.environment = surroundings(renderer, sky)
   scene.environmentIntensity = 0.78
   sky.uniforms.uDisc.value = 1
-  scene.add(sky.dome, land, water.mesh, motes.mesh, rot.mesh, sun, sun.target)
-  sun.layers.enable(UNREFLECTED)
-  const animals = createAnimals(land, water.ripples), last = new THREE.Vector2(Infinity, Infinity), lastFar = new THREE.Vector2(Infinity, Infinity), now = new THREE.Vector2(), base = new THREE.Vector2(), outlook = createOutlook(), middle = new THREE.Vector2(), seat = new THREE.Vector3()
+  scene.add(sky.dome, land, water.mesh, motes.mesh, rot.mesh, sun, sun.target, shade.canopy)
+  for (const light of [sun, shade.canopy]) light.layers.enable(UNREFLECTED)
+  const animals = createAnimals(land, water.ripples), last = new THREE.Vector2(Infinity, Infinity), lastFar = new THREE.Vector2(Infinity, Infinity), now = new THREE.Vector2(), base = new THREE.Vector2(), outlook = createOutlook(), seat = new THREE.Vector3()
 
   let laidAt = 0
-
-  /** whether something standing at a place can throw its shadow into the part of the land where shadows are drawn */
-  const throws = (x, z) => {
-    const dx = x - middle.x, dz = z - middle.y
-    return Math.abs(dx * side.x + dz * side.z) < SHADED + 9 && Math.abs(dx * over.x + dz * over.z) < SHADED + 24
-  }
-
-  /** the sun's shadows are laid out on the land rather than about the boat, so that they do not shimmer as she moves */
-  function aimSun(here, ahead) {
-    const texel = 2 * SHADED / SHADOW
-    at.set(here.x + ahead.x, 5, here.y + ahead.y)
-    const a = at.dot(side), b = at.dot(over)
-    at.addScaledVector(side, Math.round(a / texel) * texel - a).addScaledVector(over, Math.round(b / texel) * texel - b)
-    sun.target.position.set(at.x - here.x, at.y, at.z - here.y)
-    sun.position.copy(SUNWARD).multiplyScalar(95).add(sun.target.position)
-  }
 
   return {
     fit(hull, shape) {
@@ -131,7 +113,7 @@ export function createSwamp({ renderer, scene }) {
       makeWayFor(shape)
     },
     driftwood, rot,
-    sun, water, land, animals, sky, groundAt, trunksNear,
+    sun, shade, water, land, animals, sky, groundAt, trunksNear,
     /** `here` is where the boat is on the land; she herself stays at the middle of the scene, and is seen by `camera` */
     update(dt, here, ahead, boat, toBoat, camera) {
       const eye = camera.position
@@ -158,8 +140,8 @@ export function createSwamp({ renderer, scene }) {
         laidAt = level.value
         outlook.x = now.x - base.x
         outlook.z = now.y - base.y
-        middle.set(here.x + ahead.x - base.x, here.y + ahead.y - base.y)
-        for (const one of [forest, ...stands]) one.arrange(outlook, throws)
+        shade.centre(here, ahead)
+        for (const one of [forest, ...stands]) one.arrange(outlook, shade, base.x, base.y)
       }
       seat.set(here.x - base.x, 0, here.y - base.y)
       clearing(dt, eye, level.value, seat, boat.spread, !boat.aboard)
@@ -173,7 +155,7 @@ export function createSwamp({ renderer, scene }) {
       rot.update(dt, here, base, eye)
       house.update(dt, here, eye, boat.aboard)
       water.carry(flowAt(here.x, here.y, current).multiplyScalar(dt))
-      aimSun(here, ahead)
+      shade.aim(here, ahead)
       animals.update(dt, here, base, boat.blown)
       water.update(dt, here, boat, toBoat)
     },

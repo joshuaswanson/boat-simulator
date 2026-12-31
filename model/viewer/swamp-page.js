@@ -12,7 +12,7 @@ import { TRUNK, channelAt, groundAt, trunksNear } from './swamp-land.js'
 import { UNREFLECTED } from './swamp-water.js'
 import { createSwamp } from './swamp.js'
 import { createChorus } from './swamp-sounds.js'
-import { createAir } from './swamp-air.js'
+import { createAir, markCover } from './swamp-air.js'
 import { advanceSea } from './sea.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils, UP = new THREE.Vector3(0, 1, 0)
@@ -227,6 +227,7 @@ function fail(e) {
 
 async function begin() {
   await vessel.load(() => {})
+  markCover(vessel.root)
   const swamp = createSwamp({ renderer, scene, hull: { ...LINES } }), air = createAir(renderer, swamp.sun), toBoat = new THREE.Matrix4(), offset = new THREE.Matrix4().makeTranslation(0, 0, 0)
   here.copy(start)
   const slope = (channelAt(1) - channelAt(-1)) / 2

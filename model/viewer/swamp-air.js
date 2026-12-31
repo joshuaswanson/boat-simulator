@@ -1,7 +1,23 @@
 import * as THREE from 'three'
 import { SUNWARD } from './swamp-sky.js'
 
+/** a coarse point's middle lies where four fine points meet, and every pass has to pick the same one */
+const DEPTH_AT = '#define OFF_THE_CORNER (0.25 / vec2(textureSize(uDepth, 0)))'
 const full = 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
+
+const MARKED = 20
+/** solid things marked so leave in the picture's alpha how much of each point they cover, which lets the mist pass behind a wire thinner than a point */
+export function markCover(whole) {
+  whole.traverse(({ material }) => {
+    for (const each of [material].flat()) {
+      if (!each || each.alphaToCoverage) continue
+      if (!each.transparent) Object.assign(each, { blending: THREE.NoBlending, opacity: MARKED })
+      else if (each.blending === THREE.NormalBlending) Object.assign(each, { blending: THREE.CustomBlending, blendSrc: each.premultipliedAlpha ? THREE.OneFactor : THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })
+      else if (each.blending === THREE.AdditiveBlending) Object.assign(each, { blending: THREE.CustomBlending, blendSrc: each.premultipliedAlpha ? THREE.OneFactor : THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })
+      each.needsUpdate = true
+    }
+  })
+}
 
 /** draws the scene with the mist that hangs in it, lit wherever the sun comes through the trees */
 export function createAir(renderer, sun) {
@@ -14,7 +30,7 @@ export function createAir(renderer, sun) {
   const march = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false, vertexShader: full,
     uniforms: { uDepth: { value: picture.depthTexture }, uShade: { value: null }, uToShade: { value: sun.shadow.matrix }, uBack: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uSunward: { value: SUNWARD }, uHere: { value: new THREE.Vector2() }, uTime: { value: 0 }, uFrame: { value: 0 } },
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */`${DEPTH_AT}
       #include <packing>
       uniform sampler2D uDepth, uShade;
       uniform mat4 uToShade, uBack;
@@ -26,7 +42,7 @@ export function createAir(renderer, sun) {
       float drift_(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(hash_(i), hash_(i + vec3(1, 0, 0)), f.x), mix(hash_(i + vec3(0, 1, 0)), hash_(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash_(i + vec3(0, 0, 1)), hash_(i + vec3(1, 0, 1)), f.x), mix(hash_(i + vec3(0, 1, 1)), hash_(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
       void main() {
-        float depth = texture2D(uDepth, vUv).r;
+        float depth = texture2D(uDepth, vUv + OFF_THE_CORNER).r;
         vec4 at = uBack * vec4(vec3(vUv, depth) * 2.0 - 1.0, 1.0);
         vec3 way = at.xyz / at.w - uEye;
         float far = min(length(way), 95.0);
@@ -56,11 +72,11 @@ export function createAir(renderer, sun) {
   })
   const soften = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false, vertexShader: full, uniforms: { uBeams: { value: null }, uDepth: { value: picture.depthTexture }, uNear: { value: 0.1 } },
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */`${DEPTH_AT}
       uniform sampler2D uBeams, uDepth;
       uniform float uNear;
       varying vec2 vUv;
-      float far_(vec2 at) { return uNear / max(1.0 - texture2D(uDepth, at).r, 1e-6); }
+      float far_(vec2 at) { return uNear / max(1.0 - texture2D(uDepth, at + OFF_THE_CORNER).r, 1e-6); }
       void main() {
         vec2 e = 1.0 / vec2(textureSize(uBeams, 0));
         float own = far_(vUv), total = 0.0;
@@ -75,38 +91,59 @@ export function createAir(renderer, sun) {
       }`,
   })
   const finish = new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false, vertexShader: full, uniforms: { uPicture: { value: picture.texture }, uBeams: { value: null }, uDepth: { value: picture.depthTexture }, uNear: { value: 0.1 } },
-    fragmentShader: /* glsl */`
+    depthTest: false, depthWrite: false, vertexShader: full, uniforms: { uPicture: { value: picture.texture }, uBeams: { value: null }, uDepth: { value: picture.depthTexture }, uNear: { value: 0.1 }, uCraft: { value: 10 } },
+    fragmentShader: /* glsl */`${DEPTH_AT}
       uniform sampler2D uPicture, uBeams, uDepth;
-      uniform float uNear;
+      uniform float uNear, uCraft;
       varying vec2 vUv;
-      float far_(vec2 at) { return uNear / max(1.0 - texture2D(uDepth, at).r, 1e-6); }
-      vec4 beamsAt_(vec2 uv) {
+      float far_(vec2 at) { return uNear / max(1.0 - texture2D(uDepth, at + OFF_THE_CORNER).r, 1e-6); }
+      vec4 upTo_(vec4 beams, float share) {
+        if (share > 0.8) return beams;
+        float through = pow(clamp(beams.a, 1e-3, 0.999), share);
+        return vec4(beams.rgb * (1.0 - through) / (1.0 - min(beams.a, 0.999)), through);
+      }
+      vec4 beamsUpTo_(vec2 uv, float own) {
         vec2 coarse = vec2(textureSize(uBeams, 0)), at = uv * coarse - 0.5, corner = floor(at), f = at - corner;
-        float own = far_(uv), total = 0.0;
+        float total = 0.0;
         vec4 beams = vec4(0.0);
         for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
           vec2 spot = (corner + vec2(i, j) + 0.5) / coarse;
           float w = (i == 0 ? 1.0 - f.x : f.x) * (j == 0 ? 1.0 - f.y : f.y) / (0.002 + abs(far_(spot) - own) / own);
-          beams += w * texture2D(uBeams, spot);
+          beams += w * upTo_(texture2D(uBeams, spot), own / min(far_(spot), 90.0));
           total += w;
         }
         return beams / max(total, 1e-6);
       }
+      vec4 beamsAt_(vec2 uv) { return beamsUpTo_(uv, far_(uv)); }
+      vec3 dimmer_(vec3 light) { return light / (1.0 + 3.0 * max(light.r, max(light.g, light.b))); }
+      vec3 brighter_(vec3 light) { return light / max(1.0 - 3.0 * max(light.r, max(light.g, light.b)), 1e-3); }
       void main() {
-        vec2 pixel = vec2(1.0 / float(textureSize(uPicture, 0).x), 0.0);
-        vec4 beams = 0.4 * beamsAt_(vUv) + 0.3 * beamsAt_(vUv - pixel) + 0.3 * beamsAt_(vUv + pixel);
-        vec3 seen = texture2D(uPicture, vUv).rgb, c = seen * beams.a + beams.rgb;
-        vec2 e = 1.0 / vec2(textureSize(uPicture, 0)), nearest = vUv;
-        float close = 1e9;
-        for (int j = -2; j <= 2; j++) for (int i = -1; i <= 1; i++) { vec2 at = vUv + vec2(i, j) * e; float far = far_(at); if (far < close) { close = far; nearest = at; } }
-        vec2 aside = vec2(2.0 * e.x, 0.0);
-        if (min(far_(vUv - aside), far_(vUv + aside)) < 1.6 * close) aside = vec2(0.0, 2.0 * e.y);
-        if (min(far_(vUv - aside), far_(vUv + aside)) > 1.6 * close) {
-          vec3 behind = 0.5 * (texture2D(uPicture, vUv - aside).rgb + texture2D(uPicture, vUv + aside).rgb);
-          float dim = dot(seen, vec3(0.333)), open = dot(behind, vec3(0.333)), covers = clamp(abs(open - dim) / max(max(open, dim), 1e-4), 0.0, 1.0);
-          vec4 beyond = 0.5 * (beamsAt_(vUv - aside) + beamsAt_(vUv + aside)), before = beamsAt_(nearest);
-          c = (1.0 - covers) * (behind * beyond.a + beyond.rgb) + max(seen - (1.0 - covers) * behind, 0.0) * before.a + covers * before.rgb;
+        vec2 e = 1.0 / vec2(textureSize(uPicture, 0));
+        vec4 seen = texture2D(uPicture, vUv);
+        float covers = clamp((seen.a - 1.0) / ${(MARKED - 1).toFixed(1)}, 0.0, 1.0);
+        vec3 c;
+        if (covers < 0.02) {
+          vec4 beams = 0.4 * beamsAt_(vUv) + 0.3 * beamsAt_(vUv - vec2(e.x, 0.0)) + 0.3 * beamsAt_(vUv + vec2(e.x, 0.0));
+          c = seen.rgb * beams.a + beams.rgb;
+        } else {
+          vec2 nearest = vUv;
+          vec4 beyond = vec4(0.0);
+          vec3 behind = vec3(0.0);
+          float close = 1e9, total = 1e-5;
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 at = vUv + vec2(i, j) * e, aside = vUv + vec2(i, j) * 2.0 * e;
+            float far = far_(at);
+            if (far < close) { close = far; nearest = at; }
+            vec4 other = texture2D(uPicture, aside);
+            float open = pow(1.0 - clamp((other.a - 1.0) / ${(MARKED - 1).toFixed(1)}, 0.0, 1.0), 8.0);
+            if (covers < 0.98 && open > 0.01) { behind += open * other.rgb; beyond += open * beamsAt_(aside); total += open; }
+          }
+          vec4 before = beamsUpTo_(nearest, min(close, uCraft));
+          float shows = total > 0.01 ? 1.0 - covers : 0.0;
+          behind /= total;
+          beyond /= total;
+          vec3 back = behind * beyond.a + beyond.rgb, front = max(seen.rgb - shows * behind, 0.0) / max(1.0 - shows, 0.02) * before.a + before.rgb;
+          c = brighter_(mix(dimmer_(back), dimmer_(front), 1.0 - shows));
         }
         vec2 off = vUv - 0.5;
         gl_FragColor = vec4(c * (1.0 - 0.34 * dot(off, off)), 1.0);
@@ -143,6 +180,7 @@ export function createAir(renderer, sun) {
       run(soften, beams[1])
       finish.uniforms.uBeams.value = beams[1].texture
       finish.uniforms.uNear.value = camera.near
+      finish.uniforms.uCraft.value = camera.position.length()
       run(finish, null)
     },
   }

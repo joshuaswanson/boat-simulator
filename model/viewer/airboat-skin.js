@@ -84,16 +84,26 @@ export const LIGHTING = /* glsl */`
   reflectedLight.indirectDiffuse += warm_ * diffuseColor.rgb;
   reflectedLight.indirectSpecular += warm_ * 0.55 * metalnessFactor * diffuseColor.rgb;`
 
+const WHIP = { above: 2.25, abaft: -2.1, port: -0.6, radius: 0.005 }
+const NEVER_THINNER_THAN_A_POINT = /* glsl */`
+  if (vShip.y > ${WHIP.above.toFixed(2)} && vShip.x < ${WHIP.abaft.toFixed(2)} && vShip.z < ${WHIP.port.toFixed(2)}) {
+    mvPosition.xyz += normalize(normalMatrix * normal) * max(-mvPosition.z / (projectionMatrix[1][1] * 900.0) - ${WHIP.radius.toFixed(3)}, 0.0);
+    gl_Position = projectionMatrix * mvPosition;
+    vNormal = normalize(mix(vNormal, vec3(0.0, 0.0, 1.0), smoothstep(0.0, 0.5, -mvPosition.z / (projectionMatrix[1][1] * 900.0 * ${WHIP.radius.toFixed(3)}))));
+    vFace = mat3(toShip) * (inverse(normalMatrix) * vNormal);
+  }`
+
 export function skin(name, looks = LOOKS, lights = worn, faces = FACES) {
   const { tone, face, glow = 0, glows = [0, 0, 0], clear, fades, ...look } = looks[name] ?? LOOKS.tube
   const material = new THREE.MeshStandardMaterial({ ...look, color: new THREE.Color(...tone), emissive: new THREE.Color(...glows), emissiveIntensity: glow, transparent: Boolean(clear || fades), depthWrite: !clear })
   material.name = name
-  material.customProgramCacheKey = () => `airboat ${face ?? ''}${glow ? 'glow' : ''}`
+  material.customProgramCacheKey = () => `airboat ${face ?? ''}${glow ? 'glow' : ''}${name === 'white' ? 'whip' : ''}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, lights)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);')
+      .replace('#include <project_vertex>', `#include <project_vertex>\n${name === 'white' ? NEVER_THINNER_THAN_A_POINT : ''}`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace), bump_ = vec3(0.0);\nfloat soaked_ = uWet * smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0)) * smoothstep(-0.6, 0.5, facing_.y), gloss_ = 1.0, metal_ = 0.0;\n${faces[face] ?? ''}`)

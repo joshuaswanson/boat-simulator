@@ -15,12 +15,18 @@ const HANGS = /* glsl */`
 const BLADES = `${SWAY}
   transformed.xz += uGust * sway.x * 0.075 * vec2(sin(uTime * 1.5 + sway.y + breeze_), cos(uTime * 1.2 + sway.y));`
 
-const DITHER = /* glsl */`
-  float grain_() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }
-  /** turns a share into partly covered samples, with only a quarter-step of grain to hide the steps between them */
-  float veiled_(float share) { return clamp(share * 1.25 - 0.125 + (grain_() - 0.5) * 0.25, 0.0, 1.0); }`
-/** a near tree appears over its picture, which goes only once the tree is whole, so that nothing shows through in between */
-const HALFWAY = ((NEAR_TREES[0] + NEAR_TREES[1]) / 2).toFixed(1), ARRIVES = `diffuseColor.a *= veiled_(1.0 - smoothstep(${HALFWAY}, ${NEAR_TREES[1].toFixed(1)}, vAway));\nif (diffuseColor.a < 0.02) discard;`, LEAVES = `diffuseColor.a *= veiled_(smoothstep(${NEAR_TREES[0].toFixed(1)}, ${HALFWAY}, vAway));\nif (diffuseColor.a < 0.02) discard;`
+/** a near tree appears over its picture a bough at a time, and the picture goes the same way only once the tree is whole, so that nothing shows through in between */
+const HALFWAY = ((NEAR_TREES[0] + NEAR_TREES[1]) / 2).toFixed(1)
+const byBough = (place, share) => `{ float bough_ = clumps_(${place}); diffuseColor.a *= clamp((${share} * 1.8 - 0.4 - bough_) / max(fwidth(bough_), 1e-4) + 0.5, 0.0, 1.0); }\nif (diffuseColor.a < 0.02) discard;`
+const ARRIVES = byBough('vOwn * 3.0', `(1.0 - smoothstep(${HALFWAY}, ${NEAR_TREES[1].toFixed(1)}, vAway))`), LEAVES = byBough('vec3(vAcross * 3.0, 0.5)', `smoothstep(${NEAR_TREES[0].toFixed(1)}, ${HALFWAY}, vAway)`)
+const CLUMPS = /* glsl */`
+  float lot_(vec3 c) { c = fract(c * vec3(0.1031, 0.1030, 0.0973)); c += dot(c, c.yxz + 33.33); return fract((c.x + c.y) * c.z); }
+  float clumps_(vec3 p) {
+    vec3 c = floor(p), f = p - c;
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 o = vec2(1.0, 0.0);
+    return mix(mix(mix(lot_(c), lot_(c + o.xyy), f.x), mix(lot_(c + o.yxy), lot_(c + o.xxy), f.x), f.y), mix(mix(lot_(c + o.yyx), lot_(c + o.xyx), f.x), mix(lot_(c + o.yxx), lot_(c + 1.0), f.x), f.y), f.z);
+  }`
 
 /** thin leaves glow when the sun is behind them */
 const THROUGH = 'reflectedLight.directDiffuse += max(-dot(geometryNormal, directLight.direction) * 0.75 + 0.18, 0.0) * directLight.color * BRDF_Lambert(material.diffuseColor * vec3(1.25, 1.20, 0.45));'
@@ -35,7 +41,7 @@ function dressed(material, { key, sway = '', declare = '', vertex = '', colour =
       .replace('#include <project_vertex>', `#include <project_vertex>\nvOwn = position;\nvPlace = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\nvAway = distance((modelMatrix * instanceMatrix[3]).xz, cameraPosition.xz);\n${vertex}`)
     let { fragmentShader } = shader
     fragmentShader = fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime;\nvarying vec3 vPlace, vOwn;\nvarying float vAway;\n${declare.replace(/attribute[^;]*;/g, '')}\n${NOISE_GLSL}\n${DITHER}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime;\nvarying vec3 vPlace, vOwn;\nvarying float vAway;\n${declare.replace(/attribute[^;]*;/g, '')}\n${NOISE_GLSL}\n${CLUMPS}\n`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${colour}`)
       .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n${fades ? ARRIVES : ''}`)
     if (leafy) fragmentShader = fragmentShader
@@ -157,7 +163,7 @@ export function pictureTrees(renderer, kinds, maps) {
     shader.uniforms.uFacing = { value: sheets[1].texture }
     shader.uniforms.uSizes = { value: kinds.map(tree => new THREE.Vector2(tree.wide, tree.tall + 1.5 + SUNK)) }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 tree;\nuniform vec2 uSizes[${kinds.length}];\nvarying vec2 vCell;\nvarying float vAway, vHigh, vTone;\nvarying vec3 vRight, vToward;`)
+      .replace('#include <common>', `#include <common>\nattribute vec4 tree;\nuniform vec2 uSizes[${kinds.length}];\nvarying vec2 vCell;\nvarying float vAway, vHigh, vTone;\nvarying vec3 vRight, vToward;\nvarying vec2 vAcross;`)
       .replace('#include <beginnormal_vertex>', /* glsl */`
         vec3 root_ = (modelMatrix * instanceMatrix[3]).xyz;
         vec2 size_ = uSizes[int(tree.y + 0.5)] * tree.z, to_ = cameraPosition.xz - root_.xz;
@@ -166,12 +172,13 @@ export function pictureTrees(renderer, kinds, maps) {
         float side_ = mod(floor((atan(to_.y, to_.x) + tree.x) / 6.2831853 * ${CELLS}.0 + 0.5), ${CELLS}.0);
         vCell = vec2((side_ + mix(0.004, 0.996, uv.x)) / ${CELLS}.0, (tree.y + mix(0.002, 0.998, uv.y)) / ${kinds.length}.0);
         vAway = length(to_);
+        vAcross = position.xy * size_;
         vHigh = uv.y;
         vTone = tree.w;
         vec3 objectNormal = vToward;`)
       .replace('#include <begin_vertex>', `vec3 transformed = vRight * position.x * size_.x + vec3(0.0, position.y * size_.y - ${SUNK} * tree.z, 0.0);`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uFacing;\nvarying vec2 vCell;\nvarying float vAway, vHigh, vTone;\nvarying vec3 vRight, vToward;\n${DITHER}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uFacing;\nvarying vec2 vCell;\nvarying float vAway, vHigh, vTone;\nvarying vec3 vRight, vToward;\nvarying vec2 vAcross;\n${CLUMPS}\n`)
       .replace('#include <map_fragment>', /* glsl */`
         vec4 seen_ = texture2D(map, vCell);
         vec2 texels_ = vCell * vec2(textureSize(map, 0));

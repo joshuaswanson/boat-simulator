@@ -3,7 +3,7 @@ import { TILE, TRUNK, carcasses, ferns, groundAt, groundMap, indexed, kneesNear,
 import { bark, broadSprays, cypressSprays, fernFronds, litter, mossHanks, ripples } from './swamp-leaves.js'
 import { growFern, growKnee, growLilies, growLog, growReeds, growTree } from './swamp-plants.js'
 import { SUNWARD, createSwampSky, surroundings } from './swamp-sky.js'
-import { NEAR_TREES, makeWayFor, passing, pictureTrees, skins, wind } from './swamp-skin.js'
+import { NEAR_TREES, TWIGS, makeWayFor, passing, pictureTrees, skins, wind } from './swamp-skin.js'
 import { createAnimals } from './swamp-animals.js'
 import { createClearing, createOutlook, stand } from './swamp-stands.js'
 import { UNREFLECTED } from './ripples.js'
@@ -83,14 +83,14 @@ export function createSwamp({ renderer, scene }) {
     { geometry: moss, material: looks.moss, depth: cast.moss },
   ])
   const water = createWater({ renderer, scene, ground, litter: maps.ground, ripple: ripples(), sunward: SUNWARD })
-  const forest = stand(land, near, trunksNear, NEAR_TREES[1] + 3, 260, { fades: false, round: 7, fine: 26, shades: kinds.map(({ tall, wide }) => ({ tall, wide })) }), distant = farTrees(land, pictureTrees(renderer, kinds, maps)), clearing = createClearing(forest.sorts, kinds)
+  const forest = stand(land, near, trunksNear, NEAR_TREES[1] + 3, 900, { fades: false, round: 7, fine: TWIGS, shades: kinds.map(({ tall, wide }) => ({ tall, wide })) }), distant = farTrees(land, pictureTrees(renderer, kinds, maps)), clearing = createClearing(forest.sorts, kinds)
   const bed = banks(land, looks.ground), motes = createMotes(), plain = (geometry, material) => [{ geometry, material }]
   const adrift = pad => Math.max(level.value, pad.bed + 0.02)
   const stands = [
-    stand(land, [0, 1, 2].map(k => plain(growKnee(k), looks.timber)), kneesNear, 44, 500),
-    stand(land, [plain(growLog(), looks.timber)], logsNear, 90, 40, { round: 5 }),
-    stand(land, [0, 1].map(k => plain(growReeds(k), looks.reeds)), indexed(reeds), 52, 2600, { shadow: false }),
-    stand(land, [plain(growFern(), looks.fern)], indexed(ferns), 42, 700, { shadow: false }),
+    stand(land, [0, 1, 2].map(k => plain(growKnee(k), looks.timber)), kneesNear, 80, 1500),
+    stand(land, [plain(growLog(), looks.timber)], logsNear, 110, 60, { round: 5 }),
+    stand(land, [0, 1].map(k => plain(growReeds(k), looks.reeds)), indexed(reeds), 84, 6000, { shadow: false }),
+    stand(land, [plain(growFern(), looks.fern)], indexed(ferns), 74, 2000, { shadow: false }),
     stand(land, [0, 1].map(k => plain(growLilies(k), looks.lilies)), indexed(lilies), PLAIN_PADS, 600, { shadow: false, mirrored: false, fades: false, lies: adrift }),
     stand(land, [0, 1].map(k => plain(growLilies(k, true), looks.lilies)), indexed(lilies), 60, 2200, { shadow: false, mirrored: false, from: PLAIN_PADS, lies: adrift }),
   ]

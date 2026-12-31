@@ -3,7 +3,8 @@ import { level } from './swamp-land.js'
 import { NOISE_GLSL } from './swamp-sky.js'
 
 export const wind = { uTime: { value: 0 }, uGust: { value: 1 }, uLevel: level }
-export const NEAR_TREES = [38, 44]
+/** the distances over which pictures of trees give way to the trees themselves, and to where their twigs are drawn */
+export const [NEAR_TREES, TWIGS] = matchMedia('(pointer: coarse)').matches ? [[50, 68], 38] : [[66, 94], 44]
 
 const PLACES_ALONG = 64, widths = new THREE.DataTexture(new Float32Array(2 * PLACES_ALONG), PLACES_ALONG, 1, THREE.RGFormat, THREE.FloatType)
 export const passing = { uWidths: { value: widths }, uLies: { value: new THREE.Vector4(0, 1, 0, 0) }, uHeaded: { value: new THREE.Vector3(1, 0, 0) } }
@@ -230,7 +231,7 @@ export function pictureTrees(renderer, kinds, maps) {
   renderer.autoClear = false
   sheets.forEach((sheet, facing) => {
     renderer.setClearColor(facing ? 0x80ff80 : 0x5a6a38, 0)
-    const looks = { wood: bakeWith(maps.bark, 0, false, facing), cypress: bakeWith(maps.sprays, 0.35, true, facing), broad: bakeWith(maps.leaves, 0.35, true, facing), moss: bakeWith(maps.moss, 0.3, false, facing) }
+    const looks = { wood: bakeWith(maps.bark, 0, false, facing), cypress: bakeWith(maps.sprays, 0.20, true, facing), broad: bakeWith(maps.leaves, 0.20, true, facing), moss: bakeWith(maps.moss, 0.3, false, facing) }
     kinds.forEach((tree, row) => {
       const parts = [['wood', tree.wood], [tree.broad ? 'broad' : 'cypress', tree.leaves], ['moss', tree.moss]].filter(([, shape]) => shape).map(([name, shape]) => new THREE.Mesh(shape, looks[name]))
       scene.add(...parts)
@@ -283,7 +284,8 @@ export function pictureTrees(renderer, kinds, maps) {
         vec4 seen_ = texture2D(map, vCell);
         vec2 texels_ = vCell * vec2(textureSize(map, 0));
         seen_.a *= 1.0 + 0.24 * max(0.5 * log2(max(dot(dFdx(texels_), dFdx(texels_)), dot(dFdy(texels_), dFdy(texels_)))), 0.0);
-        diffuseColor = vec4(seen_.rgb * seen_.rgb * mix(0.22, 1.0, smoothstep(0.02, 0.75, vHigh)) * mix(vec3(0.82, 0.86, 0.80), vec3(1.16, 1.08, 0.94), vTone), seen_.a);`)
+        diffuseColor = vec4(seen_.rgb * seen_.rgb * mix(0.22, 1.0, smoothstep(0.02, 0.75, vHigh)) * mix(vec3(0.82, 0.86, 0.80), vec3(1.16, 1.08, 0.94), vTone), seen_.a);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.02, 1.32, 0.95), smoothstep(1.02, 1.30, seen_.g / max(max(seen_.r, seen_.b), 0.01)));`)
       .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n${LEAVES}`)
       .replace('#include <normal_fragment_begin>', /* glsl */`
         float faceDirection = 1.0;

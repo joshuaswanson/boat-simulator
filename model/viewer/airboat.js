@@ -190,8 +190,10 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     sound(camera) {
       running.uHigh.value = renderer.domElement.height
       worn.uToShip.value.copy(model.matrixWorld).invert()
-      sounder(camera)
-      mirror(camera, 0)
+      if (!ship.bed) {
+        sounder(camera)
+        mirror(camera, 0)
+      }
       const far = camera.getWorldPosition(point).distanceTo(boat.position)
       heard = clamp(6 / Math.max(far, 6), 0.08, 1)
     },

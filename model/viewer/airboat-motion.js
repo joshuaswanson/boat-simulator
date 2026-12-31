@@ -75,7 +75,7 @@ export class Airboat {
 
   sound(dt) {
     const { levels } = this, middle = levels.length >> 1, was = levels[middle]
-    for (let j = 0, o = 0; j < GRID; j++) for (let i = 0; i < GRID; i++, o++) levels[o] = waterHeight(i * SPACING - REACH, j * SPACING - REACH, 3)
+    for (let j = 0, o = 0; j < GRID; j++) for (let i = 0; i < GRID; i++, o++) levels[o] = Math.max(waterHeight(i * SPACING - REACH, j * SPACING - REACH, 3), this.bed?.(i * SPACING - REACH, j * SPACING - REACH) ?? -Infinity)
     waterFlow(0, 0, this.flow)
     const slopeX = (levels[middle + 1] - levels[middle - 1]) / (2 * SPACING), slopeZ = (levels[middle + GRID] - levels[middle - GRID]) / (2 * SPACING)
     const carried = slopeX * (this.motion.x - this.flow.x) + slopeZ * (this.motion.z - this.flow.z)

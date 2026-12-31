@@ -15,6 +15,7 @@ export function createPaddle(thing, { ship, boat, drift, emit, point, sound, pon
   const middle = new THREE.Vector3(), neck = new THREE.Vector3(), tip = new THREE.Vector3(), heart = new THREE.Vector3()
   const blades = [1, -1].map(side => ({ side, level: 0, under: false, wet: 0, x: null, z: null }))
   let depth = 0.8, fresh = true
+  group.position.copy(REST.at)
 
   const aim = (swing, down) => out.set(Math.cos(down) * Math.sin(swing), -Math.sin(down), Math.cos(down) * Math.cos(swing))
 

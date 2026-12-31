@@ -44,3 +44,11 @@ export function sounding(rate) {
   }
   return out
 }
+
+export function clatter(rate) {
+  const roll = noise(47)
+  return Float32Array.from({ length: Math.round(rate * 0.25) }, (_, i) => {
+    const t = i / rate
+    return [[640, 0.30, 70], [1530, 0.22, 95], [3100, 0.14, 150]].reduce((sum, [f, a, fades]) => sum + a * Math.sin(TAU * f * t) * Math.exp(-fades * t), 0) + 0.35 * roll() * Math.exp(-240 * t)
+  })
+}

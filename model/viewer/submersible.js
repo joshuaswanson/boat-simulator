@@ -13,6 +13,7 @@ import { createDeepWater } from './submarine-deep.js'
 import { hum, rush } from './submarine-sounds.js'
 import { createSeaFloor } from './submersible-floor.js'
 import { createBeams, lit } from './submersible-lamps.js'
+import { createLoose } from './submersible-loose.js'
 import { Submersible } from './submersible-motion.js'
 import { CREW, DEEPEST, EYE, GAUGE, LAMPS, LINES, SHALLOWEST, SKIDS, STERN, THRUSTERS, VENTS } from './submersible-plan.js'
 import { createScreens } from './submersible-screens.js'
@@ -20,7 +21,7 @@ import { createPrints } from './submersible-prints.js'
 import { createAcrylic, createPane, indoors, skin, worn } from './submersible-skin.js'
 import { createSnow } from './submersible-snow.js'
 import { createClearView } from './submersible-view.js'
-import { rumble, sounding, thump, whirr } from './submersible-sounds.js'
+import { clatter, rumble, sounding, thump, whirr } from './submersible-sounds.js'
 import { rainfall } from './weather.js'
 import { burble } from './yellowsub-sounds.js'
 
@@ -57,6 +58,12 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
   const deepWater = createDeepWater(ship, model, drift, { clear: CLARITY, screw: { x: -3.9, y: -0.42, z: 0 }, blades: 0.3, vents: VENTS, blows: [{ from: -1.4, to: 1.2, y: -1.7, z: 0.8 }], size: 0.24, pace: 3.5 })
   const prints = createPrints(), needle = new THREE.Group(), inward = new THREE.Vector3(-Math.cos(GAUGE.pitch), -Math.sin(GAUGE.pitch), 0)
   let sounder, mirror, room, reads = 0, slam = 0, sinceSplash = 9, sinceSounding = 0, sinceBump = 9, streaming = 0, heardFrom = 12, beside = 0, sinceSeen = 0
+  let sinceTap = 9
+  const loose = createLoose((thing, hard) => {
+    if (!ship.aboard || sinceTap < 0.05) return
+    sinceTap = 0
+    sound.chime('clatter', clatter, clamp(0.05 * hard * (thing.mass > 0.1 ? 1.6 : 0.8), 0.02, 0.4), thing.mass > 0.1 ? 1500 : 5000)
+  })
   const keepInView = createClearView(floor.hides)
   THRUSTERS.forEach(({ at }, k) => props[k].position.set(...at))
   fromStern.position.x = STERN
@@ -202,7 +209,9 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     scene.updateMatrixWorld(true)
     scene.traverse(part => {
       if (!part.isMesh) return
-      const { name } = part.material, glassy = inside && name === 'glass'
+      const { name } = part.material
+      part.userData.look = name
+      const glassy = inside && name === 'glass'
       part.material = glassy ? skins.pane ??= createPane() : name === 'acrylic' ? skins.acrylic ??= createAcrylic() : skins[name] ??= skin(name, { inside, print: name === 'print' ? prints : screens.map })
       part.castShadow = !inside
       part.receiveShadow = !inside
@@ -216,6 +225,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
 
   return {
     ship, washed, root, model: fromStern, aboardWater,
+    loose,
     get slam() { return slam },
     get enclosed() { return ship.aboard ? 1 : 0 },
     get keepDry() { return ship.aboard ? shelterCabin : undefined },
@@ -232,6 +242,8 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       model.add(needle)
       model.updateMatrixWorld(true)
       for (const [part, pivot] of moving) pivot.attach(part)
+      loose.lift(cabin, model)
+      model.add(loose.group)
       room = cabin
       floor.load(crust, life)
       sounder = createSounder(renderer, boat, model)
@@ -247,6 +259,7 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
       ship.renew()
       deepWater.clear()
       floor.clear()
+      loose.stow()
       screens.clear()
       streaming = lit.uBeam.value = 0
     },
@@ -274,6 +287,8 @@ export function createVessel({ renderer, scene, drift, spray, sound }) {
     advance(t, dt, helm, throttle) {
       ship.step(t, dt, helm, throttle)
       floor.advance(t, dt, ship, drift)
+      sinceTap += dt
+      loose.advance(ship, dt)
       sinceSeen = dt
       changeLight(t, dt)
       turnThrusters(dt)

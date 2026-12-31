@@ -40,15 +40,16 @@ export function layered(x, y, cells, octaves, seed) {
   return sum / total
 }
 
-const bayou = x => 34 * Math.sin(TAU * x / TILE) + 15 * Math.sin(2 * TAU * x / TILE + 1.1) + 5 * Math.sin(5 * TAU * x / TILE)
+const bayou = x => 34 * Math.sin(TAU * x / TILE) + 15 * Math.sin(2 * TAU * x / TILE + 1.1) + 2 * Math.sin(5 * TAU * x / TILE)
 const slough = z => 116 + 24 * Math.sin(TAU * z / TILE + 0.6) + 9 * Math.sin(3 * TAU * z / TILE)
 export const channelAt = bayou
 const slopeOf = (f, v) => (f(v + 0.5) - f(v - 0.5))
+const fromBayou = (x, z) => Math.abs(nearest(z - bayou(x))) / Math.hypot(1, slopeOf(bayou, x))
 
 /** how far a place is from the middle of open water, where 1 is the water's edge */
 export function openness(x, z) {
-  const across = Math.abs(nearest(z - bayou(x))) / Math.hypot(1, slopeOf(bayou, x)), aside = Math.abs(nearest(x - slough(z))) / Math.hypot(1, slopeOf(slough, z))
-  const wide = 11 + 5 * Math.sin(2 * TAU * x / TILE + 2) + 3.5 * noise(x / TILE * 16, z / TILE * 16, 16, 16, 5), narrow = 6 + 3 * noise(x / TILE * 16, z / TILE * 16, 16, 16, 9)
+  const across = fromBayou(x, z), aside = Math.abs(nearest(x - slough(z))) / Math.hypot(1, slopeOf(slough, z))
+  const wide = 13 + 3.5 * Math.sin(2 * TAU * x / TILE + 2) + 3.5 * noise(x / TILE * 16, z / TILE * 16, 16, 16, 5), narrow = 6 + 3 * noise(x / TILE * 16, z / TILE * 16, 16, 16, 9)
   const pond = Math.hypot(nearest(x - 66), nearest(z - 40)) / 30
   return Math.min(across / wide, aside / narrow, pond)
 }
@@ -56,7 +57,8 @@ export function openness(x, z) {
 function shape(x, z) {
   const u = wrap(x) / TILE, v = wrap(z) / TILE, open = openness(x, z), rolls = layered(u, v, 9, 3, 21), rough = layered(u, v, 52, 3, 33)
   const forest = -0.42 + 1.7 * Math.max(rolls - 0.46, 0) * 1.5 + 0.30 * (rough - 0.5)
-  return lerp(-1.5 + 0.35 * rough, Math.min(forest, 0.62 + 0.2 * (rough - 0.5)), smoothstep(open, 0.62, 1.32))
+  const bed = -1.5 + 0.35 * rough - 2.4 * (1 - smoothstep(open, 0.12, 0.66))
+  return lerp(bed, Math.min(forest, 0.62 + 0.2 * (rough - 0.5)), smoothstep(open, 0.62, 1.32))
 }
 
 const heights = new Float32Array(SIZE * SIZE)
@@ -78,9 +80,11 @@ function scatter(seed, apart, wanted) {
 }
 
 const thicket = (x, z) => layered(wrap(x) / TILE, wrap(z) / TILE, 11, 2, 71)
+const FAIRWAY = 11
 const CYPRESS = [0, 1, 2, 3], SNAG = 4, BROADLEAF = [5, 6]
 export const trees = scatter(3, 4.3, (x, z, pick, random) => {
   const open = openness(x, z), y = groundAt(x, z)
+  if (fromBayou(x, z) < FAIRWAY) return null
   if (open < 1.02) return open > 0.80 && pick < 0.05 ? { kind: CYPRESS[Math.floor(4 * random())], size: 0.55 + 0.3 * random(), y } : null
   const crowded = 0.30 + 0.75 * smoothstep(thicket(x, z), 0.35, 0.65)
   if (pick > crowded) return null

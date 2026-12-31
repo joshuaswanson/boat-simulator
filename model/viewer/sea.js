@@ -33,7 +33,8 @@ export function swellAt(x, z) {
 }
 
 export const origin = new THREE.Vector2()
-export const weather = { force: 7, gale: 1, fair: 0, hurricane: 0, farSight: 1, wind: 15.5, steepness: 0.82, uniforms: { uGale: { value: 1 }, uFair: { value: 0 }, uHurricane: { value: 0 }, uFarSight: { value: 1 }, uStill: { value: 0 }, uCalm: { value: 0 } } }
+/** `sheltered` water has no wind to sail by and no sea to mirror */
+export const weather = { sheltered: false, force: 7, gale: 1, fair: 0, hurricane: 0, farSight: 1, wind: 15.5, steepness: 0.82, uniforms: { uGale: { value: 1 }, uFair: { value: 0 }, uHurricane: { value: 0 }, uFarSight: { value: 1 }, uStill: { value: 0 }, uCalm: { value: 0 } } }
 
 const table = (rows, x) => {
   const i = Math.max(1, rows.findIndex(row => row[0] >= x)), [a, u] = rows[i - 1], [b, v] = rows[i]

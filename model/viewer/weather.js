@@ -43,6 +43,8 @@ const KINDS = {
   mist: { id: 2, size: () => 0.5 + 0.8 * Math.random(), life: () => 0.8 + Math.random() * 1.1, drag: 1.3, gravity: 3.5, growth: 2.2 },
 }
 
+/** 1 where spray settles softly onto smooth water instead of being cut off by it */
+export const settling = { uSettling: { value: 0 } }
 export const shelter = { uToShelter: { value: new THREE.Matrix4() }, uShelter: { value: new THREE.Vector4() } }
 export const INDOORS = {
   vertex: 'uniform mat4 uToShelter; varying vec3 vSheltered;',
@@ -86,7 +88,7 @@ export function createSpray(drift, capacity = 22000) {
     geometry.setAttribute(name, a)
     return a
   })
-  const uniforms = { uTorn: { value: tornWater() }, uPixel: { value: 0.001 }, ...shelter, ...bulwarks }
+  const uniforms = { uTorn: { value: tornWater() }, uPixel: { value: 0.001 }, ...settling, ...shelter, ...bulwarks }
   const mesh = new THREE.Mesh(geometry, hazed(new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
@@ -98,6 +100,7 @@ export function createSpray(drift, capacity = 22000) {
       varying vec2 vUv;
       varying vec3 vLook;
       varying float vFade;
+      varying vec2 vAbove;
       void main() {
         vec4 p = viewMatrix * vec4(centre, 1.0);
         vec3 v = mat3(viewMatrix) * velocity;
@@ -122,11 +125,13 @@ export function createSpray(drift, capacity = 22000) {
         vSheltered = (uToShelter * vec4(cameraPosition + transpose(mat3(viewMatrix)) * p.xyz, 1.0)).xyz;
         vUv = position.xy;
         vLook = look.yzw;
+        vAbove = vec2(cameraPosition.y + dot(viewMatrix[1].xyz, p.xyz), min(0.7 * size, 0.6));
         gl_Position = look.y >= 1.0 || vFade <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * p;
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D uTorn;
-      varying vec2 vUv;
+      uniform float uSettling;
+      varying vec2 vUv, vAbove;
       varying vec3 vLook;
       varying float vFade;
       ${INDOORS.fragment}
@@ -177,8 +182,9 @@ export function createSpray(drift, capacity = 22000) {
             alpha = wisps * (1.0 - smoothstep(0.1, 0.95, ragged)) * (1.0 - smoothstep(0.7, 1.0, r)) * 0.055 * smoothstep(0.0, 0.15, age) * (1.0 - age);
           }
         }
-        alpha *= vFade;
+        alpha *= vFade * mix(1.0, smoothstep(0.0, vAbove.y, vAbove.x), uSettling);
         if (alpha < 0.003) discard;
+        if (kind > 0.5) { water *= mix(vec3(1.0), vec3(0.62, 0.55, 0.43), uSettling); alpha *= 1.0 - 0.35 * uSettling; }
         gl_FragColor = vec4(water, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

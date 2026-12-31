@@ -32,6 +32,7 @@ export function createMirror(renderer, scene, root, hidden, { sunlit = false } =
   }
 
   return (camera, level) => {
+    if (weather.sheltered) return
     const height = camera.position.y - level, above = height > 0.05, below = height < -0.05 && height > -SEEN_FROM, strength = 1 - smoothstep(weather.force, 3.5, 6.5)
     nearby.uMirrored.value = above || below ? strength : 0
     if (!nearby.uMirrored.value) return

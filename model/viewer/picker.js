@@ -1,9 +1,9 @@
-const CONTROLS = '#storm [role=group], #storm output, #storm input, #depth, #pad, #sound, #pause', APART = 10, FEWEST = 1.5
+const CONTROLS = '#storm [role=group], #storm output, #storm input, #depth, #pad, #sound, #pause', APART = 10, FEWEST = 1.5, NEVER_CUT = 3
 const covers = matchMedia('(orientation: landscape) and (max-height: 520px)')
 
-export function createPicker(boats, chosen, choose) {
-  const picker = document.getElementById('boats'), opener = picker.querySelector('button'), name = opener.querySelector('span'), list = picker.querySelector('[role=menu]')
-  const choices = Object.entries(boats).map(([value, { title }]) => {
+export function createPicker(picker, options, chosen, choose) {
+  const opener = picker.querySelector('button'), name = opener.querySelector('span'), list = picker.querySelector('[role=menu]')
+  const choices = Object.entries(options).map(([value, { title }]) => {
     const choice = Object.assign(document.createElement('button'), { value, textContent: title, tabIndex: -1 })
     choice.setAttribute('role', 'menuitemradio')
     choice.addEventListener('click', () => { choose(value); open(false); choice.blur() })
@@ -17,7 +17,7 @@ export function createPicker(boats, chosen, choose) {
     const below = covers.matches ? [] : [...document.querySelectorAll(CONTROLS)].filter(control => getComputedStyle(control).visibility === 'visible').map(control => control.getBoundingClientRect())
     const floor = below.filter(box => box.width && box.right > left - APART && box.left < right + APART && box.top > top).reduce((lowest, box) => Math.min(lowest, box.top), innerHeight)
     const room = floor - APART - top
-    if (list.offsetHeight <= room) return
+    if (list.offsetHeight <= room || choices.length <= NEVER_CUT) return
     const [first] = choices, showing = Math.max(Math.floor((room - first.offsetTop) / first.offsetHeight - 0.5) + 0.5, FEWEST)
     list.style.maxHeight = `${first.offsetTop + showing * first.offsetHeight}px`
   }
@@ -32,7 +32,7 @@ export function createPicker(boats, chosen, choose) {
     opener.setAttribute('aria-expanded', String(on))
   }
   function show(value) {
-    name.textContent = boats[value].title
+    name.textContent = options[value].title
     for (const choice of choices) choice.setAttribute('aria-checked', String(choice.value === value))
   }
   opener.addEventListener('click', e => {

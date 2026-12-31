@@ -15,10 +15,12 @@ import { createPad } from './pad.js'
 import { createWaterline } from './waterline.js'
 import { createLens } from './lens.js'
 import { createSound } from './sound.js'
-import { BOATS, FIRST } from './boats.js'
+import { BOATS, FIRST, PLACES } from './boats.js'
+import { arrivalAt, crossTo } from './crossing.js'
 import { createPicker } from './picker.js'
 
-const { clamp, lerp, smoothstep } = THREE.MathUtils
+const { clamp, lerp, smoothstep } = THREE.MathUtils, arrival = arrivalAt('ocean'), FIRST_HERE = arrival?.boat ?? FIRST
+sessionStorage.removeItem('crossing')
 const touchFirst = matchMedia('(pointer: coarse)').matches
 const LIGHT = new THREE.Vector3(0.62, 0.42, -0.66).normalize()
 const UP = new THREE.Vector3(0, 1, 0)
@@ -72,6 +74,7 @@ function light() {
 
 const NAMES = ['Calm', 'Light air', 'Light breeze', 'Gentle breeze', 'Moderate breeze', 'Fresh breeze', 'Strong breeze', 'Near gale', 'Gale', 'Strong gale', 'Storm', 'Violent storm', 'Hurricane']
 const slider = document.querySelector('#storm input'), label = document.querySelector('#storm output')
+if (arrival?.force !== undefined) slider.value = arrival.force
 let wanted = Number(slider.value), lit = -1
 const showForce = () => {
   wanted = Number(slider.value)
@@ -114,7 +117,7 @@ async function fitOut({ vessel, framing }, progress) {
   const { hull, deck } = await vessel.load(progress)
   return createSea(hull, deck, LIGHT, vessel.washed, vessel.aboardWater.surface, framing.farthest)
 }
-let { name: berthed, framing, vessel, helm } = await hire(FIRST), { ship } = vessel, boat = ship.group, sea
+let { name: berthed, framing, vessel, helm } = await hire(FIRST_HERE), { ship } = vessel, boat = ship.group, sea
 const aboutShip = { velocity: drift, get heading() { return ship.heading }, get room() { return framing.room ?? 0 }, get iced() { return Boolean(framing.iced) }, get beam() { return framing.beam ?? this.room }, get keel() { return framing.keel ?? 3 }, get speed() { return Math.abs(ship.speed) }, get deep() { return ship.deep ?? 0 }, get aloft() { return Boolean(ship.aloft) } }
 function frameBoat() {
   aimSun()
@@ -190,8 +193,9 @@ addEventListener('keydown', e => {
   e.preventDefault()
   setPaused(!paused)
 })
-const picker = createPicker(BOATS, FIRST, name => changeBoat(name))
-let justChanged = false, changing = false, chosen = FIRST, onDrawn = null
+const picker = createPicker(document.getElementById('boats'), BOATS, FIRST_HERE, name => changeBoat(name))
+const places = createPicker(document.getElementById('places'), PLACES, 'ocean', name => goTo(name))
+let justChanged = false, changing = false, chosen = FIRST_HERE, onDrawn = null
 const still = document.getElementById('still'), line = createLine(document.getElementById('changing')), nextFrame = () => new Promise(requestAnimationFrame)
 
 function holdPicture() {
@@ -200,6 +204,13 @@ function holdPicture() {
   still.getContext('2d').drawImage(seen, 0, 0)
   line.empty()
   document.body.classList.add('changing')
+}
+
+async function goTo(place) {
+  if (place === 'ocean' || changing || onDrawn) return
+  places.show(place)
+  await new Promise(drawn => { onDrawn = drawn })
+  crossTo(place, still, { boat: berthed, aboard, auto, force: slider.value, heard: sound.wanted })
 }
 
 function putAshore() {
@@ -303,7 +314,7 @@ function approach(dt) {
   if (sailing) castOff = Math.min(castOff + dt / SECONDS_TO_CAST_OFF, 1)
   const k = smoothstep(castOff, 0, 1), far = Math.max(1, 0.75 / camera.aspect)
   sailingView.setFromVector3(point.copy(framing.outside).multiplyScalar(far).sub(controls.target))
-  const title = camera.aspect < 1 ? framing.uprightTitle : framing.title
+  const title = (camera.aspect < 1 ? framing.uprightTitle : framing.title) ?? sailingView
   between.set(lerp(title.radius * far, sailingView.radius, k), lerp(title.phi, sailingView.phi, k), lerp(title.theta, sailingView.theta, k))
   camera.position.setFromSpherical(between).add(controls.target)
   compose()
@@ -555,8 +566,17 @@ function fail(e) {
   console.error(e)
 }
 
+function arrive(setSail) {
+  setSail(true)
+  setAuto(arrival.auto)
+  setAboard(arrival.aboard)
+  sound.carryOn(arrival.heard)
+  line.fill(1)
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('changing')))
+}
+
 async function start() {
-  sea = await fitOut({ vessel, framing }, share => { fill(0.95 * share) })
+  sea = await fitOut({ vessel, framing }, share => { (arrival ? line.fill : fill)(0.95 * share) })
   scene.add(sea.mesh)
   const shark = createShark(renderer, scene)
   const dolphins = createDolphins(renderer, scene, aboutShip, splashOf, sound.splash)
@@ -564,13 +584,15 @@ async function start() {
 
   let t = 20, last = performance.now(), sunk = -1
   for (let i = 0; i < 600; i++) ship.step(t += 0.02, 0.02)
-  vessel.settle()
+  vessel.settle?.()
   renderer.domElement.classList.add('ready')
-  onSetSail(() => {
+  const setSail = atOnce => {
     sailing = true
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) castOff = 1
+    if (atOnce || matchMedia('(prefers-reduced-motion: reduce)').matches) castOff = 1
     approach(0)
-  })
+  }
+  if (arrival) arrive(setSail)
+  else onSetSail(() => setSail(false))
   const advance = dt => {
     t += dt
     changeWeather(t, dt)

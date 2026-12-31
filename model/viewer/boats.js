@@ -32,3 +32,8 @@ export const BOATS = {
   carrier: { title: 'Aircraft carrier', fetch: () => import('./carrier.js') },
 }
 export const FIRST = 'sailboat'
+const names = Object.keys(BOATS), upTo = last => Object.fromEntries(names.slice(0, names.indexOf(last) + 1).map(name => [name, BOATS[name]]))
+export const PLACES = {
+  ocean: { title: 'Open ocean', page: './', boats: BOATS, first: FIRST },
+  swamp: { title: 'Swamp', page: 'swamp.html', boats: upTo('longship'), first: 'airboat' },
+}

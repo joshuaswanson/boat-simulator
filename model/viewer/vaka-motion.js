@@ -20,7 +20,7 @@ const VAKA = {
   wake: { stern: -8.6, step: 2.5, full: 5.2 },
 }
 
-const sailFor = force => 1 - smoothstep(force, 6.3, 9.6)
+const sailFor = force => weather.sheltered ? 0 : 1 - smoothstep(force, 6.3, 9.6)
 
 function polarSpeed(degrees) {
   const i = Math.max(1, POLAR.findIndex(p => p[0] >= degrees)), [a, u] = POLAR[i - 1], [b, v] = POLAR[i]

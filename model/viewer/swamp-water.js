@@ -20,7 +20,9 @@ function createRipples(renderer, ground) {
   const corner = new THREE.Vector2(NaN, NaN), wanted = new THREE.Vector2(), plops = Array.from({ length: 4 }, () => new THREE.Vector4())
   const pass = fullScreen(/* glsl */`
     uniform sampler2D uWas, uGround;
+    uniform sampler2D uBody;
     uniform vec2 uShift, uCorner, uBoat;
+    uniform vec4 uSpan;
     uniform vec4 uWay, uPlops[4];
     uniform float uTime;
     varying vec2 vUv;
@@ -36,10 +38,11 @@ function createRipples(renderer, ground) {
       v = v * 0.9935 + (l.g + r.g + d.g + u.g - 4.0 * c.g) * 0.045;
       float h = c.r + v * ${STEP.toFixed(6)};
       h *= 0.9990;
-      float hull = (1.0 - smoothstep(2.0, 2.5, abs(at.x + 0.25))) * (1.0 - smoothstep(0.85, 1.12, abs(at.y))), sunk = -0.10 * mix(1.0, 0.55, smoothstep(4.0, 12.0, pace));
+      float along = (at.x - uSpan.x) / uSpan.y, lies = step(0.0, along) * step(along, 1.0), body = texture2D(uBody, vec2(clamp(along, 0.0, 1.0), 0.5)).r, off_ = abs(abs(at.y) - uSpan.w) - body;
+      float hull = lies * smoothstep(0.0, 0.03, body) * (1.0 - smoothstep(-0.30 * min(body, 1.1), 0.0, off_)), sunk = -0.09 * min(uSpan.z, 1.8) * mix(1.0, 0.55, smoothstep(4.0, 12.0, pace));
       h = mix(h, sunk, 0.42 * hull);
       v = mix(v, 0.0, 0.30 * hull);
-      float astern = -at.x - 2.6, spread = 0.9 + 0.16 * astern, behind = smoothstep(0.0, 0.5, astern) * (1.0 - smoothstep(2.0, 9.0, astern)) * (1.0 - smoothstep(0.4, 1.0, abs(at.y) / spread));
+      float astern = uSpan.x - at.x, broad = uSpan.z + uSpan.w, spread = 0.78 * broad + 0.16 * astern, behind = smoothstep(0.0, 0.5, astern) * (1.0 - smoothstep(2.0, 9.0, astern)) * (1.0 - smoothstep(0.4, 1.0, abs(at.y) / spread));
       vec2 gusts = vec2(at.x * 1.25 + uTime * 6.5, at.y * 1.9);
       v += behind * blown * 0.20 * (smooth_(gusts) + 0.5 * smooth_(gusts * 2.1 + 7.0) - 0.75);
       for (int i = 0; i < 4; i++) { float far = distance(land, uPlops[i].xy); v -= uPlops[i].z * exp(-far * far / (uPlops[i].w * uPlops[i].w)); }
@@ -47,15 +50,20 @@ function createRipples(renderer, ground) {
       vec2 rim = min(vUv, 1.0 - vUv);
       float edge = smoothstep(0.0, 0.06, min(rim.x, rim.y));
       h *= mix(0.94, 1.0, edge); v *= mix(0.94, 1.0, edge);
-      float near = (l.b + r.b + d.b + u.b) * 0.25, brushed = (1.0 - smoothstep(2.3, 3.1, abs(at.x + 0.25))) * (1.0 - smoothstep(1.05, 1.5 + 0.03 * pace, abs(at.y)));
+      float near = (l.b + r.b + d.b + u.b) * 0.25, brushed = smoothstep(-0.12, 0.0, along) * (1.0 - smoothstep(1.0, 1.10, along)) * (1.0 - smoothstep(-0.05, 0.38 + 0.03 * pace, off_));
       float clear = max(mix(c.b, near, 0.06) * 0.99985, max(brushed, 0.98 * smoothstep(0.35, 0.7, behind * blown)));
-      float edges = smoothstep(0.85, 1.05, abs(at.y)) * (1.0 - smoothstep(1.2, 1.55, abs(at.y))) * (1.0 - smoothstep(1.6, 2.3, abs(at.x + 0.4))) * smoothstep(2.5, 9.0, pace);
+      float edges = lies * smoothstep(-0.28, -0.08, off_) * (1.0 - smoothstep(0.06, 0.40, off_)) * (1.0 - smoothstep(0.80, 0.93, along)) * smoothstep(2.5, 9.0, pace);
       float froth = mix(c.a, (l.a + r.a + d.a + u.a) * 0.25, 0.22) * 0.984 + (edges * 0.065 + behind * 0.040 * smoothstep(2.0, 9.0, pace) + behind * blown * 0.012) * hash_(floor(land * 9.0) + floor(uTime * 30.0));
       gl_FragColor = vec4(clamp(h, -0.4, 0.4), clamp(v, -4.0, 4.0), clear, min(froth, 1.0) * open);
-    }`, { uWas: { value: null }, uGround: { value: ground }, uShift: { value: new THREE.Vector2() }, uCorner: { value: corner }, uBoat: { value: new THREE.Vector2() }, uWay: { value: new THREE.Vector4() }, uPlops: { value: plops }, uTime: { value: 0 } })
+    }`, { uWas: { value: null }, uGround: { value: ground }, uShift: { value: new THREE.Vector2() }, uCorner: { value: corner }, uBody: { value: null }, uSpan: { value: new THREE.Vector4() }, uBoat: { value: new THREE.Vector2() }, uWay: { value: new THREE.Vector4() }, uPlops: { value: plops }, uTime: { value: 0 } })
   let k = 0
   return {
     corner, get map() { return now.texture },
+    fit({ stern, length, wide, apart, body }) {
+      pass.uniforms.uBody.value?.dispose()
+      pass.uniforms.uBody.value = linear(new THREE.DataTexture(Float32Array.from(body), body.length, 1, THREE.RedFormat, THREE.FloatType))
+      pass.uniforms.uSpan.value.set(stern, length, wide, apart)
+    },
     plop(x, z, strength, wide) { plops[k++ % 4].set(x, z, strength, wide) },
     update(dt, here, boat) {
       owed = Math.min(owed + dt, 4 * STEP)
@@ -115,17 +123,17 @@ function createReflection(renderer, scene) {
   }
 }
 
+const linear = map => Object.assign(map, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true })
 /** how wide the boat is at each place along it and height above its keel, so that no water shows inside */
 function hullMap({ half, columns, rows }) {
-  const map = new THREE.DataTexture(Float32Array.from(half), columns, rows, THREE.RedFormat, THREE.FloatType)
-  return Object.assign(map, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true })
+  return linear(new THREE.DataTexture(Float32Array.from(half), columns, rows, THREE.RedFormat, THREE.FloatType))
 }
 
-export function createWater({ renderer, scene, ground, litter, ripple, hull, sunward }) {
+export function createWater({ renderer, scene, ground, litter, ripple, sunward }) {
   const ripples = createRipples(renderer, ground), reflection = createReflection(renderer, scene), floats = renderer.extensions.has('OES_texture_float_linear')
   const uniforms = {
     uGround: { value: ground }, uLitter: { value: litter }, uRipple: { value: ripple }, uSim: { value: null }, uCorner: { value: ripples.corner }, uHere: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen }, uTime: { value: 0 },
-    uHull: { value: hullMap(hull) }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector4(hull.stern, hull.length, hull.bottom, hull.top) }, uSunward: { value: sunward },
+    uHull: { value: null }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector3() }, uApart: { value: 0 }, uSunward: { value: sunward },
   }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.6, envMapIntensity: 1 })
   material.customProgramCacheKey = () => 'swamp water'
@@ -138,7 +146,8 @@ export function createWater({ renderer, scene, ground, litter, ripple, hull, sun
         uniform sampler2D uGround, uLitter, uRipple, uSim, uMirror, uHull;
         uniform vec2 uCorner, uHere;
         uniform mat4 uSeen, uToBoat;
-        uniform vec4 uHullBox;
+        uniform vec3 uHullBox;
+        uniform float uApart;
         uniform vec3 uSunward;
         uniform float uTime;
         ${NOISE_GLSL}
@@ -158,8 +167,8 @@ export function createWater({ renderer, scene, ground, litter, ripple, hull, sun
         }`)
       .replace('#include <color_fragment>', /* glsl */`
         vec3 inBoat = (uToBoat * vec4(vPlace, 1.0)).xyz;
-        vec2 onHull = vec2((inBoat.x - uHullBox.x) / uHullBox.y, (inBoat.y - uHullBox.z) / (uHullBox.w - uHullBox.z));
-        if (onHull.x > 0.0 && onHull.x < 1.0 && onHull.y > -0.2 && onHull.y < 1.0 && abs(inBoat.z) < texture2D(uHull, vec2(onHull.x, max(onHull.y, 0.0))).r - 0.012) discard;
+        vec2 onHull = vec2(inBoat.x / uHullBox.x, (inBoat.y - uHullBox.y) / (uHullBox.z - uHullBox.y));
+        if (onHull.x > 0.0 && onHull.x < 1.0 && onHull.y > -0.2 && onHull.y < 1.0 && abs(abs(inBoat.z) - uApart) < texture2D(uHull, vec2(onHull.x, max(onHull.y, 0.0))).r - 0.012) discard;
         vec2 land = vPlace.xz + uHere;
         vec4 bed = texture2D(uGround, land / ${TILE}.0);
         float away = distance(vPlace, cameraPosition), deep = max(-bed.r, 0.0), fresh = 1.0 - smoothstep(4.0, 34.0, away);
@@ -233,6 +242,13 @@ export function createWater({ renderer, scene, ground, litter, ripple, hull, sun
   mesh.layers.set(UNREFLECTED)
   return {
     mesh, ripples, floats,
+    fit(hull, shape) {
+      uniforms.uHull.value?.dispose()
+      uniforms.uHull.value = hullMap(hull)
+      uniforms.uHullBox.value.set(hull.length, hull.bottom, hull.top)
+      uniforms.uApart.value = shape.apart
+      ripples.fit(shape)
+    },
     update(dt, here, boat, toBoat) {
       uniforms.uTime.value += dt
       uniforms.uHere.value.set(here.x % (TILE * 64), here.y % (TILE * 64))

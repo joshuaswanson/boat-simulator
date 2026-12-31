@@ -29,7 +29,7 @@ const FRAMES = Array.from({ length: 21 }, (_, i) => {
 })
 const PLANE = FRAMES.reduce((sum, { wide }) => sum + 2 * wide, 0), LEVER = FRAMES.reduce((sum, { x, wide }) => sum + 2 * wide * x * x, 0)
 
-const canvasFor = force => force < 5.5 ? 1 : force < 7 ? 0.72 : force < 9.5 ? 0.46 : force < 11 ? 0.24 : 0
+const canvasFor = force => weather.sheltered ? 0 : force < 5.5 ? 1 : force < 7 ? 0.72 : force < 9.5 ? 0.46 : force < 11 ? 0.24 : 0
 
 function polarSpeed(degrees) {
   const i = Math.max(1, POLAR.findIndex(p => p[0] >= degrees)), [a, u] = POLAR[i - 1], [b, v] = POLAR[i]

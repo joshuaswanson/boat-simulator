@@ -21,9 +21,9 @@ function stand(land, shapes, near, reach, most, { shadow = true, sinks = 0, mirr
     return mesh
   }))
   const tally = shapes.map(() => 0)
-  return (x, z, baseX, baseZ) => {
+  return (x, z, baseX, baseZ, beyond) => {
     tally.fill(0)
-    near(x, z, reach, (item, dx, dz, far) => {
+    near(x, z, reach + beyond, (item, dx, dz, far) => {
       const sort = sorts[item.kind]
       if (!sort || far < from || tally[item.kind] >= most) return
       const grown = item.size * (fades ? 1 - THREE.MathUtils.smoothstep(far, reach * 0.82, reach) : 1)
@@ -79,20 +79,19 @@ function banks(land, material) {
   }
 }
 
-export function createSwamp({ renderer, scene, hull }) {
+export function createSwamp({ renderer, scene }) {
   const land = new THREE.Group(), sky = createSwampSky(), ground = groundMap(), [barkColour, slopes] = bark(), maps = { sprays: cypressSprays(), leaves: broadSprays(), moss: mossHanks(), fern: fernFronds(), bark: barkColour, slopes, ground: litter() }
   const looks = skins(maps), kinds = TRUNK.map((_, k) => growTree(k)), casts = (map, alphaTest) => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest, side: THREE.DoubleSide }), cast = { cypress: casts(maps.sprays, 0.4), broad: casts(maps.leaves, 0.4), moss: casts(maps.moss, 0.35) }
   const near = kinds.map(tree => [[tree.wood, looks.wood], ...tree.leaves ? [[tree.leaves, tree.broad ? looks.broad : looks.cypress, tree.broad ? cast.broad : cast.cypress]] : [], [tree.moss, looks.moss, cast.moss]])
-  const water = createWater({ renderer, scene, ground, litter: maps.ground, ripple: ripples(), hull, sunward: SUNWARD })
+  const water = createWater({ renderer, scene, ground, litter: maps.ground, ripple: ripples(), sunward: SUNWARD })
+  const woods = [stand(land, near, trunksNear, NEAR_TREES[1] + 3, 140, { fades: false }), farTrees(land, pictureTrees(renderer, kinds, maps))]
   const stands = [
-    stand(land, near, trunksNear, NEAR_TREES[1] + 3, 90, { fades: false }),
     stand(land, [0, 1, 2].map(k => [[growKnee(k), looks.timber]]), indexed(knees), 44, 500),
     stand(land, [[[growLog(), looks.timber]]], indexed(logs), 90, 40),
     stand(land, [0, 1].map(k => [[growReeds(k), looks.reeds]]), indexed(reeds), 52, 2600, { shadow: false }),
     stand(land, [[[growFern(), looks.fern]]], indexed(ferns), 42, 700, { shadow: false }),
     stand(land, [0, 1].map(k => [[growLilies(k), looks.lilies]]), indexed(lilies), PLAIN_PADS, 600, { shadow: false, mirrored: false, fades: false }),
     stand(land, [0, 1].map(k => [[growLilies(k, true), looks.lilies]]), indexed(lilies), 60, 2200, { shadow: false, mirrored: false, from: PLAIN_PADS }),
-    farTrees(land, pictureTrees(renderer, kinds, maps)),
     banks(land, looks.ground),
   ]
   const sun = new THREE.DirectionalLight(0xffdca8, 7.0), side = new THREE.Vector3().crossVectors(UP, SUNWARD).normalize(), over = new THREE.Vector3().crossVectors(SUNWARD, side)
@@ -105,7 +104,7 @@ export function createSwamp({ renderer, scene, hull }) {
   sky.uniforms.uDisc.value = 1
   scene.add(sky.dome, land, water.mesh, sun, sun.target)
   sun.layers.enable(UNREFLECTED)
-  const animals = createAnimals(land, water.ripples), last = new THREE.Vector2(Infinity, Infinity), base = new THREE.Vector2()
+  const animals = createAnimals(land, water.ripples), last = new THREE.Vector4(Infinity, Infinity, Infinity, Infinity), now = new THREE.Vector4(), base = new THREE.Vector2()
 
   /** the sun's shadows are laid out on the land rather than about the boat, so that they do not shimmer as she moves */
   function aimSun(here, ahead) {
@@ -119,15 +118,17 @@ export function createSwamp({ renderer, scene, hull }) {
 
   return {
     sun, water, land, animals, sky, groundAt, trunksNear,
-    /** `here` is where the boat is on the land; she herself stays at the middle of the scene */
-    update(dt, here, ahead, boat, toBoat) {
+    /** `here` is where the boat is on the land; she herself stays at the middle of the scene, and is seen from `eye` */
+    update(dt, here, ahead, boat, toBoat, eye) {
       wind.uTime.value += dt
       sky.uniforms.uTime.value += dt
       wind.uGust.value = 0.8 + 0.5 * Math.sin(wind.uTime.value * 0.31) * Math.sin(wind.uTime.value * 0.17 + 1)
-      if (Math.hypot(here.x - last.x, here.y - last.y) > MOVED) {
-        last.copy(here)
+      now.set(here.x, here.y, eye.x, eye.z)
+      if (Math.hypot(here.x - last.x, here.y - last.y) > MOVED || Math.hypot(here.x + eye.x - last.x - last.z, here.y + eye.z - last.y - last.w) > MOVED) {
+        last.copy(now)
         base.set(Math.round(here.x / TILE) * TILE, Math.round(here.y / TILE) * TILE)
-        for (const settle of stands) settle(here.x, here.y, base.x, base.y)
+        for (const settle of woods) settle(here.x + eye.x, here.y + eye.z, base.x, base.y, 0.5 * Math.hypot(eye.x, eye.z))
+        for (const settle of stands) settle(here.x + 0.5 * eye.x, here.y + 0.5 * eye.z, base.x, base.y, 0)
       }
       land.position.set(base.x - here.x, 0, base.y - here.y)
       aimSun(here, ahead)

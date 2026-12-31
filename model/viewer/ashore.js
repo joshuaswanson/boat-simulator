@@ -26,6 +26,13 @@ function usedIn(scene, renderer) {
   return used
 }
 
+/** frees what only this part of the scene was drawn with */
+export function clearAway(root, scene, renderer) {
+  const kept = usedIn(scene, renderer)
+  for (const thing of usedIn(root, renderer)) if (!kept.has(thing)) thing.dispose()
+  renderer.renderLists.dispose()
+}
+
 export function clearTheCard(scene, renderer, spared) {
   const used = usedIn(scene, renderer)
   for (const thing of spared) used.add(thing)

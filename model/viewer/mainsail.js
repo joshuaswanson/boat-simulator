@@ -8,7 +8,7 @@ const SECONDS_TO_ZIP = 2.2
 
 export const mainsail = { uLowered: { value: 0 }, uCovered: { value: 0 }, uShaking: { value: 0 } }
 
-const loweredFor = (force, dismasted) => dismasted ? STOWED : force < 3.5 ? 0 : force < 5.5 ? ONE_REEF : STOWED
+const loweredFor = (force, dismasted) => dismasted || weather.sheltered ? STOWED : force < 3.5 ? 0 : force < 5.5 ? ONE_REEF : STOWED
 
 export function createMainsail(model) {
   const cloth = [], bag = [], coil = [], { uLowered, uCovered, uShaking } = mainsail

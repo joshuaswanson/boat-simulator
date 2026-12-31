@@ -5,7 +5,7 @@ import { SUNWARD } from './swamp-sky.js'
 const DEPTH_AT = '#define OFF_THE_CORNER (0.25 / vec2(textureSize(uDepth, 0)))'
 const full = 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
 
-const MARKED = 20
+const MARKED = 20, WITHIN_THE_CABIN = 1.1
 /** solid things marked so leave in the picture's alpha how much of each point they cover, which lets the mist pass behind a wire thinner than a point */
 export function markCover(whole) {
   whole.traverse(({ material }) => {
@@ -91,10 +91,12 @@ export function createAir(renderer, sun) {
       }`,
   })
   const finish = new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false, vertexShader: full, uniforms: { uPicture: { value: picture.texture }, uBeams: { value: null }, uDepth: { value: picture.depthTexture }, uNear: { value: 0.1 }, uCraft: { value: 10 } },
+    depthTest: false, depthWrite: false, vertexShader: full, uniforms: { uPicture: { value: picture.texture }, uBeams: { value: null }, uDepth: { value: picture.depthTexture }, uNear: { value: 0.1 }, uCraft: { value: 10 }, uBack: march.uniforms.uBack, uEye: march.uniforms.uEye },
     fragmentShader: /* glsl */`${DEPTH_AT}
       uniform sampler2D uPicture, uBeams, uDepth;
       uniform float uNear, uCraft;
+      uniform mat4 uBack;
+      uniform vec3 uEye;
       varying vec2 vUv;
       float far_(vec2 at) { return uNear / max(1.0 - texture2D(uDepth, at + OFF_THE_CORNER).r, 1e-6); }
       vec4 upTo_(vec4 beams, float share) {
@@ -144,6 +146,13 @@ export function createAir(renderer, sun) {
           beyond /= total;
           vec3 back = behind * beyond.a + beyond.rgb, front = max(seen.rgb - shows * behind, 0.0) / max(1.0 - shows, 0.02) * before.a + before.rgb;
           c = brighter_(mix(dimmer_(back), dimmer_(front), 1.0 - shows));
+        }
+        float drowned = smoothstep(0.02, -0.10, uEye.y);
+        if (drowned > 0.0) {
+          vec4 at = uBack * vec4(vec3(vUv, texture2D(uDepth, vUv + OFF_THE_CORNER).r) * 2.0 - 1.0, 1.0);
+          vec3 way = at.xyz / at.w - uEye;
+          float far = length(way), left = exp(-0.9 * max(far - ${WITHIN_THE_CABIN}, 0.0));
+          c = mix(c, mix(vec3(0.21, 0.098, 0.018) * (0.10 + 0.90 * pow(smoothstep(-0.9, 0.9, way.y / far), 2.2)), seen.rgb, left), drowned);
         }
         vec2 off = vUv - 0.5;
         gl_FragColor = vec4(c * (1.0 - 0.34 * dot(off, off)), 1.0);

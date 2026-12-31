@@ -119,6 +119,11 @@ export function createSound(button) {
   const sideOf = (camera, x, z) => right.setFromMatrixColumn(camera.matrixWorld, 0).normalize().dot(new THREE.Vector3(x, 0, z))
 
   return {
+    get wanted() { return !muted },
+    carryOn(on) {
+      setMuted(!on)
+      if (on) wake({})
+    },
     hold(on) {
       held = on
       if (on) audio?.context.suspend()

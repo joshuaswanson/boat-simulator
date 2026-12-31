@@ -182,6 +182,9 @@ export function createSound(button) {
       source.playbackRate.setTargetAtTime(rate, now, 0.06)
       filter.frequency.setTargetAtTime(cutoff, now, 0.1)
     },
+    boom(name, blow) {
+      if (!muted) play(name, blow)
+    },
     /** works out a long sound one step per call and tells once it can be played */
     prepared(name, steps) {
       if (audio?.context.state !== 'running') return false

@@ -169,6 +169,7 @@ addEventListener('blur', () => held.clear())
 controls.addEventListener('start', () => {
   controls.autoRotate = false
   chasing = false
+  vessel.lookAway?.()
 })
 const pressed = (keys, push) => clamp([...held].reduce((sum, code) => sum + (keys[code] ?? 0), push), -1, 1)
 
@@ -224,6 +225,7 @@ async function changeTo(name) {
   frameBoat()
   leveling = false
   fitDepthDial()
+  fitAction()
   camera.position.copy(controls.target).add(seen.multiplyScalar((framing.scale ?? 1) / scale))
   levelTarget()
   if (!aboard) glide.left = 1
@@ -261,6 +263,25 @@ const again = document.getElementById('again'), fate = document.querySelector('#
 const wentUnder = () => ship.sunk || ship.deep > GONE_UNDER || ship.levelAt && ship.y < ship.levelAt(0, 0) - GONE_UNDER
 const howSheWasLost = () => vessel.fate ?? (wentUnder() ? 'You sank' : ship.over ? 'You capsized' : 'You were swamped')
 again.addEventListener('click', () => { vessel.renew(); fitDepthDial(); again.blur() })
+const action = document.getElementById('action')
+function act() {
+  if (sailing && !paused && !changing) vessel.action?.act()
+}
+action.addEventListener('click', () => { act(); action.blur() })
+addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) act() })
+function fitAction() {
+  document.body.classList.toggle('acts', Boolean(vessel.action))
+  action.textContent = vessel.action?.label ?? ''
+}
+function showReadiness() {
+  if (!vessel.action) return
+  const { readiness, left } = vessel.action
+  if (left === undefined) delete action.dataset.left
+  else action.dataset.left = left
+  action.style.setProperty('--ready', readiness.toFixed(3))
+  action.disabled = readiness < 1
+}
+fitAction()
 const lightning = createLightning(sound.thunder)
 const lens = createLens()
 const waterline = createWaterline()
@@ -428,6 +449,34 @@ function seeOver(eye) {
   return eye.y + raised * smoothstep(eye.y / Math.hypot(eye.x, eye.z), 0.12, 0.3)
 }
 
+const CLEAR_OF_THE_SEA = 9
+const toShip = new THREE.Vector3(), toSight = new THREE.Vector3()
+function watch({ at, hold, most }) {
+  const share = most * smoothstep(hold, 0, 1), lifted = smoothstep(hold, 0, 1), surface = Math.max(seenHeight(camera.position.x, camera.position.z), 0)
+  camera.position.y += lifted * Math.max(Math.min(at.y, surface + CLEAR_OF_THE_SEA) - camera.position.y, 0)
+  toShip.copy(controls.target).add(lift).sub(camera.position).normalize()
+  toSight.copy(at).sub(camera.position).normalize()
+  camera.lookAt(toShip.lerp(toSight, share).add(camera.position))
+}
+
+const SWUNG_LOW = 1.47
+const orbit = new THREE.Spherical()
+function swingToward({ bearing }, dt) {
+  const k = 1 - Math.exp(-1.1 * dt)
+  orbit.setFromVector3(point.subVectors(camera.position, controls.target))
+  const astray = Math.PI / 2 - (bearing + Math.PI + lerp(0.09, 0.42, smoothstep(camera.aspect, 0.5, 1.5))) - orbit.theta
+  orbit.theta += k * Math.atan2(Math.sin(astray), Math.cos(astray))
+  orbit.phi += k * (SWUNG_LOW - orbit.phi)
+  camera.position.setFromSpherical(orbit).add(controls.target)
+}
+
+function tremble(eye, tremor) {
+  const now = performance.now() / 1000, size = 0.017 * tremor
+  eye.rotateX(size * (Math.sin(now * 47) + 0.7 * Math.sin(now * 71 + 1)))
+  eye.rotateY(size * (Math.sin(now * 53 + 2) + 0.7 * Math.sin(now * 83)))
+  eye.updateMatrixWorld()
+}
+
 function ride() {
   const { deep = 0 } = ship
   lift.copy(controls.target).applyAxisAngle(UP, -ship.heading).applyMatrix4(boat.matrix).sub(controls.target)
@@ -444,6 +493,8 @@ function ride() {
     camera.position.y = seeOver(camera.position)
     camera.lookAt(point.copy(controls.target).add(lift))
   }
+  if (vessel.watched?.hold) watch(vessel.watched)
+  if (vessel.tremor > 0.01) tremble(camera, vessel.tremor)
   camera.updateMatrixWorld()
   return () => { camera.position.copy(rest) }
 }
@@ -487,6 +538,7 @@ function dive(aboardWater) {
 
 const seesOut = () => !((ship.deep ?? 0) > PITCH_DARK)
 function drawScene() {
+  renderer.toneMappingExposure = vessel.exposure ?? 1
   sky.mesh.visible = seesOut() && !(aboard && framing.hatchShut)
   sea.mesh.visible = seesOut() && !(aboard && framing.shutIn)
   renderer.render(scene, aboard ? helm.camera : camera)
@@ -540,6 +592,7 @@ async function start() {
     turnWithBoat(dt)
     levelWithBoat(dt)
     showHeight()
+    showReadiness()
     if (framing.sunFollows) {
       sun.target.position.y = framing.sunTarget + boat.position.y
       sun.position.copy(LIGHT).multiplyScalar(32).add(sun.target.position)
@@ -577,11 +630,13 @@ async function start() {
     if (castOff === 1) levelTarget()
     if (framing.closest) controls.minDistance = framing.closest(point.subVectors(camera.position, controls.target).normalize())
     controls.maxPolarAngle = Math.max(LOWEST_TILT, Math.acos(clamp((framing.lowest - controls.target.y - (ship.aloft ? ship.height : 0)) / camera.position.distanceTo(controls.target), -0.7, 0)))
+    if (vessel.watched?.swings && !aboard && !paused) swingToward(vessel.watched, dt)
     controls.update()
     camera.near = clamp(0.006 * camera.position.distanceTo(controls.target), 0.1, 2)
     camera.updateProjectionMatrix()
     controls.autoRotate = turning
     if (aboard) helm.update(dt, !paused)
+    if (aboard && vessel.tremor > 0.01) tremble(helm.camera, vessel.tremor)
     const listener = aboard ? helm.camera : camera, depth = aboard ? aboardWater.depthOver(helm.camera.position, model) : sunk
     if (!paused) sound.update(t, { ship, slam: vessel.slam, pool: aboardWater.flow, camera: listener, aboard, depth, enclosed: vessel.enclosed })
     vessel.keepDry?.(shelter)

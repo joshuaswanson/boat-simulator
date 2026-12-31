@@ -46,7 +46,7 @@ function createFlecks(uniforms) {
 function createBubbles(uniforms, count) {
   const points = drawn({ position: 3, nature: 2 }, count, uniforms, /* glsl */`
     attribute vec2 nature;
-    uniform float uHigh, uClear;
+    uniform float uHigh, uClear, uLargest;
     varying float vSeen, vOwn;
     ${INSIDE_GLSL}
     void main() {
@@ -54,7 +54,7 @@ function createBubbles(uniforms, count) {
       float far = max(-p.z, 0.1), pixels = nature.x * projectionMatrix[1][1] * uHigh * 0.5 / far;
       vSeen = nature.y * exp(-far * far * uClear * uClear) * min(pixels / 2.0, 1.0) * smoothstep(0.3, -0.6, position.y) * outdoors(position);
       vOwn = fract(position.x * 7.13 + nature.x * 91.0);
-      gl_PointSize = clamp(pixels, 2.0, 90.0);
+      gl_PointSize = clamp(pixels, 2.0, uLargest);
       gl_Position = nature.y > 0.0 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0);
     }`, /* glsl */`
     uniform float uDim;
@@ -95,9 +95,9 @@ function createBubbles(uniforms, count) {
   }
 }
 
-export function createDeepWater(ship, model, drift, { clear, screw, blades, vents, blows, size = 1, pace = 12, cavitates = 0, stirs = 1, tips }) {
-  const uniforms = { uCarried: { value: new THREE.Vector3() }, uHigh: { value: 1 }, uDim: { value: 1 }, uClear: { value: clear }, ...shelter }
-  const flecks = createFlecks(uniforms), bubbles = createBubbles(uniforms, tips ? STRANDED : BUBBLES), group = new THREE.Group(), at = new THREE.Vector3(), speed = new THREE.Vector3()
+export function createDeepWater(ship, model, drift, { clear, screw, blades, vents, blows, size = 1, largest = 90, most = BUBBLES, pace = 12, cavitates = 0, stirs = 1, tips }) {
+  const uniforms = { uCarried: { value: new THREE.Vector3() }, uHigh: { value: 1 }, uDim: { value: 1 }, uClear: { value: clear }, uLargest: { value: largest }, ...shelter }
+  const flecks = createFlecks(uniforms), bubbles = createBubbles(uniforms, tips ? STRANDED : most), group = new THREE.Group(), at = new THREE.Vector3(), speed = new THREE.Vector3()
   group.add(flecks, bubbles.points)
   const screws = [screw].flat(), loose = () => Math.random() - 0.5, turned = screws.map(() => 0)
   function trailFromTips(dt, stern, c, s) {
@@ -131,6 +131,7 @@ export function createDeepWater(ship, model, drift, { clear, screw, blades, vent
   }
   return {
     group, trailBehindMast,
+    bubble: bubbles.emit,
     clear: bubbles.clear,
     see(camera, high) {
       uniforms.uHigh.value = high

@@ -9,6 +9,42 @@ const IRONCLAD = {
   wake: { stern: -30, step: 7.5, full: 6 },
 }
 
+const SHUNT = { stiffness: 34, damping: 5.5 }, JERK = { stiffness: 260, damping: 13 }, KICK = { back: 2.3, shunt: 17, bow: 0.155, jerk: 0.42, down: 1.7, list: 0.011 }
+const spring = (s, { stiffness, damping }, dt) => {
+  s.speed -= (s.value * stiffness + s.speed * damping) * dt
+  s.value += s.speed * dt
+}
+
 export class Ironclad extends Displacement {
   constructor(velocity) { super(velocity, IRONCLAD) }
+
+  renew() {
+    super.renew()
+    Object.assign(this, { shunt: { value: 0, speed: 0 }, jerk: { value: 0, speed: 0 }, rocked: 0 })
+  }
+
+  autopilot() { return super.autopilot() * (this.speed < 0 ? -1 : 1) }
+
+  /** takes the blow of a gun pointing `way` from `muzzle`: she is flung astern, stood on her stern and heeled away from it */
+  recoil(way, muzzle) {
+    this.speed -= KICK.back * way.x
+    this.shunt.speed -= KICK.shunt * way.x
+    this.pitch.speed += KICK.bow
+    this.jerk.speed += KICK.jerk
+    this.heave.speed -= KICK.down * way.y
+    this.roll.speed += KICK.list * muzzle.z
+    this.rocked = 1
+  }
+
+  step(t, dt, helm, throttle) {
+    super.step(t, dt, helm, throttle)
+    this.rocked *= Math.exp(-0.16 * dt)
+    spring(this.shunt, SHUNT, dt)
+    spring(this.jerk, JERK, dt)
+    this.group.position.x = this.shunt.value * Math.cos(this.heading)
+    this.group.position.z = -this.shunt.value * Math.sin(this.heading)
+    this.group.rotation.z += this.jerk.value
+    this.group.updateMatrix()
+    this.group.updateMatrixWorld(true)
+  }
 }

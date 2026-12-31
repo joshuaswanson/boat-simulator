@@ -88,3 +88,61 @@ export function* ping(rate) {
   for (let i = 0; i < last; i++) out[out.length - 1 - i] *= i / last
   return out
 }
+
+/** pumps driving a heavy hatch round on its hinge */
+export function hydraulics(rate) {
+  const roll = noise(211)
+  let hiss = 0
+  return looped(rate, 2, t => {
+    hiss += (roll() - hiss) * 0.25
+    return [[148, 0.10], [296, 0.07], [444, 0.035], [1184, 0.012]].reduce((sum, [f, a]) => sum + a * Math.sin(2 * Math.PI * f * t + 0.5 * Math.sin(2 * Math.PI * 6 * t)), 0) + 0.10 * hiss
+  })
+}
+
+/** a solid rocket: a tearing roar full of crackle over a deep rumble */
+export function rocket(rate) {
+  const roll = noise(307)
+  let low = 0, middle = 0, tear = 0
+  return looped(rate, 5, () => {
+    const hit = roll()
+    low += (hit - low) * 0.012
+    middle += (hit - middle) * 0.11
+    tear = roll() > 0.996 ? 1 : tear * 0.985
+    return Math.tanh(4.2 * low + 0.85 * middle * (0.55 + 1.3 * tear) + 0.16 * hit * tear)
+  })
+}
+
+/** the gas that throws a missile out of its tube, a slice at a time */
+export function* ejection(rate) {
+  const seconds = 3.6, roll = noise(401), out = new Float32Array(Math.round(rate * seconds))
+  let body = 0, rumble = 0, turn = 0, loudest = 0
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate, hit = roll()
+    turn += 2 * Math.PI * (30 + 58 * Math.exp(-5 * t)) / rate
+    body += (hit - body) * (0.02 + 0.16 * Math.exp(-3.2 * t))
+    rumble += (hit - rumble) * 0.012
+    out[i] = Math.tanh(1.6 * (0.95 * Math.sin(turn) * Math.exp(-2.4 * t) + 4.2 * body * Math.exp(-2.0 * t) * (1 - Math.exp(-40 * t)) + 5 * rumble * Math.exp(-1.0 * t))) * Math.min(1, (seconds - t) * 2)
+    loudest = Math.max(loudest, Math.abs(out[i]))
+    if (i % 12000 === 11999) yield
+  }
+  return out.map(v => v / loudest)
+}
+
+/** a nuclear explosion heard from miles off: one crack, a blow in the chest, then thunder that will not end */
+export function* explosion(rate) {
+  const seconds = 15, roll = noise(503), out = new Float32Array(Math.round(rate * seconds)), echoes = [[0, 1], [0.42, 0.55], [1.3, 0.62], [2.6, 0.42], [4.1, 0.36], [6.2, 0.24], [8.7, 0.15]]
+  let body = 0, low = 0, deeper = 0, turn = 0, loudest = 0
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate, hit = roll()
+    turn += 2 * Math.PI * (19 + 46 * Math.exp(-3 * t)) / rate
+    body += (hit - body) * (0.012 + 0.42 * Math.exp(-7 * t))
+    low += (hit - low) * 0.006
+    deeper += (low - deeper) * 0.02
+    let rolling = 0
+    for (const [at, share] of echoes) if (t > at) rolling += share * Math.exp(-0.85 * (t - at)) * (1 - Math.exp(-9 * (t - at) - 0.2))
+    out[i] = Math.tanh(1.9 * (1.3 * hit * Math.exp(-34 * t) + 1.1 * Math.sin(turn) * Math.exp(-1.15 * t) + 5.5 * body * rolling + 7 * low * rolling + 16 * deeper * Math.exp(-0.24 * t))) * Math.min(1, (seconds - t) / 3)
+    loudest = Math.max(loudest, Math.abs(out[i]))
+    if (i % 9000 === 8999) yield
+  }
+  return out.map(v => v / loudest)
+}

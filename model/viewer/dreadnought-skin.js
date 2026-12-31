@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { BRIDGE_FLOOR, CEILING, HEAD, ROOM, SILL, TOWER_X } from './dreadnought-plan.js'
 import { DIALS_GLSL, pointers } from './dreadnought-dials.js'
+import { SLIDING_GLSL, slid } from './dreadnought-guns.js'
 import { FACES_GLSL } from './motoryacht-faces.js'
 import { SOAKING_GLSL } from './soaking.js'
 
@@ -151,6 +152,7 @@ const THREAD = 'transformed += normal * max(0.0008 * -(modelViewMatrix * vec4(po
 const HUNG = /* glsl */`
   float slack = uv.y, sway_ = uTime * (1.1 + 2.6 * uBreeze);
   transformed += normal * slack * slack * (0.10 + 0.42 * uBreeze) * (0.6 + sin(sway_ + uv.x * 2.6 - slack * 4.0)) * 0.5 / length(modelMatrix[0].xyz);`
+const SLIDES = new Set(['barrel', 'mid', 'bore'])
 const VISOR = 'diffuseColor.a = gl_FrontFacing ? 0.90 : 0.0;\n'
 
 /** what the red glass takes out of the view for someone behind it */
@@ -158,15 +160,16 @@ export const stained = new THREE.MeshBasicMaterial({ color: new THREE.Color().se
 
 export function skin(name, { lights = worn, inside = false, prints = {} } = {}) {
   const { face, glow = 0, clear, both, thread, printed, cloth, visor, dials, emissive = 0, ...look } = LOOKS[name] ?? LOOKS.light
+  const slides = !inside && SLIDES.has(name)
   const material = new THREE.MeshStandardMaterial({ ...look, emissive, emissiveIntensity: glow, transparent: Boolean(clear), depthWrite: !clear, side: both ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true })
   if (printed) material.map = prints[printed]
   material.name = name
-  material.customProgramCacheKey = () => `dreadnought ${face ?? ''}${glow ? 'glow' : ''}${thread ? 'thread' : ''}${cloth ? 'cloth' : ''}${visor ? 'visor' : ''}${dials ? 'dials' : ''}${inside ? 'inside' : ''}`
+  material.customProgramCacheKey = () => `dreadnought ${face ?? ''}${glow ? 'glow' : ''}${thread ? 'thread' : ''}${cloth ? 'cloth' : ''}${visor ? 'visor' : ''}${dials ? 'dials' : ''}${inside ? 'inside' : ''}${slides ? 'slides' : ''}`
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, lights)
+    Object.assign(shader.uniforms, lights, slides && slid)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nuniform float uTime, uBreeze;\ncentroid varying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}${cloth ? HUNG : ''}vLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
+      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nuniform float uTime, uBreeze;\ncentroid varying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;' + (slides ? `\n${SLIDING_GLSL.declared}` : ''))
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}${cloth ? HUNG : ''}vLight = uv1;\nmat4 toShip = uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);${slides ? SLIDING_GLSL.applied : ''}`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime;\ncentroid varying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}${NOISE}${face === 'plated' ? SOAKING_GLSL : ''}${dials ? DIALS_GLSL : ''}`)
       .replace('#include <map_fragment>', dials ? 'diffuseColor.rgb *= dial_(map, vMapUv);' : '#include <map_fragment>')

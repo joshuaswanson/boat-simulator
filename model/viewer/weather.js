@@ -44,7 +44,7 @@ const KINDS = {
 }
 
 export const shelter = { uToShelter: { value: new THREE.Matrix4() }, uShelter: { value: new THREE.Vector4() } }
-const INDOORS = {
+export const INDOORS = {
   vertex: 'uniform mat4 uToShelter; varying vec3 vSheltered;',
   fragment: 'uniform vec4 uShelter; varying vec3 vSheltered; bool indoors() { return uShelter.w > 0.5 && all(lessThan(abs(vSheltered), uShelter.xyz)); }',
 }

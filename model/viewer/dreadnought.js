@@ -5,6 +5,7 @@ import { createSounder } from './beneath.js'
 import { breaker } from './breaker.js'
 import { createPennants, paintBanner, paintChart } from './dreadnought-colours.js'
 import { Ironclad } from './dreadnought-motion.js'
+import { createGuns } from './dreadnought-guns.js'
 import { createMines } from './dreadnought-mines.js'
 import { BRIDGE_FLOOR, CEILING, DECK, LINES, ROOM, STEERING, STERN, TOWER_X, breadth } from './dreadnought-plan.js'
 import { indoors, skin, stained, worn } from './dreadnought-skin.js'
@@ -74,13 +75,14 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   const middle = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.negate())
   const soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -6, high: 12 })
   const heardFrom = new THREE.Vector3(), mines = createMines(ship, (strength, { x, z }) => sound.crack(strength * clamp(18 / heardFrom.distanceTo(point.set(x, DECK, z)), 0.15, 1)))
+  const guns = createGuns(ship, drift, spray, sound)
   let sounder, slam = 0, sinceSplash = 9
   fromStern.position.x = STERN
   wheel.position.copy(STEERING)
   model.position.x = -STERN
   fromStern.add(model)
   boat.add(fromStern)
-  root.add(boat, smoke.mesh)
+  root.add(boat, smoke.mesh, guns.group)
   washed.uDrowned.value = createField(new Float32Array(4), 1, 1, THREE.RGBAFormat)
   washed.uWay = { value: 0 }
   washed.uRun = { value: ship.run }
@@ -89,7 +91,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   function breakOn(spot, dt) {
     const { x, z, rise, nx, nz, flare, isBow } = spot, c = Math.cos(ship.heading), s = Math.sin(ship.heading), outX = nx * c + nz * s, outZ = nz * c - nx * s
     const facing = clamp(-(outX * WIND.x + outZ * WIND.y), 0, 1), curling = smoothstep(breaker.height * Math.exp(-((breaker.x - x) ** 2 + (breaker.z - z) ** 2) / 160), 1.5, 6), ploughing = isBow ? smoothstep(ship.speed, 2, 7) : 0
-    const storm = smoothstep(weather.force, 5, 9.5), hit = Math.min(smoothstep(rise, 1.6, 5.5) * storm * (isBow ? 1 : 0.12 + 0.4 * facing) + (isBow ? 0.9 : 0.5) * curling * (0.3 + 0.7 * facing), 1.35)
+    const storm = Math.max(smoothstep(weather.force, 5, 9.5), isBow ? ship.rocked : 0), hit = Math.min(smoothstep(rise, 1.6, 5.5) * storm * (isBow ? 1 : 0.12 + 0.4 * facing) + (isBow ? 0.9 : 0.5) * curling * (0.3 + 0.7 * facing), 1.35)
     spot.burst = Math.max(spot.burst - 1.9 * dt, hit)
     const strength = Math.max(spot.burst, 0.14 * ploughing * smoothstep(weather.force, 3, 7) * smoothstep(spot.x0, 17, 29))
     if (strength < 0.05) return 0
@@ -129,10 +131,11 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     pennants.stream(drift, ship.heading)
     smoke.advance(dt)
     mines.advance(dt)
+    guns.advance(dt)
   }
 
   return {
-    ship, washed, root, model: fromStern, aboardWater,
+    ship, washed, root, model: fromStern, aboardWater, action: guns.action,
     get slam() { return slam },
     keepDry({ uToShelter, uShelter }) {
       model.updateWorldMatrix(true, false)
@@ -168,6 +171,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     renew() {
       ship.renew()
       smoke.clear()
+      guns.clear()
       mines.renew()
       soaking.forget()
     },
@@ -176,6 +180,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       worn.uToShip.value.copy(model.matrixWorld).invert()
       sounder(camera)
       model.worldToLocal(camera.getWorldPosition(heardFrom))
+      guns.listen(heardFrom)
     },
     advance(t, dt, helm, throttle) {
       ship.step(t, dt, helm, throttle)

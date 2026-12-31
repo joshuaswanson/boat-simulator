@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SHOCK_GLSL, arc, blast, engulf, shock, shockAt } from './blast.js'
 import { BENEATH_GLSL, beneath, immersed, lookBeneath } from './beneath.js'
 import { createField } from './field.js'
 import { GREAT_SHIPS, greatShipGlsl } from './great-ship-water.js'
@@ -92,7 +93,7 @@ export function waterHeight(x, z, shortest = 5) {
     px = x - dx
     pz = z - dz
   }
-  return y + breakerAt(x, z) + swellAt(x, z)
+  return y + breakerAt(x, z) + swellAt(x, z) + shockAt(x, z)
 }
 
 const FINELY_MESHED = 135
@@ -117,7 +118,7 @@ export function seenHeight(x, z, secondsAhead = 0) {
     px = x - dx
     pz = z - dz
   }
-  return y + breakerAt(x, z) + swellAt(x, z)
+  return y + breakerAt(x, z) + swellAt(x, z) + shockAt(x, z)
 }
 
 export function crestSurge(x, z, surge) {
@@ -194,7 +195,7 @@ function tint(depth) {
 tint(0)
 
 const whiteout = { value: 0 }
-const haze = { hazeAir: { value: new Float32Array(4) }, hazeSun: { value: new Float32Array(3) }, hazeFlash: { value: new Float32Array(3) } }
+export const haze = { hazeAir: { value: new Float32Array(4) }, hazeSun: { value: new Float32Array(3) }, hazeFlash: { value: new Float32Array(3) } }
 const HAZE_GLSL = /* glsl */`
   uniform vec4 hazeAir;
   uniform vec3 hazeSun, hazeFlash;
@@ -210,8 +211,8 @@ function thicken(light, clearing, farthest) {
   const { fair, gale } = weather, pour = squall.value, { lerp, smoothstep } = THREE.MathUtils, level = Math.hypot(light.x, light.z)
   const horizon = [[0.30, 0.60, 0.205], [0.335, 0.70, 0.228], [0.36, 0.78, 0.242]].map(([stormy, bright, rainy]) => lerp(lerp(stormy, bright, fair) * (1 - 0.38 * smoothstep(gale, 1, 2)), rainy, 0.75 * pour))
   const blizzard = iced.over ? smoothstep(weather.force, 8, 12) : 0
-  whiteout.value = blizzard
-  haze.hazeAir.value.set([...horizon.map((c, i) => lerp(c, [0.40, 0.425, 0.45][i], 0.7 * blizzard)), Math.max(lerp(560 - 130 * gale, 1500, fair) * (1 - 0.74 * pour) * clearing(pour), FAINT_AT * farthest) * (1 - 0.56 * blizzard)])
+  whiteout.value = Math.max(blizzard, 0.9 * engulf.value)
+  haze.hazeAir.value.set([...horizon.map((c, i) => lerp(c, [0.40, 0.425, 0.45][i], 0.7 * blizzard)), (1 - 0.93 * engulf.value) * Math.max(lerp(560 - 130 * gale, 1500, fair) * (1 - 0.74 * pour) * clearing(pour), FAINT_AT * farthest) * (1 - 0.56 * blizzard)])
   haze.hazeSun.value.set([light.x / level, light.z / level, Math.exp(-1) * (1 - 0.8 * pour)])
   haze.hazeFlash.value.set([flash.value.x, flash.value.y, flash.value.z])
 }
@@ -299,6 +300,7 @@ export const SKY_GLSL = /* glsl */`
   uniform vec3 uLight;
   uniform float uGale, uFair, uPour;
   uniform vec3 uFlash;
+  uniform vec4 uBlast;
   vec3 strewn(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
   float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float vnoise(vec2 p) {
@@ -316,6 +318,10 @@ export const SKY_GLSL = /* glsl */`
     c += vec3(0.34, 0.32, 0.27) * pow(toward, 5.0) * exp(-pow((h - 0.13) / 0.13, 2.0)) * (1.0 - 0.8 * uPour);
     float off = 1.0 - dot(normalize(d.xz + 1e-5), uFlash.xy);
     c += vec3(0.50, 0.60, 0.88) * uFlash.z * (exp(-off * 14.0) * exp(-h * 4.5) + 0.10);
+    if (uBlast.z > 0.0) {
+      float beside = 1.0 - dot(normalize(d.xz + 1e-5), uBlast.xy);
+      c += mix(vec3(1.0, 0.86, 0.66), vec3(1.0, 0.42, 0.13), uBlast.w) * uBlast.z * (1.9 * exp(-beside * 30.0) * exp(-h * 4.5) + 0.40 * exp(-beside * 3.5) * exp(-h * 2.5) + 0.05);
+    }
     return c;
   }
 `
@@ -618,7 +624,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
   const uniforms = {
     ...haze, ...clearness, ...hull.frozen?.uniforms,
     ...washed, ...beneath, ...(small || ship ? nearby : {}), uImmersed: immersed, uSolid: { value: decks(deck) }, uSolidSpan: { value: new THREE.Vector4(deck.start - deck.cell / 2, -deck.cell * deck.rows / 2, 1 / (deck.cell * deck.columns), 1 / (deck.cell * deck.rows)) },
-    uFlash: flash, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uStill: weather.uniforms.uStill, uCalm: weather.uniforms.uCalm, uLight: { value: light }, uRipples: ripples, uLace: lace, uHalf: { value: half },
+    uFlash: flash, uBlast: blast, uShock: shock, uArc: arc, uPour: squall, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSteepness: { value: 0.82 }, uHurricane: weather.uniforms.uHurricane, uStill: weather.uniforms.uStill, uCalm: weather.uniforms.uCalm, uLight: { value: light }, uRipples: ripples, uLace: lace, uHalf: { value: half },
     uHull: { value: new THREE.Vector3(hull.length, hull.bottom, hull.top) }, uToBoat: { value: new THREE.Matrix4() }, uSlam: { value: 0 }, uLifted: { value: 0 }, uGirth: { value: Math.min(hull.length / 12.4, 1) },
     uWave: { value: WAVES.map(w => new THREE.Vector4(w.x, w.z, w.k, w.amplitude)) },
     uBreaker: { value: new THREE.Vector4() }, uBreakerSize: { value: new THREE.Vector3(0, 6, 0) },
@@ -657,6 +663,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       uniform float uPhase[N];
       uniform float uSteepness;
       ${BREAKER_GLSL}
+      ${SHOCK_GLSL}
       uniform sampler2D uSwell;
       uniform vec4 uSwellAt;
       float swell(vec2 at) { vec2 uv = (at - uSwellAt.xy) * uSwellAt.z; vec2 off = abs(uv - 0.5); return max(off.x, off.y) > 0.49 ? 0.0 : texture2D(uSwell, uv).r * (1.0 - smoothstep(0.40, 0.49, max(off.x, off.y))); }
@@ -762,6 +769,11 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         slope.xz -= vec2(leans.x * uToBoat[0].x + leans.y * uToBoat[0].z, leans.x * uToBoat[2].x + leans.y * uToBoat[2].z);
         #endif
         #ifdef VAST
+        if (uShock.w > 0.0) {
+          vec2 lean;
+          p.y += shockLift(p.xz, lean);
+          slope.xz += lean;
+        }
         vec3 rolling = vec3(0.0);
         for (int i = 0; i < ${SWELL.length}; i++) {
           float at = dot(uRolling[i].xy, p.xz) + uRolling[i].w;
@@ -809,6 +821,7 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
       #ifdef SMALL
       ${NEARBY_GLSL}
       #endif
+      uniform vec4 uShock;
       uniform mat4 projectionMatrix;
       ${BENEATH_GLSL}
       uniform bool uImmersed;
@@ -1172,6 +1185,15 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
         if (far < 600.0) foam = max(foam, churned(vPos.xz, lace) * 0.95);
         #endif
         foam = max(foam, rain.z);
+        #ifdef VAST
+        if (uShock.w > 0.0) {
+          float past = uShock.z - length(vPos.xz - uShock.xy), torn = smoothstep(-3.0, 10.0, past) * exp(-max(past, 0.0) / 520.0) * uShock.w;
+          vec2 away = normalize(vPos.xz - uShock.xy), run = vec2(dot(world, away), dot(world, vec2(-away.y, away.x)));
+          float streaks = texture2D(uLace, vec2(run.x / 38.0, run.y / 4.1)).r * 0.5 + texture2D(uLace, vec2(run.x / 13.0, run.y / 1.3) + 0.4).r * 0.5;
+          foam = max(foam, torn * (0.16 + 0.84 * smoothstep(0.34, 0.74, streaks + 0.30 * torn * patchy)));
+          foam = max(foam, uShock.w * exp(-pow((past - 6.0) / 13.0, 2.0)) * (0.72 + 0.28 * lace));
+        }
+        #endif
         foam = max(foam, lap * smoothstep(0.30, 0.62, lace * 0.75 + 0.32 * lap) * min(uGale, 1.0) * 0.85 * step(0.9, uGirth));
         #ifdef ABOARD
           vec3 faces = pow(abs(mat3(uToBoat) * normalize(vSlope)), vec3(4.0));
@@ -1266,13 +1288,14 @@ export function createSea(hull, deck, light, washed, aboard, farthest) {
 }
 
 export function createSky(light) {
-  const uniforms = { uFlash: flash, uPour: squall, uLight: { value: light }, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSubmerged: submerged, uEngulfed: engulfed, uWhiteout: whiteout, hazeAir: haze.hazeAir, ...clearness }
+  const uniforms = { uFlash: flash, uBlast: blast, uShock: shock, uArc: arc, uPour: squall, uLight: { value: light }, uTime: { value: 0 }, uGale: { value: 1 }, uFair: { value: 0 }, uSubmerged: submerged, uEngulfed: engulfed, uWhiteout: whiteout, hazeAir: haze.hazeAir, ...clearness }
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms,
     vertexShader: `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }`,
     fragmentShader: /* glsl */`
       ${SKY_GLSL}
       ${MURK_GLSL}
+      uniform vec4 uArc;
       uniform float uTime, uSubmerged, uEngulfed, uWhiteout;
       uniform vec4 hazeAir;
       varying vec3 vDir;
@@ -1289,6 +1312,10 @@ export function createSky(light) {
         vec3 stormy = c * shade, broken = mix(c, vec3(0.74, 0.77, 0.80) * mix(0.75, 1.12, lit), body * 0.9);
         c = mix(c, mix(stormy, broken, uFair), smoothstep(0.015, 0.2, h));
         c = mix(c, skyBase(d), uPour * 0.7);
+        if (uArc.w > 0.0) {
+          float beyond = acos(clamp(dot(d, vec3(uArc.x, 0.0, uArc.y)), -1.0, 1.0)) - asin(uArc.z), clouds = mix(0.45, 1.0, body);
+          c *= 1.0 + uArc.w * clouds * (0.34 * exp(-pow(beyond / 0.009, 2.0)) - 0.16 * exp(-pow((beyond + 0.030) / 0.022, 2.0)) + 0.10 * smoothstep(0.0, -0.10, beyond));
+        }
         c = mix(c, hazeAir.rgb, smoothstep(0.0, 0.35, uWhiteout) * mix(exp(-h * 7.0), 1.0, 0.72 * uWhiteout));
         c = mix(c, murk(d), uSubmerged * (1.0 - smoothstep(-0.02, 0.03, d.y - 0.3 * max(uEngulfed, smoothstep(0.8, 3.0, -cameraPosition.y)))));
         gl_FragColor = vec4(c, 1.0);

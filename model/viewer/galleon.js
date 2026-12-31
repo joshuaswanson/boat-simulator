@@ -13,6 +13,7 @@ import { createCordage } from './galleon-cordage.js'
 import { LINES, STERN, WHEEL, breadth, deckAt, deckHeights } from './galleon-plan.js'
 import { createRig } from './galleon-rig.js'
 import { createRopes } from './galleon-ropes.js'
+import { layRope } from './rope-lay.js'
 import { skin, worn } from './galleon-skin.js'
 import { createSpars, segmentOf } from './galleon-spars.js'
 import { createLamps } from './lamps.js'
@@ -164,7 +165,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     get spars() { return spars },
     get cordage() { return cordage },
     async load() {
-      const loose = []
+      const laid = []
       const [{ scene: timbers }, day, lamps] = await Promise.all([new GLTFLoader().setPath('galleon/').setMeshoptDecoder(MeshoptDecoder).loadAsync('galleon.glb'), loadLight(renderer, 'day'), loadLight(renderer, 'lamps')]), skins = {}, turning = []
       worn.uDay.value = day
       worn.uLamps.value = lamps
@@ -176,11 +177,13 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
         part.receiveShadow = true
         part.frustumCulled = false
         if (name.startsWith('wheel')) turning.push(part)
-        if (name === 'rope') loose.push(part)
+        if (name === 'rope' || name === 'tarred') laid.push(part)
       })
       timbers.add(wheel)
       timbers.updateMatrixWorld(true)
       for (const part of turning) wheel.attach(part)
+      const wound = laid.map(layRope).filter(Boolean), loose = [...laid, ...wound].filter(part => part.material.name === 'rope')
+      if (wound.length) timbers.add(...wound)
       cordage = createCordage(timbers.children.flatMap(o => o.isMesh ? [o] : o.children), model, spars, ship)
       ropes = createRopes(loose, model, flow)
       model.add(timbers, rig.group, pennants.group, flag, createLamps(LAMPS, running))

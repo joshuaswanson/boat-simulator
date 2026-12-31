@@ -124,15 +124,17 @@ export function createCordage(parts, model, spars, ship) {
 
   for (const name of RIGGING) for (const part of parts.filter(p => p.material.name === name)) {
     rememberRest(part)
-    const { geometry } = part, { rest, normal, uv1 } = geometry.attributes, turned = new THREE.Matrix3().getNormalMatrix(part.matrixWorld), stays = [], out = { position: [], normal: [], uv1: [], tether: [] }
+    const { geometry } = part, { rest, normal, uv1, strand } = geometry.attributes, turned = new THREE.Matrix3().getNormalMatrix(part.matrixWorld), stays = [], out = { position: [], normal: [], uv1: [], tether: [], ...strand && { strand: [] } }
     const put = (p, n, light, tether) => {
       out.position.push(p.x, p.y, p.z)
       out.normal.push(...HERE.copy(n).applyMatrix3(turned).normalize().toArray())
-      out.uv1.push(...light)
+      out.uv1.push(light[0], light[1])
+      if (strand) out.strand.push(light[2], light[3], light[4], light[5])
       out.tether.push(...tether)
     }
-    const putAll = (corners, tether) => { for (const corner of corners) put(at.fromBufferAttribute(rest, corner), v3().fromBufferAttribute(normal, corner), [uv1.getX(corner), uv1.getY(corner)], typeof tether === 'function' ? tether(at) : tether) }
-    const read = corner => ({ p: v3().fromBufferAttribute(rest, corner), n: v3().fromBufferAttribute(normal, corner), l: [uv1.getX(corner), uv1.getY(corner)] })
+    const lightOf = corner => [uv1.getX(corner), uv1.getY(corner), ...strand ? [strand.getX(corner), strand.getY(corner), strand.getZ(corner), strand.getW(corner)] : []]
+    const putAll = (corners, tether) => { for (const corner of corners) put(at.fromBufferAttribute(rest, corner), v3().fromBufferAttribute(normal, corner), lightOf(corner), typeof tether === 'function' ? tether(at) : tether) }
+    const read = corner => ({ p: v3().fromBufferAttribute(rest, corner), n: v3().fromBufferAttribute(normal, corner), l: lightOf(corner) })
     const fan = (shape, tether) => { for (let k = 2; k < shape.length; k++) for (const { p, n, l } of [shape[0], shape[k - 1], shape[k]]) put(p, n, l, tether(p)) }
     /** cuts a rope into as many short lengths as it has places to bend */
     const joint = (corners, line, tether) => {
@@ -183,8 +185,8 @@ export function createCordage(parts, model, spars, ship) {
     geometry.setIndex(stays)
     geometry.deleteAttribute('rest')
     if (!out.position.length) continue
-    const own = new THREE.BufferGeometry(), sizes = { position: 3, normal: 3, uv1: 2, tether: 4 }
-    for (const key in sizes) own.setAttribute(key, new THREE.Float32BufferAttribute(out[key], sizes[key]))
+    const own = new THREE.BufferGeometry(), sizes = { position: 3, normal: 3, uv1: 2, tether: 4, strand: 4 }
+    for (const key in out) own.setAttribute(key, new THREE.Float32BufferAttribute(out[key], sizes[key]))
     const mesh = new THREE.Mesh(own, tetherTo(skin(name), uniforms, 'tethered'))
     if (name === 'mast') mesh.material.side = THREE.DoubleSide
     mesh.customDepthMaterial = tetherTo(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), uniforms, 'tethered depth')

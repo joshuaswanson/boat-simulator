@@ -7,6 +7,8 @@ import { createTube } from './rope-tube.js'
 
 const { clamp, damp } = THREE.MathUtils
 const TURNS = 5, ROUND = 26, POINTS = TURNS * ROUND, THICK = 0.028, LINK = 2 * Math.PI * 0.264 / ROUND, LAID = 0.052, SLUMPS_FROM = 0.24, HOPS = 0.8
+/** how far out and how high each turn of a stowed coil begins: three flat on the deck and the rest dropped on top of them */
+const FLAKED = [[0.175, 0], [0.236, 0], [0.297, 0], [0.352, 0.012], [0.268, 0.050], [0.205, 0.052], [0.180, 0.054]]
 const G = 9.81, STEP = 1 / 60, MOST_STEPS = 2, PASSES = 7, NEARLY = 0.16, GRIP = { dry: 0.42, wet: 0.27 }, FASTEST = 5, KEEPS_ITS_BEND = 5
 const PLANKS = 0.055, FROM_THE_SIDE = 0.24, STILL = 0.02, SETTLES = 1.2
 const COIL_CORNERS = 5448, HANK_CORNERS = 648
@@ -25,13 +27,14 @@ const IN_THE_WAY = [
 
 function lift(part, corners) {
   const { geometry } = part, places = new Map(), index = corners.map(corner => places.get(corner) ?? places.set(corner, places.size).get(corner)), own = new THREE.BufferGeometry(), at = new THREE.Vector3(), turned = new THREE.Matrix3().getNormalMatrix(part.matrixWorld)
-  const rest = new Float32Array(3 * places.size), normal = new Float32Array(3 * places.size), light = new Float32Array(2 * places.size)
+  const rest = new Float32Array(3 * places.size), normal = new Float32Array(3 * places.size), light = new Float32Array(2 * places.size), strand = new Float32Array(4 * places.size)
   for (const [corner, i] of places) {
     at.fromBufferAttribute(geometry.attributes.rest, corner).toArray(rest, 3 * i)
     at.fromBufferAttribute(geometry.attributes.normal, corner).applyMatrix3(turned).normalize().toArray(normal, 3 * i)
     light.set([geometry.attributes.uv1.getX(corner), geometry.attributes.uv1.getY(corner)], 2 * i)
+    for (let k = 0; k < 4; k++) strand[4 * i + k] = geometry.attributes.strand.getComponent(corner, k)
   }
-  for (const [name, array, size] of [['position', rest.slice(), 3], ['normal', normal, 3], ['rest', rest, 3], ['uv1', light, 2]]) own.setAttribute(name, new THREE.BufferAttribute(array, size))
+  for (const [name, array, size] of [['position', rest.slice(), 3], ['normal', normal, 3], ['rest', rest, 3], ['uv1', light, 2], ['strand', strand, 4]]) own.setAttribute(name, new THREE.BufferAttribute(array, size))
   own.setIndex(index)
   return { geometry: own, places }
 }
@@ -40,7 +43,8 @@ function createCoil(part, { corners, x, z }, material, model, flow) {
   const { rest, uv1 } = part.geometry.attributes, top = corners.reduce((best, corner) => rest.getY(corner) > rest.getY(best) ? corner : best)
   const at = Array.from({ length: POINTS }, () => new THREE.Vector3()), was = at.map(() => new THREE.Vector3()), going = at.map(() => new THREE.Vector3()), touching = new Uint8Array(POINTS)
   const decks = new Float32Array(POINTS), sides = new Float32Array(POINTS), floors = new Float32Array(POINTS), nearby = new Uint8Array(POINTS), spots = new Float32Array(2 * POINTS), crossings = []
-  const { mesh, draw } = createTube(at, material, { link: LINK, thick: THICK, lit: [uv1.getX(top), uv1.getY(top)], lay: (along, turn) => [along, turn / 9, 0], smooth: 2, sides: 8, pointed: true })
+  const { mesh, draw } = createTube(at, material, { link: LINK, thick: THICK, lit: [uv1.getX(top), uv1.getY(top)], lay: (along, turn) => [along, turn / 9, 0], smooth: 2, sides: 10, pointed: true })
+  mesh.geometry.setAttribute('strand', new THREE.Float32BufferAttribute(Array.from({ length: mesh.geometry.attributes.uv.count }, (_, i) => { const a = 2 * Math.PI * mesh.geometry.attributes.uv.getX(i); return [mesh.geometry.attributes.uv.getY(i), THICK * Math.cos(a), THICK * Math.sin(a), THICK] }).flat(), 4))
   const [aft, fore] = DECKS.find(([from, to]) => x > from && x < to), around = IN_THE_WAY.filter(o => o.x + o.long > aft && o.x - o.long < fore)
   let awake = false, quiet = 0
   model.add(mesh)
@@ -139,9 +143,11 @@ function createCoil(part, { corners, x, z }, material, model, flow) {
   return {
     at, mesh, get awake() { return awake },
     stow() {
+      let turned = 0
       at.forEach((p, i) => {
-        const layer = Math.floor(i / ROUND), a = 2 * Math.PI * (i % ROUND) / ROUND, r = 0.30 - 0.018 * i / ROUND
-        p.set(x + r * Math.cos(a), deckAt(x) + PLANKS + THICK + 0.005 + 0.050 * i / ROUND, z - r * Math.sin(a))
+        const a = 2 * Math.PI * turned, k = Math.min(Math.floor(turned), FLAKED.length - 2), f = turned - k, [near, low] = FLAKED[k], [far, high] = FLAKED[k + 1], r = near + (far - near) * f + 0.008 * Math.sin(1.7 * a + x) + 0.006 * Math.sin(0.61 * a + 2 * z)
+        p.set(x + r * Math.cos(a), deckAt(x + r * Math.cos(a)) + PLANKS + THICK + low + (high - low) * f, z - r * Math.sin(a))
+        turned += LINK / (2 * Math.PI * r)
         going[i].set(0, 0, 0)
       })
       awake = false

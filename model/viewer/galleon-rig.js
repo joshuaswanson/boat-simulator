@@ -163,6 +163,17 @@ function createStrings(count, material, sides, segments = SEGMENTS) {
   }
 }
 
+function laidLine() {
+  const material = new THREE.MeshStandardMaterial({ name: 'line', color: 0x57432c, roughness: 0.95 })
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vLaid;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvLaid = vec4((position.y + 0.5) * distance(aFrom.xyz, aTo.xyz) / aFrom.w, position.x, position.z, aFrom.w);')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLaid;').replace('#include <color_fragment>', /* glsl */`
+      float strand_ = fract(3.0 * (atan(vLaid.z, vLaid.y) / 6.2831853 - vLaid.x / 6.6)) * 2.0 - 1.0, near_ = 1.0 - smoothstep(0.25, 0.9, fwidth(vLaid.x));
+      diffuseColor.rgb *= mix(0.8, 0.22 + 0.95 * smoothstep(0.05, 0.85, sqrt(max(1.0 - 0.96 * strand_ * strand_, 0.0))), near_);`)
+  }
+  return material
+}
+
 function rolledCanvas() {
   const material = new THREE.MeshStandardMaterial({ name: 'roll', color: 0x8c7a5a, roughness: 0.95 })
   material.onBeforeCompile = shader => {
@@ -187,7 +198,7 @@ function spars(count) {
 export function createRig(light, broken) {
   const group = new THREE.Group(), emblem = paint(768, 768, g => { g.translate(384, 372); g.scale(0.98, 0.98); skullAndSabres(g, '#17120f') })
   const count = SQUARES.length + JIBS.length + 1, { geometry, at } = instanced(new THREE.PlaneGeometry(1, 1, 30, 26), count, { aHeadA: 3, aHeadB: 3, aFootA: 3, aFootB: 3, aPress: 3, aState: 4 })
-  const sails = new THREE.Mesh(geometry, dressSail(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), emblem, light)), yards = spars(SPARS + SQUARES.length + BARE.length), lines = createStrings(140, new THREE.MeshStandardMaterial({ name: 'line', color: 0x3a2c1c, roughness: 0.95 }), 5), rolls = createStrings(12, rolledCanvas(), 18, 96)
+  const sails = new THREE.Mesh(geometry, dressSail(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), emblem, light)), yards = spars(SPARS + SQUARES.length + BARE.length), lines = createStrings(140, laidLine(), 7), rolls = createStrings(12, rolledCanvas(), 18, 96)
   Object.assign(sails, { castShadow: true, receiveShadow: true, frustumCulled: false, customDepthMaterial: sailShadow() })
   sails.userData.slight = true
   rolls.mesh.castShadow = false

@@ -3,6 +3,7 @@ import { LIGHTING, NOISE } from './dreadnought-skin.js'
 import { RUNNING_GLSL, ran } from './galleon-guns.js'
 import { WHEEL } from './galleon-plan.js'
 import { FACES_GLSL } from './motoryacht-faces.js'
+import { LAID_GLSL } from './rope-lay.js'
 import { SOAKING_GLSL } from './soaking.js'
 
 export const worn = {
@@ -13,7 +14,7 @@ const LOOKS = {
   strake: { color: 0x4d3220, roughness: 0.72, face: 'strakes' }, under: { color: 0x4d3220, roughness: 0.72, face: 'strakes' }, wale: { color: 0x15110e, roughness: 0.62, face: 'strakes' }, blood: { color: 0x7c1a10, roughness: 0.62, face: 'painted' },
   oak: { color: 0x6b4527, roughness: 0.62, face: 'timber' }, dark: { color: 0x34231a, roughness: 0.66, face: 'timber' }, mast: { color: 0x7a5432, roughness: 0.5, face: 'timber' }, plank: { color: 0xffffff, roughness: 0.82, face: 'deck' },
   gilt: { color: 0xc98f2c, roughness: 0.34, metalness: 0.9, face: 'gilded' }, bronze: { color: 0xa9702f, roughness: 0.32, metalness: 0.95, face: 'gilded' }, iron: { color: 0x25231f, roughness: 0.52, metalness: 0.55, face: 'forged' }, bore: { color: 0x040404, roughness: 0.95 },
-  bone: { color: 0xc4b48e, roughness: 0.66, face: 'bony' }, rope: { color: 0x9c8258, roughness: 0.95, face: 'laid', thread: true }, tarred: { color: 0x1c1611, roughness: 0.85, thread: true }, canvas: { color: 0xa89a7c, roughness: 0.95 },
+  bone: { color: 0xc4b48e, roughness: 0.66, face: 'bony' }, rope: { color: 0xb3946a, roughness: 0.95, face: 'laid', thread: true }, tarred: { color: 0x3a2c20, roughness: 0.85, face: 'laid', thread: true }, canvas: { color: 0xa89a7c, roughness: 0.95 },
   glass: { color: 0x3b2a14, roughness: 0.12, emissive: 0xffa03c, glow: 1.5, face: 'pane' }, lamp: { color: 0xe9c58a, roughness: 0.4, emissive: 0xffb050, glow: 3.0 },
   wheel: { color: 0x74401f, roughness: 0.24, face: 'turned' }, wheelbrass: { color: 0xf3d6a0, roughness: 0.2, metalness: 1 }, wheelrope: { color: 0xb9a684, roughness: 0.95 },
 }
@@ -103,7 +104,7 @@ const FACES = {
       diffuseColor.rgb *= 0.62 + 0.55 * old;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.075, 0.042), max(0.55 * smoothstep(0.52, 0.80, lump(vShip * vec3(6.0, 1.4, 6.0) + 12.0)), 0.65 * crack * seen_(0.05)));
     }`,
-  laid: 'diffuseColor.rgb *= 0.62 + 0.62 * smoothstep(0.2, 0.8, abs(fract((vShip.x + vShip.y + vShip.z) * 9.0) - 0.5) * 2.0) * seen_(0.10) + 0.31 * (1.0 - seen_(0.10));',
+  laid: LAID_GLSL,
   pane: 'diffuseColor.rgb *= 0.6 + 0.8 * chance(floor(vec2(vShip.z + vShip.x, vShip.y) / 0.19)); bump_ += (vec3(chance(floor(vec2(vShip.z, vShip.y) / 0.19)), chance(floor(vec2(vShip.z, vShip.y) / 0.19) + 5.0), 0.5) - 0.5) * 0.10;',
   turned: /* glsl */`
     {
@@ -118,16 +119,17 @@ const THREAD = 'transformed += normal * max(0.0006 * -(modelViewMatrix * vec4(po
 
 export function skin(name, { aloft = false, moves = false } = {}) {
   const { face, glow = 0, thread, emissive = 0, ...look } = LOOKS[name] ?? LOOKS.oak, material = new THREE.MeshStandardMaterial({ ...look, emissive, emissiveIntensity: glow })
+  const laid = face === 'laid'
   const runsBack = name === 'iron' && !aloft && !moves
   material.name = name
   material.customProgramCacheKey = () => `galleon ${face ?? ''}${glow ? 'glow' : ''}${thread ? 'thread' : ''}${aloft ? 'aloft' : ''}${moves ? 'moves' : ''}${runsBack ? 'runs' : ''}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, worn, runsBack && ran)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;${moves ? '\nattribute vec3 rest;\nvarying vec3 vRest;' : ''}${runsBack ? `\n${RUNNING_GLSL.declared}` : ''}`)
+      .replace('#include <common>', `#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;${moves ? '\nattribute vec3 rest;\nvarying vec3 vRest;' : ''}${runsBack ? `\n${RUNNING_GLSL.declared}` : ''}${laid ? '\nattribute vec4 strand;\nvarying vec4 vStrand;' : ''}`)
       .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
         ${thread ? THREAD : ''}${moves ? 'vRest = rest;' : ''}
-        vLight = uv1;
+        vLight = uv1;${laid ? '\nvStrand = strand;' : ''}
         mat4 toShip = uToShip * modelMatrix;
         #ifdef USE_INSTANCING
           toShip = toShip * instanceMatrix;
@@ -136,8 +138,8 @@ export function skin(name, { aloft = false, moves = false } = {}) {
         vFace = mat3(toShip) * normal;
         vUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);${runsBack ? RUNNING_GLSL.applied : ''}`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime, uTurned;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${moves ? 'varying vec3 vRest;\n' : ''}${FACES_GLSL.shared}${NOISE}${GRAIN}${face === 'strakes' ? SOAKING_GLSL : ''}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * ${aloft ? '1.0' : 'smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0))'} * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${moves ? FACES[face].replaceAll('vShip', 'vRest') : FACES[face] ?? ''}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime, uTurned;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${moves ? 'varying vec3 vRest;\n' : ''}${laid ? 'varying vec4 vStrand;\n' : ''}${FACES_GLSL.shared}${NOISE}${GRAIN}${face === 'strakes' ? SOAKING_GLSL : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * ${aloft ? '1.0' : 'smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0))'} * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${moves && !laid ? FACES[face].replaceAll('vShip', 'vRest') : FACES[face] ?? ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(roughness * gloss_, min(roughness, 0.30), 0.85 * soaked_), 0.04, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);')
       .replace('#include <aomap_fragment>', aloft ? '' : LIGHTING)

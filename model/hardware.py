@@ -14,19 +14,22 @@ def cowl_vent(x, y, z, heading, size=1.0, height=5.0, mat="cowl_patina"):
     h = np.array([np.cos(radians(heading)), np.sin(radians(heading)), 0])
     up = np.array([0, 0, 1.0])
     base = np.array([x, y, z])
-    R = 2.3 * size
-    a = np.linspace(0, pi / 2, 14)
-    path = [base + up * t for t in np.linspace(0, height * size, 6)]
-    c = path[-1] + h * R
-    path += [c + (-h * np.cos(t) + up * np.sin(t)) * R for t in a[1:]]
-    path.append(path[-1] + h * 1.0 * size)
-    path = np.array(path)
-    t = np.linspace(0, 1, len(path))
-    r = np.interp(t, [0, 0.25, 0.6, 0.9, 1], [2.05, 2.15, 2.75, 3.15, 3.35]) * size
-    tube("Cowl vent", path, r, mat, 28, caps=False)
-    tube("Cowl vent inside", path, r - 0.14 * size, "cowl_inside", 28, caps=False)
-    tt, N, B = frames(path)
-    lip = [path[-1] + (np.cos(q) * N[-1] + np.sin(q) * B[-1]) * (r[-1] - 0.05) for q in np.linspace(0, 2 * pi, 40)]
+    side = np.cross(h, up)
+    neck, mouth, throat, rise = 2.05 * size, 3.0 * size, 0.55 * size, (height - 0.9) * size
+    pivot = base + up * rise + h * (neck + throat)
+    sections = [(base + up * z, -h, neck) for z in np.linspace(0, rise, 6)[:-1]]
+    for t in np.linspace(0, pi / 2, 18):
+        out = -h * np.cos(t) + up * np.sin(t)
+        r = neck + (mouth - neck) * (t / (pi / 2)) ** 1.3
+        sections.append((pivot + out * (throat + r), out, r))
+    crown = sections[-1][0]
+    sections += [(crown + h * reach * size, up, mouth + flare * size) for reach, flare in ((0.45, 0.08), (0.85, 0.20), (1.2, 0.35))]
+    a = np.linspace(0, 2 * pi, 32, endpoint=False)
+    wall = lambda thinner: np.array([[c + (r - thinner) * (np.cos(q) * out + np.sin(q) * side) for q in a] for c, out, r in sections])
+    grid("Cowl vent", wall(0), mat, closed=True, sharp=50)
+    grid("Cowl vent inside", wall(0.14 * size), "cowl_inside", closed=True, sharp=50)
+    end, _, r = sections[-1]
+    lip = [end + (np.cos(q) * up + np.sin(q) * side) * (r - 0.05) for q in np.linspace(0, 2 * pi, 40)]
     tube("Cowl vent lip", lip, 0.14 * size, mat, 8, caps=False)
     lathe("Cowl vent flange", [(1.9 * size, 0.9), (2.3 * size, 0.75), (2.4 * size, 0.3), (3.1 * size, 0.22), (3.2 * size, 0)], "verdigris", base, seg=32)
 

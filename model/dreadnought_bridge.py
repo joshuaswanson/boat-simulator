@@ -10,6 +10,7 @@ FLOOR, CEILING, IN = BALCONY + 0.05, CAB_TOP - 0.2, CAB - 0.22
 TALL, LOW, HIGH = CEILING - FLOOR, SILL - FLOOR, HEAD - FLOOR
 FLAT, HALF = IN * math.cos(math.pi / 8), IN * math.sin(math.pi / 8)
 WHEEL = V((TOWER.x + 2.85, 0, FLOOR + 1.12))
+POST, FRAME = 0.20, 0.125
 STEEL = (0.30, 0.30, 0.29)
 COLOURS.update({
     "wheel": ((0.42, 0.03, 0.015), 0.4), "wheelworn": ((0.36, 0.36, 0.355), 0.35), "bezel": (STEEL, 0.35), "facing": ((0.03, 0.03, 0.03), 0.4), "leather": ((0.11, 0.035, 0.018), 0.5), "chart": ((0.60, 0.55, 0.42), 0.8),
@@ -95,41 +96,30 @@ def bellows(path, r, mat="dark"):
 
 
 def cell(u0, u1, h0, h1, hole=None, mat="light"):
-    """a slab of armour, pierced by a rounded opening (middle u, middle h, wide, tall, corner)"""
+    """a slab of armour, pierced by a square-cornered opening (middle u, middle h, wide, tall)"""
     if not hole:
         return f.add(mat, [(u0, h0, 0), (u1, h0, 0), (u1, h1, 0), (u0, h1, 0)], [[0, 1, 2, 3]])
-    u, h, wide, tall, r = hole
-
-    def cast(a, inside):
-        low, high = 0.0, 6.0
-        for _ in range(40):
-            t = (low + high) / 2
-            low, high = (t, high) if inside(u + t * math.cos(a), h + t * math.sin(a)) else (low, t)
-        return u + low * math.cos(a), h + low * math.sin(a)
-
-    def in_hole(x, y):
-        dx, dy = max(abs(x - u) - wide / 2 + r, 0), max(abs(y - h) - tall / 2 + r, 0)
-        return math.hypot(dx, dy) < r
-
-    in_slab = lambda x, y: u0 < x < u1 and h0 < y < h1
-    turns = sorted([math.tau * k / 240 for k in range(240)] + [math.atan2(y - h, x - u) % math.tau for x in (u0, u1) for y in (h0, h1)])
-    outer, inner = [cast(a, in_slab) for a in turns], [cast(a, in_hole) for a in turns]
-    sheet(mat, [[V((*p, 0)) for p in outer], [V((*p, 0)) for p in inner]], (u, h, -9), closed=True)
-    sheet("mid", [[V((*p, 0.01)) for p in inner], [V((*p, -0.19)) for p in inner]], (u, h, -0.1), flip=True, closed=True)
-    f.surround("dark", (u, h, 0), wide, tall, r, [(-0.012, -0.06), (-0.012, 0.050), (0.012, 0.085), (0.095, 0.085), (0.125, 0.055), (0.125, -0.01)], 10)
-    path = f.rounded_path(wide + 0.107, tall + 0.107, r + 0.053, 3)
-    heads([V((u, h, 0.085)) + p for p, _ in path], 0.021, "barrel")
-    for a, b in ((-1, 1), (1, 1), (-1, -1), (1, -1)):
-        count = max(round((wide - 2 * r) / 0.24), 1)
-        if a < 0:
-            heads([(u + (wide / 2 - r) * lerp(-1, 1, k / (count + 1)), h + b * (tall / 2 + 0.0535), 0.085) for k in range(1, count + 1)], 0.021, "barrel")
+    u, h, wide, tall = hole
+    corners = lambda out, z: [V((u + a * (wide / 2 + out), h + b * (tall / 2 + out), z)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    slab, edge, deep = [V((x, y, 0)) for x, y in ((u0, h0), (u1, h0), (u1, h1), (u0, h1))], corners(0, 0), corners(0, -0.19)
+    frame = [corners(out, z) for out, z in ((-0.012, -0.06), (-0.012, 0.050), (0.012, 0.085), (0.095, 0.085), (FRAME, 0.055), (FRAME, -0.01))]
+    for k in range(4):
+        n = (k + 1) % 4
+        f.add(mat, [slab[k], slab[n], edge[n], edge[k]], [[0, 1, 2, 3]])
+        f.add("mid", [edge[k], edge[n], deep[n], deep[k]], [[0, 1, 2, 3]])
+        for inner, outer in zip(frame, frame[1:]):
+            f.add("dark", [outer[k], outer[n], inner[n], inner[k]], [[0, 1, 2, 3]])
+    bolted = corners(0.0535, 0.085)
+    for a, b in zip(bolted, bolted[1:] + bolted[:1]):
+        count = max(round((b - a).length / 0.24), 1)
+        heads([a.lerp(b, k / count) for k in range(count)], 0.021, "barrel")
 
 
 def shell():
     """armour walls over a teak deck, opened by the band of red glass that runs round every side but the one with the door"""
     f.add("deck", [V((*p, FLOOR)) for p in eight(IN)], [list(range(8))])
     f.add("light", [V((*p, CEILING)) for p in eight(IN)], [list(range(8))[::-1]])
-    pane = (0.0, (LOW + HIGH) / 2 - 0.01, 2 * HALF - 0.44, HIGH - LOW - 0.10, 0.06)
+    pane = (0.0, (LOW + HIGH) / 2 - 0.01, 2 * (HALF - POST - FRAME - 0.03), HIGH - LOW - 0.10)
     for k in range(8):
         with at_side(k):
             cell(-HALF, HALF, 0.92, TALL, None if k == 4 else pane)
@@ -140,7 +130,7 @@ def shell():
                 heads([(u, 0.92, 0.065) for u in np.linspace(-1.12, 1.12, 5)], 0.026, "barrel")
     for k in range(8):
         with at_corner(k):
-            f.lathe("plate", (0, 0, -0.02), (0, TALL, -0.02), [(0.20, 0), (0.20, 1)], 28)
+            f.lathe("plate", (0, 0, -0.02), (0, TALL, -0.02), [(POST, 0), (POST, 1)], 28)
             for h, tall, r in ((0.10, 0.30, 0.275), (0.92, 0.17, 0.255), (TALL - 0.16, 0.34, 0.30)):
                 f.lathe("dark", (0, h - tall / 2, -0.02), (0, h + tall / 2, -0.02), [(r - 0.05, 0), (r, 0.18), (r, 0.82), (r - 0.05, 1)], 28)
 
@@ -421,7 +411,7 @@ def hatch():
 
 
 BRIDGE = (shell, ceiling, brow, helm, binnacle, telegraph, steam_pipes, shell_rack, bench, way_out, stove, gun_levers, spyglass, hatch)
-INSIDE_VIEWS = {"helm": ((-2.05, 0, z(1.74)), (3.1, 0, z(1.55)), 19), "aft": ((-0.4, 0.3, z(1.75)), (-6.4, -0.1, z(1.25)), 17), "port": ((-2.6, -1.2, z(1.75)), (-2.6, 3.0, z(1.25)), 17), "starboard": ((-2.6, 1.2, z(1.75)), (-2.6, -3.0, z(1.25)), 17), "stove": ((-3.4, 0.6, z(1.6)), (-5.6, -2.3, z(1.1)), 22), "above": ((-2.05, 0, z(1.74)), (0.6, 1.0, z(3.6)), 17)}
+INSIDE_VIEWS = {"helm": ((-2.05, 0, z(1.74)), (3.1, 0, z(1.55)), 19), "aft": ((-0.4, 0.3, z(1.75)), (-6.4, -0.1, z(1.25)), 17), "port": ((-2.6, -1.2, z(1.75)), (-2.6, 3.0, z(1.25)), 17), "starboard": ((-2.6, 1.2, z(1.75)), (-2.6, -3.0, z(1.25)), 17), "stove": ((-3.4, 0.6, z(1.6)), (-5.6, -2.3, z(1.1)), 22), "beam": ((-2.6, 0.3, z(2.1)), (0.4, -1.6, z(2.1)), 38), "beamport": ((-2.6, -0.6, z(2.1)), (-1.7, 3.6, z(2.1)), 34), "above": ((-2.05, 0, z(1.74)), (0.6, 1.0, z(3.6)), 17)}
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ import { rainfall } from './weather.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const UP = new THREE.Vector3(0, 1, 0), WARM = 0xffb45c, KEEP_OUT = new THREE.Vector3(27, 34, 11)
-const GONE_UNDER = 24, DECKS_UNDER = 4, SECONDS_BEFORE_ANOTHER = 3
+const GONE_UNDER = 10, KEEL_UP_FOR = 14, ADRIFT_FOR = 8, NO_RIG_LEFT = 0.99, DECKS_UNDER = 4, SECONDS_BEFORE_ANOTHER = 3
 
 export const framing = {
   scale: 3.1, makesItsOwnSpray: true, softest: 1.15,
@@ -53,7 +53,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const aloft = [{ cloth: flag, segment: segmentOf('main', FLAGSTAFF[1]), place: FLAGSTAFF }, ...pennants.group.children.map((cloth, i) => ({ cloth, segment: segmentOf(i ? 'mizzen' : 'fore', STREAMERS[i][1]), place: STREAMERS[i].slice(0, 3) }))]
   const soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -4.5, high: 7 })
   const guns = createBroadside({ ship, model, drift, sound })
-  let sounder, mirror, ropes, cordage, sinceKnock = 9, slam = 0, sinceSplash = 9, goneFor = 0
+  let sounder, mirror, ropes, cordage, sinceKnock = 9, slam = 0, sinceSplash = 9, goneFor = 0, dismastedFor = 0
   const vent = createVenting(ship, { spray, drift, breadth, stern: STERN, length: LINES.length, low: 0, high: 9, rate: 1700 })
   fromStern.position.x = STERN
   model.position.x = -STERN
@@ -158,7 +158,8 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     action: guns.action,
     get tremor() { return guns.tremor },
     get slam() { return slam },
-    get wrecked() { return goneFor > SECONDS_BEFORE_ANOTHER },
+    get wrecked() { return goneFor > SECONDS_BEFORE_ANOTHER || dismastedFor > ADRIFT_FOR },
+    get fate() { return ship.foundering ? undefined : 'You were dismasted' },
     get ropes() { return ropes },
     get spars() { return spars },
     get cordage() { return cordage },
@@ -202,7 +203,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       guns.clear()
       soaking.forget()
       flow.depth.fill(0)
-      slam = goneFor = 0
+      slam = goneFor = dismastedFor = 0
       washed.uFoundered.value = false
     },
     sound(camera) {
@@ -223,7 +224,8 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       splashAboard(dt)
       blowOffTheCrests(dt)
       if (ship.foundering) vent(dt)
-      goneFor = ship.deep > GONE_UNDER ? goneFor + dt : 0
+      goneFor = ship.deep > GONE_UNDER || ship.over > KEEL_UP_FOR ? goneFor + dt : 0
+      dismastedFor = ship.strain.lost > NO_RIG_LEFT ? dismastedFor + dt : 0
       let hardest = 0
       for (const spot of ship.spots) hardest = Math.max(hardest, breakOn(spot, dt))
       slam = Math.max(slam * Math.exp(-1.4 * dt), hardest * 0.8)

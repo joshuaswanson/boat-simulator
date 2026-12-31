@@ -93,7 +93,7 @@ const CLUMPS = /* glsl */`
 /** thin leaves glow when the sun is behind them */
 const THROUGH = 'reflectedLight.directDiffuse += max(-dot(geometryNormal, directLight.direction) * 0.75 + 0.18, 0.0) * directLight.color * BRDF_Lambert(material.diffuseColor * vec3(1.25, 1.20, 0.45));'
 
-export function dressed(material, { key, sway = '', declare = '', reached = '', vertex = '', colour = '', leafy = false, fades = false, melts = false, glows = false, rough = '' }) {
+export function dressed(material, { key, sway = '', declare = '', reached = '', vertex = '', colour = '', leafy = false, fades = false, melts = false, glows = false, rough = '', shine = '' }) {
   material.customProgramCacheKey = () => `swamp ${key}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, wind, passing)
@@ -111,6 +111,7 @@ export function dressed(material, { key, sway = '', declare = '', reached = '', 
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );\n${THROUGH}`))
     if (glows) fragmentShader = fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += glow_;')
     if (rough) fragmentShader = fragmentShader.replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${rough};`)
+    if (shine) fragmentShader = fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float shine_ = ${shine}; reflectedLight.directSpecular *= shine_; reflectedLight.indirectSpecular *= shine_; }`)
     shader.fragmentShader = fragmentShader
   }
   return material
@@ -118,6 +119,18 @@ export function dressed(material, { key, sway = '', declare = '', reached = '', 
 
 const KEEPS_ITS_COVER = /* glsl */`
   { vec2 texels_ = vMapUv * vec2(textureSize(map, 0)); diffuseColor.a *= 1.0 + 0.20 * max(0.5 * log2(max(dot(dFdx(texels_), dFdx(texels_)), dot(dFdy(texels_), dFdy(texels_)))), 0.0); }`
+/** the edges between the plates that drying mud shrinks into */
+const CRACKS = /* glsl */`
+  float cracks_at_(vec2 p) {
+    vec2 cell = floor(p), f = p - cell;
+    float first = 9.0, second = 9.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 q = cell + vec2(i, j), lies = fract(sin(vec2(dot(q, vec2(127.1, 311.7)), dot(q, vec2(269.5, 183.3)))) * 43758.5453);
+      float far = distance(vec2(i, j) + 0.15 + 0.7 * lies, f);
+      if (far < first) { second = first; first = far; } else second = min(second, far);
+    }
+    return 1.0 - smoothstep(0.015, 0.075, second - first);
+  }`
 const INSIDE = 'diffuseColor.rgb *= 0.42 + 0.58 * smoothstep(0.3, 3.4, length(vOwn.xz) + 0.12 * max(vOwn.y - 9.0, 0.0));'
 
 const STAINED = /* glsl */`
@@ -169,9 +182,10 @@ export function skins({ sprays, leaves, moss, fern, bark, slopes, ground }) {
         }`,
     }),
     ground: dressed(new THREE.MeshStandardMaterial({ map: ground, bumpMap: ground, bumpScale: 2.2, roughness: 0.95 }), {
-      key: 'ground', rough: 'mix(mix(0.22, 0.95, smoothstep(0.03, 0.20, vPlace.y)), 0.24 + 0.30 * sludgy_, mud_)',
+      key: 'ground', rough: 'mix(mix(mix(0.22, 0.95, smoothstep(0.03, 0.20, vPlace.y)), 0.24 + 0.30 * sludgy_, mud_), mix(0.58, 1.0, dried_), bared_)', shine: 'mix(1.0, mix(0.30, 0.05, dried_), bared_)',
+      declare: CRACKS,
       colour: /* glsl */`
-        float mud_ = 0.0, sludgy_ = 0.0;
+        float mud_ = 0.0, sludgy_ = 0.0, bared_ = 0.0, dried_ = 0.0;
         {
           vec3 wider_ = texture2D(map, vMapUv * 0.37 + 0.31).rgb;
           diffuseColor.rgb = diffuseColor.rgb * 0.62 + wider_ * 0.45;
@@ -184,6 +198,14 @@ export function skins({ sprays, leaves, moss, fern, bark, slopes, ground }) {
           vec3 ooze_ = mix(vec3(0.026, 0.020, 0.012), vec3(0.088, 0.066, 0.040), sludgy_);
           ooze_ = mix(ooze_, vec3(0.060, 0.068, 0.014), 0.75 * smoothstep(0.52, 0.70, cloudy_(land_ * 0.45 + 30.0)));
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(ooze_, diffuseColor.rgb, 0.55 * smoothstep(0.62, 0.80, smooth_(land_ * 2.6 + 9.0))), mud_);
+          bared_ = smoothstep(0.02, -0.12, vPlace.y + uLevel - 0.10 * sludgy_) * smoothstep(-0.06, 0.0, vPlace.y) * smoothstep(0.0, -0.2, uLevel);
+          if (bared_ > 0.0) {
+            dried_ = smoothstep(0.10, 0.50, vPlace.y + 0.22 * (sludgy_ - 0.5));
+            float near_ = 1.0 - smoothstep(0.02, 0.10, fwidth(land_.x) + fwidth(land_.y)), cracks_ = max(cracks_at_(land_ * 2.3 + 0.25 * sludgy_), 0.6 * cracks_at_(land_ * 6.1 + 7.0)) * near_ * dried_;
+            vec3 silt_ = mix(vec3(0.074, 0.056, 0.035), vec3(0.128, 0.101, 0.066), sludgy_) * (0.75 + 0.5 * smooth_(land_ * 47.0));
+            silt_ = mix(silt_, vec3(0.078, 0.082, 0.032), 0.55 * smoothstep(0.50, 0.68, cloudy_(land_ * 0.45 + 30.0)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.034, 0.026, 0.016) * (0.7 + 0.6 * sludgy_), silt_, dried_) * (1.0 - 0.72 * cracks_), bared_);
+          }
         }`,
     }),
   }

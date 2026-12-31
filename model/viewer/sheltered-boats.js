@@ -39,7 +39,7 @@ const broadest = (hull, heights) => heights.map(height => atHeight(hull, height)
 
 const STATIONS = 48
 /** how high and how wide she stands above each stretch of her length, for what she may meet overhead */
-function skyline(model, stern, length, above) {
+function skyline(model, stern, length, above, lead) {
   const places = Array.from({ length: STATIONS }, (_, k) => ({ x: stern + (k + 0.5) / STATIONS * length, high: 0, wide: 0 })), p = new THREE.Vector3(), into = model.parent ? model.parent.matrixWorld.clone().invert() : new THREE.Matrix4(), whole = new THREE.Matrix4()
   model.updateMatrixWorld(true)
   model.traverseVisible(part => {
@@ -48,7 +48,7 @@ function skyline(model, stern, length, above) {
     whole.multiplyMatrices(into, part.matrixWorld)
     for (let i = 0; i < position.count; i += 2) {
       p.fromBufferAttribute(position, i).applyMatrix4(whole)
-      const place = places[Math.floor((p.x - stern) / length * STATIONS)]
+      const place = places[Math.floor((p.x + lead - stern) / length * STATIONS)]
       if (!place || p.y < above) continue
       place.high = Math.max(place.high, p.y)
       place.wide = Math.max(place.wide, Math.abs(p.z))
@@ -57,19 +57,19 @@ function skyline(model, stern, length, above) {
   return places
 }
 
-/** what sheltered water needs to know of a boat: her shape at the water, how high she stands above it, what can strike her, and how she is handled among them */
-export function measure(name, hull, model) {
+/** what sheltered water needs to know of a boat, all measured from her centre of mass, which lies `lead` behind the middle of her hull: her shape at the water, how high she stands above it, what can strike her, and how she is handled among them */
+export function measure(name, hull, model, ship) {
   const { cruises, body: slab, apart = 0, limbs = [], backs = true, fan = false, motor = false, slides = false, flies = false, folds = false, dives = false, effort, draught = -hull.bottom } = OWN[name]
-  const stern = slab ? slab[0] : model.position.x, length = slab ? slab[1] - slab[0] : hull.length, all = slab && Array(PLACES_ALONG).fill(slab[2]), body = all ?? atHeight(hull, 0), wide = Math.max(...body)
+  const lead = -((ship.heart ?? ship.craft?.heart)?.x ?? 0), stern = lead + (slab ? slab[0] : model.position.x), length = slab ? slab[1] - slab[0] : hull.length, all = slab && Array(PLACES_ALONG).fill(slab[2]), body = all ?? atHeight(hull, 0), wide = Math.max(...body)
   const broad = Math.max(wide, ...hull.half) + apart, ends = Math.min(0.75 * broad, 0.4 * length)
   let rises
   return {
     /** the stretches of her that stand higher than `above`, each as a part that can strike something */
-    get skyline() { return rises ??= skyline(model, stern, length, LOWEST_ARCH) },
+    get skyline() { return rises ??= skyline(model, stern, length, LOWEST_ARCH, lead) },
     set skyline(places) { rises = places },
-    stern, length, body, wide, floating: all ?? broadest(hull, [0, 0.08, 0.16]), outline: all ?? broadest(hull, RAILS.map(share => share * hull.top)), apart, cruises, backs, fan, motor, slides, flies, folds, dives, effort, broad: Math.max(broad, ...limbs.map(limb => limb[3])), hullWide: broad,
+    lead, stern, length, body, wide, floating: all ?? broadest(hull, [0, 0.08, 0.16]), outline: all ?? broadest(hull, RAILS.map(share => share * hull.top)), apart, cruises, backs, fan, motor, slides, flies, folds, dives, effort, broad: Math.max(broad, ...limbs.map(limb => limb[3])), hullWide: broad,
     draught, high: tallest(model), creeps: Math.min(cruises, 3.1), swings: Math.min(0.7, 5 / length), looks: 7.1 + 0.35 * length,
-    parts: [[stern + ends, 0, stern + length - ends, 0, broad], ...limbs],
+    parts: [[stern + ends, 0, stern + length - ends, 0, broad], ...limbs.map(([x0, z0, x1, z1, thick]) => [x0 + lead, z0, x1 + lead, z1, thick])],
   }
 }
 

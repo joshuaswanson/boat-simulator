@@ -42,6 +42,7 @@ const WALLS = [
 const SOLE = BOTTOM.reduce((sum, p) => sum + p.area, 0)
 
 export class MotorLifeboat {
+  heart = HEART
   constructor(velocity) {
     this.velocity = velocity
     this.group = new THREE.Group()

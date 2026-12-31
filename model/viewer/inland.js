@@ -45,7 +45,7 @@ export async function sail(place) {
     helm.camera.layers.enable(UNREFLECTED)
     place.boarded?.(vessel)
     for (const mesh of vessel.aboardWater?.meshes ?? []) mesh.layers.disableAll()
-    return { name, framing, vessel, ship, helm, hull, boat: ship.group, shape: measure(name, hull, vessel.model), way: hold(ship) }
+    return { name, framing, vessel, ship, helm, hull, boat: ship.group, shape: measure(name, hull, vessel.model, ship), way: hold(ship) }
   }
   camera.layers.enable(UNREFLECTED)
   spray.points.layers.set(UNREFLECTED)
@@ -220,6 +220,10 @@ export async function sail(place) {
 
   /** off her lane she is handled back to it, ahead or astern, coming about wherever there is room */
   function findOut(dt) {
+    if (place.hasChanged?.()) {
+      ways = findWays(shape, land, lane)
+      forget()
+    }
     const { near } = lane.nearest(here)
     if (near < BACK_ON_COURSE) {
       if (astray) {
@@ -374,7 +378,7 @@ export async function sail(place) {
   /** where the water has left too little to float her she stands on her keel, lying as the bank slopes */
   function restOnTheBed(dt) {
     if (shape.slides) return
-    const { stern, length, hullWide, apart, draught } = shape, middle = stern + length / 2, beam = apart || BILGE * hullWide, places = []
+    const { length, hullWide, apart, draught, lead } = shape, stern = shape.stern - lead, middle = stern + length / 2, beam = apart || BILGE * hullWide, places = []
     boat.updateMatrixWorld(true)
     for (const share of ALONG_THE_KEEL) for (const side of ACROSS_HER) {
       const x = stern + share * length, z = side * beam

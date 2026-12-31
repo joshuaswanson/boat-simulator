@@ -25,6 +25,7 @@ const PANELS = Array.from({ length: COLUMNS }, (_, i) => STERN + LONG * (i + 0.5
 const CAPACITY = PANELS.reduce((sum, p) => sum + p.area * p.tall, 0), BOTTOM = PANELS.reduce((sum, p) => sum + p.area, 0)
 
 export class Airboat {
+  heart = HEART
   constructor(velocity) {
     this.velocity = velocity
     this.group = new THREE.Group()

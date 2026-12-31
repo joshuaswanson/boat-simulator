@@ -7,6 +7,7 @@ import { createDeckWater } from './deck.js'
 import { createPennants } from './dreadnought-colours.js'
 import { createFlag } from './galleon-colours.js'
 import { createVenting } from './foundering.js'
+import { createBroadside } from './galleon-guns.js'
 import { Galleon } from './galleon-motion.js'
 import { createCordage } from './galleon-cordage.js'
 import { LINES, STERN, WHEEL, breadth, deckAt, deckHeights } from './galleon-plan.js'
@@ -51,6 +52,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const wheel = new THREE.Group(), spars = createSpars(ship), rig = createRig(light, spars), pennants = createPennants(STREAMERS, worn.uTime), { flag, blow } = createFlag(FLAGSTAFF, worn.uTime), running = { uHigh: { value: 1 }, uLit: worn.uLit }
   const aloft = [{ cloth: flag, segment: segmentOf('main', FLAGSTAFF[1]), place: FLAGSTAFF }, ...pennants.group.children.map((cloth, i) => ({ cloth, segment: segmentOf(i ? 'mizzen' : 'fore', STREAMERS[i][1]), place: STREAMERS[i].slice(0, 3) }))]
   const soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -4.5, high: 7 })
+  const guns = createBroadside({ ship, model, drift, sound })
   let sounder, mirror, ropes, cordage, sinceKnock = 9, slam = 0, sinceSplash = 9, goneFor = 0
   const vent = createVenting(ship, { spray, drift, breadth, stern: STERN, length: LINES.length, low: 0, high: 9, rate: 1700 })
   fromStern.position.x = STERN
@@ -58,7 +60,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   wheel.position.copy(WHEEL)
   fromStern.add(model)
   boat.add(fromStern)
-  root.add(boat)
+  root.add(boat, guns.group)
   washed.uWay = { value: 0 }
   washed.uRun = { value: ship.run }
   const hull = { ...LINES, kind: 'galleon' }, deck = deckHeights(), deckWater = createDeckWater(deck, hull, light, -STERN, washed), { flow } = deckWater
@@ -153,6 +155,8 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
 
   return {
     ship, washed, root, model: fromStern, aboardWater: deckWater,
+    action: guns.action,
+    get tremor() { return guns.tremor },
     get slam() { return slam },
     get wrecked() { return goneFor > SECONDS_BEFORE_ANOTHER },
     get ropes() { return ropes },
@@ -195,6 +199,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       for (const { cloth } of aloft) cloth.visible = true
       rig.refresh()
       ropes.stow()
+      guns.clear()
       soaking.forget()
       flow.depth.fill(0)
       slam = goneFor = 0
@@ -205,6 +210,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       model.updateWorldMatrix(true, false)
       worn.uToShip.value.copy(model.matrixWorld).invert()
       sounder(camera)
+      guns.see(camera)
       mirror(camera, 0)
     },
     advance(t, dt, helm, throttle) {
@@ -212,6 +218,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       model.updateWorldMatrix(true, false)
       deckWater.update(t, dt, ship, fromStern)
       work(t, dt)
+      guns.advance(dt)
       soaking.update(model, dt)
       splashAboard(dt)
       blowOffTheCrests(dt)

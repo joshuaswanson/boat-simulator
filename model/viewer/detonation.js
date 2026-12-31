@@ -63,6 +63,7 @@ export function createDetonations({ ship, drift, spray, bubble, sound, light, re
   group.add(...clouds.map(({ mesh }) => mesh), wall.mesh, glow, glow.target)
   let coming = [], fronts = [], turn = 0, sinceHit = Infinity, hitWith = 0, drowned = false, time = 0, tremor = 0
 
+  const submerged = () => (ship.under ?? 0) > 0.6
   const youngest = () => clouds.reduce((a, b) => a.age <= b.age ? a : b)
 
   function detonate({ x, z }) {
@@ -76,7 +77,8 @@ export function createDetonations({ ship, drift, spray, bubble, sound, light, re
     outward.set(-front.foot.x / far, -front.foot.z / far)
     front.struck = true
     sinceHit = 0
-    hitWith = tremor = felt
+    hitWith = felt
+    if (!submerged()) tremor = felt
     const c = Math.cos(ship.heading), s = Math.sin(ship.heading), along = outward.x * c - outward.y * s, aside = outward.x * s + outward.y * c
     ship.roll.speed += 0.26 * aside * felt
     ship.pitch.speed += 0.045 * along * felt
@@ -85,8 +87,10 @@ export function createDetonations({ ship, drift, spray, bubble, sound, light, re
     sound.boom('explosion', { level: 3.4, rate: 0.92 + 0.1 * Math.random(), cutoff: drowned || under > 0.8 ? 520 : 15000 })
   }
 
+  /** the shock runs ahead through the water, where only a boat that is down in it is struck by it */
   function shudder(front) {
     front.felt = true
+    if (!submerged()) return
     tremor = Math.max(tremor, 0.30)
     ship.heave.speed += 0.35
     sound.boom('explosion', { level: 1.5, rate: 0.55, cutoff: 110 })

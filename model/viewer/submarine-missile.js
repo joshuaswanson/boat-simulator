@@ -8,8 +8,8 @@ import { buildTrident } from './submarine-trident.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const LONG = 12.6, GIRTH = 1.02, GRAVITY = 9.8, STILL = matchMedia('(prefers-reduced-motion: reduce)').matches
-const OPENS = [0.2, 2.9], EJECTS = 3.4, PUSH = 27, SHUTS_AFTER = 3.2, SHUTS_IN = 2.8, READY_AFTER = 75, COMES_DOWN = 16.5, ADMIRED = 50, GLOWS = 18
-const RISES = 15, LIGHTS_AT = 5, THRUST = [20, 46], TILTS = 0.95, LOST_AT = 3400, STEERS = 1.1, WATCHED = 6.2
+const OPENS = [0.2, 2.9], EJECTS = 3.4, PUSH = 27, SHUTS_AFTER = 3.2, SHUTS_IN = 2.8, READY_AFTER = 75, FALLS_FOR = 4.5, NEVER = 1e6, ADMIRED = 50, GLOWS = 18
+const RISES = 15, LIGHTS_AT = 5, THRUST = [20, 46], TILTS = 0.95, LOST_AT = 3400, STEERS = 1.1
 const UP = new THREE.Vector3(0, 1, 0), between = (a, b) => a + (b - a) * Math.random()
 
 function buildFlame() {
@@ -69,7 +69,7 @@ export function createLauncher({ ship, model, shell, drift, spray, sound, scene,
   const at = new THREE.Vector3(), axis = new THREE.Vector3(), speed = new THREE.Vector3(), point = new THREE.Vector3(), blown = new THREE.Vector3(), tail = new THREE.Vector3(), last = new THREE.Vector3(), leaning = new THREE.Vector3(), seaTint = new THREE.Color()
   const detonations = createDetonations({ ship, drift, spray, bubble, sound, light, renderer }), yonder = new THREE.Vector3(), follows = new THREE.Vector3()
   const watched = { at: new THREE.Vector3(), hold: 0, most: 1, bearing: 0, swings: false }
-  let clock = Infinity, hatch = HATCHES[0], racks = [...HATCHES], turning = 0, bound = null, travel = 0, afloat = 0, stage = 'racked', pushed = 0, burning = 0, wet = 0, broke = false, wasUnder = false, heardFrom = 100, wanted = false, drowned = false, sounded = {}
+  let clock = Infinity, comesDown = NEVER, hatch = HATCHES[0], racks = [...HATCHES], turning = 0, bound = null, travel = 0, afloat = 0, stage = 'racked', pushed = 0, burning = 0, wet = 0, broke = false, wasUnder = false, heardFrom = 100, wanted = false, drowned = false, sounded = {}
   missile.add(flame.mesh)
   flame.mesh.position.y = -0.7
   sky.add(missile, smoke.mesh, glare, glow.mesh, detonations.group)
@@ -208,11 +208,14 @@ export function createLauncher({ ship, model, shell, drift, spray, sound, scene,
     place()
     tail.copy(at).addScaledVector(axis, -0.7)
     if (stage === 'burning') exhaust(dt)
-    if (at.length() > LOST_AT) stage = 'gone'
+    if (at.length() < LOST_AT) return
+    stage = 'gone'
+    comesDown = clock + FALLS_FOR
+    detonations.expect(bound, FALLS_FOR)
   }
 
   function shine(t) {
-    const lit = stage === 'burning' ? smoothstep(burning, 0, 0.18) : 0, flicker = 0.88 + 0.12 * Math.sin(t * 71) * Math.sin(t * 43)
+    const lit = stage === 'burning' ? smoothstep(burning, 0, 0.18) * (1 - smoothstep(at.length(), 0.75 * LOST_AT, LOST_AT)) : 0, flicker = 0.88 + 0.12 * Math.sin(t * 71) * Math.sin(t * 43)
     flame.mesh.visible = lit > 0
     flame.uniforms.uPower.value = lit * flicker
     flame.uniforms.uTime.value = glow.uniforms.uTime.value = t
@@ -231,18 +234,18 @@ export function createLauncher({ ship, model, shell, drift, spray, sound, scene,
 
   function look(dt) {
     const below = smoothstep(ship.under, 0.1, 0.6)
-    if (clock > COMES_DOWN + lerp(lerp(GLOWS, ADMIRED, weather.farSight), 38, below)) wanted = false
+    if (clock > comesDown + lerp(lerp(GLOWS, ADMIRED, weather.farSight), 38, below)) wanted = false
     watched.hold = clamp(watched.hold + (wanted ? dt / 1.3 : -dt / 2.6), 0, 1)
-    turning = clamp(turning + (burning > WATCHED ? dt / 3.5 : 0), 0, 1)
+    turning = clamp(turning + (stage === 'gone' ? dt / 3.5 : 0), 0, 1)
     if (stage !== 'gone' && stage !== 'racked') follows.copy(at).addScaledVector(axis, 0.45 * LONG)
     if (!bound) return
     bound.x -= drift.x * dt
     bound.z -= drift.y * dt
     const share = smoothstep(turning, 0, 1)
-    yonder.set(bound.x, 0, bound.z).normalize().multiplyScalar(1000).setY(detonations.seemsAs * lerp(130, 600, 1 - Math.exp(-Math.max(clock - COMES_DOWN, 0) / 22)))
+    yonder.set(bound.x, 0, bound.z).normalize().multiplyScalar(1000).setY(detonations.seemsAs * lerp(130, 600, 1 - Math.exp(-Math.max(clock - comesDown, 0) / 22)))
     watched.at.copy(follows)
     if (share) watched.at.setLength(lerp(follows.length(), 1000, share)).lerp(yonder, share)
-    watched.most = lerp(1, lerp(lerp(0.45, 0.70, smoothstep(clock, COMES_DOWN + 5, COMES_DOWN + 26)), 1, below), share)
+    watched.most = lerp(1, lerp(lerp(0.45, 0.70, smoothstep(clock, comesDown + 5, comesDown + 26)), 1, below), share)
     watched.bearing = Math.atan2(bound.z, bound.x)
     watched.swings = wanted && turning > 0
   }
@@ -276,6 +279,7 @@ export function createLauncher({ ship, model, shell, drift, spray, sound, scene,
 
   function clear() {
     clock = Infinity
+    comesDown = NEVER
     stage = 'racked'
     wanted = watched.swings = false
     watched.hold = turning = burning = travel = pushed = afloat = 0
@@ -310,7 +314,6 @@ export function createLauncher({ ship, model, shell, drift, spray, sound, scene,
         hatch = racks.splice(Math.floor(Math.random() * racks.length), 1)[0]
         clock = 0
         bound = detonations.aim(ship.heading)
-        detonations.expect(bound, COMES_DOWN)
         broke = false
         sounded = {}
         missile.visible = true

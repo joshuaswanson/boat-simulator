@@ -16,7 +16,11 @@ const BLADES = `${SWAY}
   transformed.xz += uGust * sway.x * 0.075 * vec2(sin(uTime * 1.5 + sway.y + breeze_), cos(uTime * 1.2 + sway.y));`
 
 const DITHER = /* glsl */`
-  float grain_() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }`
+  float grain_() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }
+  /** turns a share into partly covered samples, with only a quarter-step of grain to hide the steps between them */
+  float veiled_(float share) { return clamp(share * 1.25 - 0.125 + (grain_() - 0.5) * 0.25, 0.0, 1.0); }`
+/** a near tree appears over its picture, which goes only once the tree is whole, so that nothing shows through in between */
+const HALFWAY = ((NEAR_TREES[0] + NEAR_TREES[1]) / 2).toFixed(1), ARRIVES = `diffuseColor.a *= veiled_(1.0 - smoothstep(${HALFWAY}, ${NEAR_TREES[1].toFixed(1)}, vAway));\nif (diffuseColor.a < 0.02) discard;`, LEAVES = `diffuseColor.a *= veiled_(smoothstep(${NEAR_TREES[0].toFixed(1)}, ${HALFWAY}, vAway));\nif (diffuseColor.a < 0.02) discard;`
 
 /** thin leaves glow when the sun is behind them */
 const THROUGH = 'reflectedLight.directDiffuse += max(-dot(geometryNormal, directLight.direction) * 0.75 + 0.18, 0.0) * directLight.color * BRDF_Lambert(material.diffuseColor * vec3(1.25, 1.20, 0.45));'
@@ -32,7 +36,8 @@ function dressed(material, { key, sway = '', declare = '', vertex = '', colour =
     let { fragmentShader } = shader
     fragmentShader = fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uTime;\nvarying vec3 vPlace, vOwn;\nvarying float vAway;\n${declare.replace(/attribute[^;]*;/g, '')}\n${NOISE_GLSL}\n${DITHER}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${fades ? `if (smoothstep(${NEAR_TREES[0].toFixed(1)}, ${NEAR_TREES[1].toFixed(1)}, vAway) > grain_()) discard;` : ''}\n${colour}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${colour}`)
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n${fades ? ARRIVES : ''}`)
     if (leafy) fragmentShader = fragmentShader
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal), nonPerturbedNormal = normal;')
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );\n${THROUGH}`))
@@ -60,7 +65,7 @@ const STAINED = /* glsl */`
 export function skins({ sprays, leaves, moss, fern, bark, slopes, ground }) {
   const wooden = { map: bark, normalMap: slopes, normalScale: new THREE.Vector2(2.2, 2.2), roughness: 0.93, side: THREE.DoubleSide }, leafy = map => ({ map, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62 })
   return {
-    wood: dressed(new THREE.MeshStandardMaterial(wooden), { key: 'wood', sway: TREE_SWAY, colour: STAINED, fades: true }),
+    wood: dressed(new THREE.MeshStandardMaterial({ ...wooden, alphaToCoverage: true }), { key: 'wood', sway: TREE_SWAY, colour: STAINED, fades: true }),
     timber: dressed(new THREE.MeshStandardMaterial(wooden), { key: 'timber', colour: STAINED, rough: 'mix(0.35, 0.93, smoothstep(0.02, 0.14, vPlace.y))' }),
     cypress: dressed(new THREE.MeshStandardMaterial({ ...leafy(sprays), color: 0xf4ffe0 }), { key: 'leaves', sway: TREE_SWAY + FLUTTER, colour: KEEPS_ITS_COVER + INSIDE, leafy: true, fades: true }),
     broad: dressed(new THREE.MeshStandardMaterial(leafy(leaves)), { key: 'leaves', sway: TREE_SWAY + FLUTTER, colour: KEEPS_ITS_COVER + INSIDE, leafy: true, fades: true }),
@@ -168,11 +173,11 @@ export function pictureTrees(renderer, kinds, maps) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform sampler2D uFacing;\nvarying vec2 vCell;\nvarying float vAway, vHigh, vTone;\nvarying vec3 vRight, vToward;\n${DITHER}`)
       .replace('#include <map_fragment>', /* glsl */`
-        if (smoothstep(${NEAR_TREES[0].toFixed(1)}, ${NEAR_TREES[1].toFixed(1)}, vAway) <= grain_()) discard;
         vec4 seen_ = texture2D(map, vCell);
         vec2 texels_ = vCell * vec2(textureSize(map, 0));
         seen_.a *= 1.0 + 0.24 * max(0.5 * log2(max(dot(dFdx(texels_), dFdx(texels_)), dot(dFdy(texels_), dFdy(texels_)))), 0.0);
         diffuseColor = vec4(seen_.rgb * seen_.rgb * mix(0.22, 1.0, smoothstep(0.02, 0.75, vHigh)) * mix(vec3(0.82, 0.86, 0.80), vec3(1.16, 1.08, 0.94), vTone), seen_.a);`)
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n${LEAVES}`)
       .replace('#include <normal_fragment_begin>', /* glsl */`
         float faceDirection = 1.0;
         vec3 baked_ = texture2D(uFacing, vCell).xyz * 2.0 - 1.0, normal = normalize(mat3(viewMatrix) * (vRight * baked_.x + vec3(0.0, baked_.y, 0.0) + vToward * baked_.z)), nonPerturbedNormal = normal;`)

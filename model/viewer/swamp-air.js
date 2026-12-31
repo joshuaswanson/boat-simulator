@@ -96,7 +96,18 @@ export function createAir(renderer, sun) {
       void main() {
         vec2 pixel = vec2(1.0 / float(textureSize(uPicture, 0).x), 0.0);
         vec4 beams = 0.4 * beamsAt_(vUv) + 0.3 * beamsAt_(vUv - pixel) + 0.3 * beamsAt_(vUv + pixel);
-        vec3 c = texture2D(uPicture, vUv).rgb * beams.a + beams.rgb;
+        vec3 seen = texture2D(uPicture, vUv).rgb, c = seen * beams.a + beams.rgb;
+        vec2 e = 1.0 / vec2(textureSize(uPicture, 0)), nearest = vUv;
+        float close = 1e9;
+        for (int j = -2; j <= 2; j++) for (int i = -1; i <= 1; i++) { vec2 at = vUv + vec2(i, j) * e; float far = far_(at); if (far < close) { close = far; nearest = at; } }
+        vec2 aside = vec2(2.0 * e.x, 0.0);
+        if (min(far_(vUv - aside), far_(vUv + aside)) < 1.6 * close) aside = vec2(0.0, 2.0 * e.y);
+        if (min(far_(vUv - aside), far_(vUv + aside)) > 1.6 * close) {
+          vec3 behind = 0.5 * (texture2D(uPicture, vUv - aside).rgb + texture2D(uPicture, vUv + aside).rgb);
+          float dim = dot(seen, vec3(0.333)), open = dot(behind, vec3(0.333)), covers = clamp(abs(open - dim) / max(max(open, dim), 1e-4), 0.0, 1.0);
+          vec4 beyond = 0.5 * (beamsAt_(vUv - aside) + beamsAt_(vUv + aside)), before = beamsAt_(nearest);
+          c = (1.0 - covers) * (behind * beyond.a + beyond.rgb) + max(seen - (1.0 - covers) * behind, 0.0) * before.a + covers * before.rgb;
+        }
         vec2 off = vUv - 0.5;
         gl_FragColor = vec4(c * (1.0 - 0.34 * dot(off, off)), 1.0);
         #include <tonemapping_fragment>

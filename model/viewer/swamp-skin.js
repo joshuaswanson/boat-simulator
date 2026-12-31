@@ -1,0 +1,183 @@
+import * as THREE from 'three'
+import { NOISE_GLSL } from './swamp-sky.js'
+
+export const wind = { uTime: { value: 0 }, uGust: { value: 1 } }
+export const NEAR_TREES = [38, 44]
+
+const SWAY = /* glsl */`
+  float breeze_ = uTime * 0.8 + instanceMatrix[3].x * 0.07 + instanceMatrix[3].z * 0.05, high_ = max(position.y, 0.0) / 20.0;`
+const TREE_SWAY = `${SWAY}
+  transformed.xz += uGust * 0.16 * high_ * high_ * vec2(sin(breeze_) + 0.5 * sin(breeze_ * 2.3 + 1.0), cos(breeze_ * 0.83));`
+const FLUTTER = /* glsl */`
+  transformed += uGust * sway.x * 0.035 * vec3(sin(uTime * 2.1 + sway.y + position.y), 0.6 * sin(uTime * 2.7 + 2.0 * sway.y), cos(uTime * 1.8 + 1.7 * sway.y));`
+const HANGS = /* glsl */`
+  transformed.xz += uGust * sway.x * sway.x * 0.075 * vec2(sin(uTime * 0.95 + sway.y), cos(uTime * 0.75 + 1.3 * sway.y));`
+const BLADES = `${SWAY}
+  transformed.xz += uGust * sway.x * 0.075 * vec2(sin(uTime * 1.5 + sway.y + breeze_), cos(uTime * 1.2 + sway.y));`
+
+const DITHER = /* glsl */`
+  float grain_() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }`
+
+/** thin leaves glow when the sun is behind them */
+const THROUGH = 'reflectedLight.directDiffuse += max(-dot(geometryNormal, directLight.direction) * 0.75 + 0.18, 0.0) * directLight.color * BRDF_Lambert(material.diffuseColor * vec3(1.25, 1.20, 0.45));'
+
+function dressed(material, { key, sway = '', declare = '', vertex = '', colour = '', leafy = false, fades = false, rough = '' }) {
+  material.customProgramCacheKey = () => `swamp ${key}`
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, wind)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec2 sway;\nuniform float uTime, uGust;\nvarying vec3 vPlace, vOwn;\nvarying float vAway;\n${declare}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${sway}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\nvOwn = position;\nvPlace = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\nvAway = distance((modelMatrix * instanceMatrix[3]).xz, cameraPosition.xz);\n${vertex}`)
+    let { fragmentShader } = shader
+    fragmentShader = fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform float uTime;\nvarying vec3 vPlace, vOwn;\nvarying float vAway;\n${declare.replace(/attribute[^;]*;/g, '')}\n${NOISE_GLSL}\n${DITHER}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${fades ? `if (smoothstep(${NEAR_TREES[0].toFixed(1)}, ${NEAR_TREES[1].toFixed(1)}, vAway) > grain_()) discard;` : ''}\n${colour}`)
+    if (leafy) fragmentShader = fragmentShader
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal), nonPerturbedNormal = normal;')
+      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );\n${THROUGH}`))
+    if (rough) fragmentShader = fragmentShader.replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${rough};`)
+    shader.fragmentShader = fragmentShader
+  }
+  return material
+}
+
+const KEEPS_ITS_COVER = /* glsl */`
+  { vec2 texels_ = vMapUv * vec2(textureSize(map, 0)); diffuseColor.a *= 1.0 + 0.20 * max(0.5 * log2(max(dot(dFdx(texels_), dFdx(texels_)), dot(dFdy(texels_), dFdy(texels_)))), 0.0); }`
+const INSIDE = 'diffuseColor.rgb *= 0.42 + 0.58 * smoothstep(0.3, 3.4, length(vOwn.xz) + 0.12 * max(vOwn.y - 9.0, 0.0));'
+
+const STAINED = /* glsl */`
+  {
+    float fibres_ = texture2D(map, vMapUv * vec2(3.0, 2.3) + 0.37).g, rough_ = texture2D(map, vMapUv * vec2(1.0, 0.31) + 0.11).g;
+    diffuseColor.rgb *= clamp(0.35 + 3.4 * fibres_, 0.45, 1.5) * clamp(0.55 + 2.6 * rough_, 0.6, 1.35);
+    float y_ = vPlace.y, line_ = 0.62 + 0.10 * sin(vPlace.x * 3.0) + 0.05 * sin(vPlace.z * 11.0), patchy_ = smooth_(vec2(vMapUv.x * 9.0, vMapUv.y * 5.0));
+    vec3 pale_ = vec3(dot(diffuseColor.rgb, vec3(0.33))) * vec3(1.22, 1.15, 1.02);
+    diffuseColor.rgb = mix(diffuseColor.rgb, pale_, 0.55 * (1.0 - smoothstep(line_, line_ + 0.25, y_)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.075, 0.018) * (0.5 + patchy_), 0.62 * smoothstep(0.52, 0.86, patchy_ * 0.75 + 0.30 * smooth_(vPlace.xz * 4.0 + y_) + 0.16 * exp(-abs(y_ - 0.30) * 2.2) - 0.03 * y_));
+    diffuseColor.rgb *= mix(0.30, 1.0, smoothstep(0.02, 0.16 + 0.08 * patchy_, y_));
+  }`
+
+export function skins({ sprays, leaves, moss, fern, bark, slopes, ground }) {
+  const wooden = { map: bark, normalMap: slopes, normalScale: new THREE.Vector2(2.2, 2.2), roughness: 0.93, side: THREE.DoubleSide }, leafy = map => ({ map, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62 })
+  return {
+    wood: dressed(new THREE.MeshStandardMaterial(wooden), { key: 'wood', sway: TREE_SWAY, colour: STAINED, fades: true }),
+    timber: dressed(new THREE.MeshStandardMaterial(wooden), { key: 'timber', colour: STAINED, rough: 'mix(0.35, 0.93, smoothstep(0.02, 0.14, vPlace.y))' }),
+    cypress: dressed(new THREE.MeshStandardMaterial({ ...leafy(sprays), color: 0xf4ffe0 }), { key: 'leaves', sway: TREE_SWAY + FLUTTER, colour: KEEPS_ITS_COVER + INSIDE, leafy: true, fades: true }),
+    broad: dressed(new THREE.MeshStandardMaterial(leafy(leaves)), { key: 'leaves', sway: TREE_SWAY + FLUTTER, colour: KEEPS_ITS_COVER + INSIDE, leafy: true, fades: true }),
+    moss: dressed(new THREE.MeshStandardMaterial({ ...leafy(moss), alphaTest: 0.34, roughness: 1 }), { key: 'moss', sway: TREE_SWAY + HANGS, colour: KEEPS_ITS_COVER, leafy: true, fades: true }),
+    fern: dressed(new THREE.MeshStandardMaterial(leafy(fern)), { key: 'fern', sway: BLADES, colour: `${KEEPS_ITS_COVER}diffuseColor.rgb *= 0.35 + 0.65 * smoothstep(0.0, 0.45, vOwn.y);`, leafy: true }),
+    reeds: dressed(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55 }), {
+      key: 'reeds', sway: BLADES, leafy: true, declare: 'varying vec2 vBlade;', vertex: 'vBlade = uv;',
+      colour: /* glsl */`
+        {
+          float tone_ = fract(vBlade.x * 7.31 + smooth_(vPlace.xz * 0.35)), up_ = vBlade.y;
+          vec3 green_ = mix(vec3(0.085, 0.150, 0.028), vec3(0.200, 0.255, 0.060), tone_), straw_ = vec3(0.36, 0.27, 0.12);
+          diffuseColor.rgb = mix(green_, straw_, smoothstep(0.62, 1.0, up_ + 0.35 * tone_ - 0.12) * 0.8);
+          diffuseColor.rgb = mix(diffuseColor.rgb, straw_ * 0.8, step(0.80, tone_) * 0.8);
+          diffuseColor.rgb = mix(vec3(0.085, 0.060, 0.028), diffuseColor.rgb, smoothstep(0.05, 0.42, up_));
+          diffuseColor.rgb *= 0.35 + 0.65 * smoothstep(0.0, 0.7, vOwn.y);
+          if (vBlade.x > 2.5) diffuseColor.rgb = vec3(0.115, 0.048, 0.018) * (0.75 + 0.5 * hash_(floor(vOwn.xy * 900.0)));
+        }`,
+    }),
+    lilies: dressed(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.34 }), {
+      key: 'lilies', declare: 'varying vec2 vPad;\nvarying float vSpoke;', vertex: 'vPad = uv; vSpoke = sway.y;', leafy: true,
+      colour: /* glsl */`
+        {
+          float tone_ = fract(vPad.x * 5.7), veins_ = pow(abs(cos(vSpoke * 31.4159)), 14.0) * smoothstep(0.05, 0.3, vPad.y), spots_ = smooth_(vPlace.xz * 60.0) * 0.6 + smooth_(vPlace.xz * 19.0) * 0.4;
+          vec3 pad_ = mix(vec3(0.072, 0.118, 0.030), vec3(0.150, 0.185, 0.050), tone_) * (0.85 + 0.3 * spots_);
+          pad_ = mix(pad_, pad_ * 1.7 + vec3(0.02, 0.02, 0.0), 0.45 * veins_);
+          pad_ = mix(pad_, vec3(0.20, 0.090, 0.030), 0.8 * smoothstep(0.80, 0.98, spots_ * 0.7 + 0.42 * smoothstep(0.55, 1.0, vPad.y) * smooth_(vPlace.xz * 7.0) + 0.30 * step(0.86, tone_)));
+          diffuseColor.rgb = vPad.x > 4.5 ? mix(vec3(0.86, 0.62, 0.10), vec3(0.88, 0.86, 0.82), smoothstep(0.18, 0.36, vPad.y)) : pad_;
+        }`,
+    }),
+    ground: dressed(new THREE.MeshStandardMaterial({ map: ground, bumpMap: ground, bumpScale: 2.2, roughness: 0.95 }), {
+      key: 'ground', rough: 'mix(0.22, 0.95, smoothstep(0.03, 0.20, vPlace.y))',
+      colour: /* glsl */`
+        {
+          vec3 wider_ = texture2D(map, vMapUv * 0.37 + 0.31).rgb;
+          diffuseColor.rgb = diffuseColor.rgb * 0.62 + wider_ * 0.45;
+          vec2 land_ = vOwn.xz;
+          float mossy_ = smoothstep(0.50, 0.66, cloudy_(land_ * 0.55) + 0.10 * smooth_(land_ * 9.0)), grass_ = smooth_(land_ * vec2(38.0, 41.0)) * 0.6 + smooth_(land_ * 90.0) * 0.4;
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.030, 0.050, 0.010), vec3(0.120, 0.165, 0.030), grass_), 0.85 * mossy_ * smoothstep(0.06, 0.20, vPlace.y));
+          diffuseColor.rgb *= mix(0.32, 1.0, smoothstep(0.02, 0.24, vPlace.y));
+        }`,
+    }),
+  }
+}
+
+const CELLS = 8, CELL = [256, 512], SUNK = 0.6
+const BAKE_VERTEX = /* glsl */`
+  varying vec2 vAt;
+  varying vec3 vFacing, vOwn;
+  void main() { vAt = uv; vOwn = position; vFacing = normalMatrix * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
+const bakeWith = (map, cut, shaded, facing) => new THREE.ShaderMaterial({
+  side: THREE.DoubleSide, uniforms: { map: { value: map } }, vertexShader: BAKE_VERTEX,
+  fragmentShader: `uniform sampler2D map;\nvarying vec2 vAt;\nvarying vec3 vFacing, vOwn;\nvoid main() { vec4 diffuseColor = texture2D(map, vAt); if (diffuseColor.a < ${cut.toFixed(2)}) discard;\n${shaded ? INSIDE : ''}\ngl_FragColor = ${facing ? 'vec4(normalize(vFacing) * 0.5 + 0.5, 1.0)' : 'vec4(sqrt(diffuseColor.rgb), 1.0)'}; }`,
+})
+
+/** pictures of every tree from eight sides, to stand in for it far away */
+export function pictureTrees(renderer, kinds, maps) {
+  const target = () => new THREE.WebGLRenderTarget(CELLS * CELL[0], kinds.length * CELL[1], { samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 })
+  const sheets = [target(), target()], scene = new THREE.Scene(), eye = new THREE.OrthographicCamera(), clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), auto = renderer.autoClear
+  renderer.autoClear = false
+  sheets.forEach((sheet, facing) => {
+    renderer.setRenderTarget(sheet)
+    renderer.setClearColor(facing ? 0x80ff80 : 0x5a6a38, 0)
+    renderer.clear()
+    const looks = { wood: bakeWith(maps.bark, 0, false, facing), cypress: bakeWith(maps.sprays, 0.35, true, facing), broad: bakeWith(maps.leaves, 0.35, true, facing), moss: bakeWith(maps.moss, 0.3, false, facing) }
+    kinds.forEach((tree, row) => {
+      const parts = [['wood', tree.wood], [tree.broad ? 'broad' : 'cypress', tree.leaves], ['moss', tree.moss]].filter(([, shape]) => shape).map(([name, shape]) => new THREE.Mesh(shape, looks[name]))
+      scene.add(...parts)
+      for (let k = 0; k < CELLS; k++) {
+        const a = 2 * Math.PI * k / CELLS
+        Object.assign(eye, { left: -tree.wide, right: tree.wide, bottom: -SUNK, top: tree.tall + 1.5, near: 0, far: 100 })
+        eye.position.set(50 * Math.cos(a), 0, 50 * Math.sin(a))
+        eye.lookAt(0, 0, 0)
+        eye.updateProjectionMatrix()
+        sheet.viewport.set(k * CELL[0], row * CELL[1], ...CELL)
+        renderer.setRenderTarget(sheet)
+        renderer.render(scene, eye)
+      }
+      scene.remove(...parts)
+    })
+    sheet.viewport.set(0, 0, sheet.width, sheet.height)
+  })
+  renderer.setRenderTarget(null)
+  renderer.setClearColor(clear, alpha)
+  renderer.autoClear = auto
+
+  const material = new THREE.MeshStandardMaterial({ map: sheets[0].texture, roughness: 0.9, alphaToCoverage: true, alphaTest: 0.4, side: THREE.DoubleSide })
+  material.customProgramCacheKey = () => 'swamp far tree'
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uFacing = { value: sheets[1].texture }
+    shader.uniforms.uSizes = { value: kinds.map(tree => new THREE.Vector2(tree.wide, tree.tall + 1.5 + SUNK)) }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec4 tree;\nuniform vec2 uSizes[${kinds.length}];\nvarying vec2 vCell;\nvarying float vAway, vHigh, vTone;\nvarying vec3 vRight, vToward;`)
+      .replace('#include <beginnormal_vertex>', /* glsl */`
+        vec3 root_ = (modelMatrix * instanceMatrix[3]).xyz;
+        vec2 size_ = uSizes[int(tree.y + 0.5)] * tree.z, to_ = cameraPosition.xz - root_.xz;
+        vToward = normalize(vec3(to_.x, 0.0, to_.y));
+        vRight = vec3(vToward.z, 0.0, -vToward.x);
+        float side_ = mod(floor((atan(to_.y, to_.x) + tree.x) / 6.2831853 * ${CELLS}.0 + 0.5), ${CELLS}.0);
+        vCell = vec2((side_ + mix(0.004, 0.996, uv.x)) / ${CELLS}.0, (tree.y + mix(0.002, 0.998, uv.y)) / ${kinds.length}.0);
+        vAway = length(to_);
+        vHigh = uv.y;
+        vTone = tree.w;
+        vec3 objectNormal = vToward;`)
+      .replace('#include <begin_vertex>', `vec3 transformed = vRight * position.x * size_.x + vec3(0.0, position.y * size_.y - ${SUNK} * tree.z, 0.0);`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uFacing;\nvarying vec2 vCell;\nvarying float vAway, vHigh, vTone;\nvarying vec3 vRight, vToward;\n${DITHER}`)
+      .replace('#include <map_fragment>', /* glsl */`
+        if (smoothstep(${NEAR_TREES[0].toFixed(1)}, ${NEAR_TREES[1].toFixed(1)}, vAway) <= grain_()) discard;
+        vec4 seen_ = texture2D(map, vCell);
+        vec2 texels_ = vCell * vec2(textureSize(map, 0));
+        seen_.a *= 1.0 + 0.24 * max(0.5 * log2(max(dot(dFdx(texels_), dFdx(texels_)), dot(dFdy(texels_), dFdy(texels_)))), 0.0);
+        diffuseColor = vec4(seen_.rgb * seen_.rgb * mix(0.22, 1.0, smoothstep(0.02, 0.75, vHigh)) * mix(vec3(0.82, 0.86, 0.80), vec3(1.16, 1.08, 0.94), vTone), seen_.a);`)
+      .replace('#include <normal_fragment_begin>', /* glsl */`
+        float faceDirection = 1.0;
+        vec3 baked_ = texture2D(uFacing, vCell).xyz * 2.0 - 1.0, normal = normalize(mat3(viewMatrix) * (vRight * baked_.x + vec3(0.0, baked_.y, 0.0) + vToward * baked_.z)), nonPerturbedNormal = normal;`)
+      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `reflectedLight.directDiffuse += (irradiance * BRDF_Lambert( material.diffuseColor ));\n${THROUGH.replace('0.75 + 0.18', '0.45 + 0.10')}`))
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= mix(0.12, 0.85, smoothstep(0.20, 0.80, vHigh));')
+  }
+  return material
+}

@@ -10,7 +10,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 const POLAR = [[0, -0.4], [50, 0.1], [68, 2.3], [90, 4.5], [120, 5.7], [150, 5.5], [180, 4.7]]
 const CLOSEST = degToRad(76), RUNS_OFF_FROM = 8.5, QUARTERING = 0.75, SHORTENS_PER_SECOND = 0.22
 const HULL_LEAN = 0.10, SAIL_LEAN = 0.95
-const QUICKER = 0.55, LIVELIER = 0.35, DRAGS = 0.10, SLEWS = 0.05
+const SHELTERED_BREEZE = 3, QUICKER = 0.55, LIVELIER = 0.35, DRAGS = 0.10, SLEWS = 0.05
 
 const GALLEON = {
   breadth, stations: { from: -15.2, step: 2.2, count: 15 }, narrowest: 0.2, shortest: 4, swell: false,
@@ -80,7 +80,7 @@ export class Galleon extends Vulnerable {
     this.flog = damp(this.flog, Math.max(kept(angle, 48, 64), 0.35 * kept(this.power, 0.05, 0.4)), 1.6, dt)
     this.brace = damp(this.brace, this.side * lerp(0.42, 0, smoothstep(angle, 75, 172)), 0.7, dt)
     this.ease = damp(this.ease, smoothstep(angle, 60, 170), 1, dt)
-    const drawing = Math.sqrt(area * left) * this.power, under = polarSpeed(angle) * smoothstep(weather.force, -1.5, 5.2) * smoothstep(weather.force, 0, 1) * drawing, bare = 3.4 * Math.max(fair, 0) * smoothstep(weather.force, 7, 12) * (1 - drawing)
+    const drawing = Math.sqrt(area * left) * this.power, breeze = weather.sheltered ? Math.max(weather.force, SHELTERED_BREEZE) : weather.force, under = polarSpeed(angle) * smoothstep(breeze, -1.5, 5.2) * smoothstep(breeze, 0, 1) * drawing, bare = 3.4 * Math.max(fair, 0) * smoothstep(weather.force, 7, 12) * (1 - drawing)
     const surfing = -2.2 * Math.sin(this.pitch.value) * smoothstep(weather.force, 5, 9)
     this.speed = damp(this.speed, under + bare + surfing, 1 / speed.seconds, dt)
     this.rudder = damp(this.rudder, helm, turn.rudder, dt)

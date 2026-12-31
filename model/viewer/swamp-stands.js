@@ -89,9 +89,22 @@ export function stand(land, shapes, near, reach, most, { shadow = true, mirrored
       for (const mesh of casters) mesh.visible = thrown > 0
     }
   }
-  const seen = [], unseen = []
+  const seen = [], unseen = [], facing = ({ turn: a, lean }) => {
+    turn.setFromAxisAngle(UP, a)
+    return lean ? turn.premultiply(lean) : turn
+  }
   return {
     sorts,
+    /** tilts one of them for a moment, or with nothing sets it upright */
+    lean(item, lean) {
+      item.lean = lean
+      const { list, matrices, cast } = sorts[item.kind]
+      for (const one of list) if (one.item === item && one.slot < cast) {
+        place.compose(at.set(one.x, lies(item), one.z), facing(item), size.setScalar(one.grown)).toArray(matrices.array, 16 * one.slot)
+        matrices.addUpdateRange(16 * one.slot, 16)
+        matrices.needsUpdate = true
+      }
+    },
     settle(x, z, baseX, baseZ, beyond) {
       for (const sort of sorts) sort.list.length = 0
       near(x, z, reach + beyond, (item, dx, dz, far) => {
@@ -107,6 +120,7 @@ export function stand(land, shapes, near, reach, most, { shadow = true, mirrored
         seen.length = unseen.length = 0
         for (const one of sort.list) {
           one.far = Math.hypot(one.x - outlook.x, one.z - outlook.z)
+          one.slot = Infinity
           if (outlook.holds(one.x, one.z, round * one.grown)) seen.push(one)
           else if (shadow && !shades && shade.reaches(one.x + baseX - shade.middle.x, one.z + baseZ - shade.middle.y, 3, 2)) unseen.push(one)
         }
@@ -118,7 +132,7 @@ export function stand(land, shapes, near, reach, most, { shadow = true, mirrored
         for (let k = 0; k < sort.cast; k++) {
           const one = k < seen.length ? seen[k] : unseen[k - seen.length]
           one.slot = k
-          place.compose(at.set(one.x, lies(one.item), one.z), turn.setFromAxisAngle(UP, one.item.turn), size.setScalar(one.grown)).toArray(sort.matrices.array, 16 * k)
+          place.compose(at.set(one.x, lies(one.item), one.z), facing(one.item), size.setScalar(one.grown)).toArray(sort.matrices.array, 16 * k)
           if (sort.shown) sort.shown.array[k] = one.item.shown ?? 1
         }
         for (const mark of [sort.matrices, sort.shown]) if (mark) {

@@ -80,20 +80,19 @@ function depthOnly(renderer, width, height) {
   return target
 }
 
-/** the shadow of the whole forest, laid down along the sunlight onto the level of the water: it repeats with the land and never changes */
-function drawCanopy(renderer, kinds, casts) {
-  const target = depthOnly(renderer, CANOPY, CANOPY), scene = new THREE.Scene(), eye = new THREE.Camera(), place = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
-  target.depthTexture.wrapS = target.depthTexture.wrapT = THREE.RepeatWrapping
-  target.depthTexture.needsUpdate = true
+/** the shadow of the whole forest, laid down along the sunlight onto the level of the water: it repeats with the land, and is drawn again only when a tree has come down */
+function drawCanopy(renderer, kinds, casts, target) {
+  const scene = new THREE.Scene(), eye = new THREE.Camera(), place = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
   const crosses = (from, slides, wide) => Math.max(from, from - slides) + wide > 0 && Math.min(from, from - slides) - wide < TILE
   const stands = kinds.map(() => [])
-  for (const { x, y, z, kind, size, turn: a } of trees) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+  for (const { x, y, z, kind, size, turn: a, felled } of trees) if (!felled) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
     const tall = kinds[kind].tall * size + y, wide = WIDEST * size
     if (crosses(x + i * TILE, leansX * tall, wide) && crosses(z + j * TILE, leansZ * tall, wide)) stands[kind].push(new THREE.Matrix4().compose(new THREE.Vector3(x + i * TILE, y, z + j * TILE), turn.setFromAxisAngle(up, a), new THREE.Vector3().setScalar(size)))
   }
   const own = []
   stands.forEach((list, kind) => {
     for (const { geometry, material } of casts[kind]) {
+      geometry.setDrawRange(0, Infinity)
       const mesh = new THREE.InstancedMesh(geometry, material, list.length)
       list.forEach((matrix, k) => mesh.setMatrixAt(k, matrix))
       mesh.frustumCulled = false
@@ -108,7 +107,6 @@ function drawCanopy(renderer, kinds, casts) {
   renderer.render(scene, eye)
   renderer.setRenderTarget(null)
   for (const mesh of own) mesh.dispose()
-  return target
 }
 
 /** from the scene, with the boat at a place on the land and the water at a height, to the canopy's map */
@@ -119,15 +117,19 @@ function ontoCanopy(matrix, x, z, high) {
 
 /** `casts` are the parts of every kind of tree that keep the sun off, each with its geometry and material */
 export function createShade({ renderer, sun, kinds, casts, fine }) {
+  const canopyMap = depthOnly(renderer, CANOPY, CANOPY), redraw = () => drawCanopy(renderer, kinds, casts, canopyMap)
+  canopyMap.depthTexture.wrapS = canopyMap.depthTexture.wrapT = THREE.RepeatWrapping
+  canopyMap.depthTexture.needsUpdate = true
+  redraw()
   const { shadow } = sun, canopy = new THREE.DirectionalLight(0xffffff, 0), middle = new THREE.Vector2(), texel = 2 * SHADED / fine
   sun.castShadow = canopy.castShadow = true
   shadow.mapSize.set(fine, fine / 2)
   Object.assign(shadow.camera, { left: -SHADED, right: SHADED, top: LONG, bottom: -LONG, near: 1, far: 190 }).updateProjectionMatrix()
   Object.assign(shadow, { bias: -0.00018, normalBias: 0.03, radius: 2.5, map: depthOnly(renderer, fine, fine / 2) })
-  Object.assign(canopy.shadow, { autoUpdate: false, needsUpdate: false, map: drawCanopy(renderer, kinds, casts) })
+  Object.assign(canopy.shadow, { autoUpdate: false, needsUpdate: false, map: canopyMap })
   const side = new THREE.Vector3(0, 1, 0).cross(SUNWARD).normalize(), over = new THREE.Vector3().crossVectors(SUNWARD, side), at = new THREE.Vector3(), wrapped = v => (v % TILE + TILE) % TILE
   return {
-    canopy, middle, reach: SHARP[1] + 1.2 * 25 * lean + WIDEST,
+    canopy, middle, redraw, reach: SHARP[1] + 1.2 * 25 * lean + WIDEST,
     /** the sun's shadows are laid out on the land rather than about the boat, so that they do not shimmer as she moves */
     aim(here, ahead) {
       const high = 5

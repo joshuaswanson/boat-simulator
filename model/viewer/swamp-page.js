@@ -3,7 +3,8 @@ import { sail } from './inland.js'
 import { SUNWARD } from './swamp-sky.js'
 import { TILE, TRUNK, bankAt, channelAt, drawnBankAt, kneesNear, level, logsNear, stiltsNear, trunksNear } from './swamp-land.js'
 import { flowAt } from './swamp-flow.js'
-import { kneeGirth, postsOf, roomEverywhere, trunkGirth } from './swamp-solid.js'
+import { downedNear, hasChanged, kneeGirth, postsOf, roomEverywhere, trunkGirth } from './swamp-solid.js'
+import { createCrashes } from './swamp-crash.js'
 import { createSwamp } from './swamp.js'
 import { createChorus } from './swamp-sounds.js'
 import { shadeByCanopy, softenShadows } from './swamp-shade.js'
@@ -34,12 +35,24 @@ function shake(tree, hit, { here, spray, drift }) {
   }
 }
 
+const FIRM = {}
+/** a bow that has been pushed in no longer reaches so far ahead */
+function cutShort(parts, { shortened, stern, length }) {
+  if (!shortened) return parts
+  const ends = stern + length - shortened
+  return parts.map(([x0, z0, x1, z1, girth]) => [Math.min(x0, ends - girth), z0, Math.min(x1, ends - girth), z1, girth])
+}
+
 function obstruct(about) {
-  const { here, reach, low, tall, strike, world: { driftwood }, beneath } = about
-  trunksNear(here.x, here.y, reach, (tree, dx, dz) => strike(dx, dz, trunkGirth(tree), tall, hit => shake(tree, hit, about)))
-  stiltsNear(here.x, here.y, reach, (post, dx, dz) => strike(dx, dz, post.girth, post.tall ? tall : low))
-  kneesNear(here.x, here.y, reach, (knee, dx, dz) => { if (kneeGirth(knee)) strike(dx, dz, kneeGirth(knee), low) })
-  logsNear(here.x, here.y, reach, (log, dx, dz) => postsOf(log, (x, z, girth) => strike(dx + x, dz + z, girth, low)))
+  const { here, reach, shape, strike, world: { driftwood, felling }, beneath } = about, low = cutShort(about.low, shape), tall = cutShort(about.tall, shape)
+  trunksNear(here.x, here.y, reach, (tree, dx, dz) => strike(dx, dz, trunkGirth(tree), tall, hit => shake(tree, hit, about), { tree }))
+  stiltsNear(here.x, here.y, reach, (post, dx, dz) => strike(dx, dz, post.girth, post.tall ? tall : low, null, FIRM))
+  kneesNear(here.x, here.y, reach, (knee, dx, dz) => { if (kneeGirth(knee)) strike(dx, dz, kneeGirth(knee), low, null, FIRM) })
+  logsNear(here.x, here.y, reach, (log, dx, dz) => postsOf(log, (x, z, girth) => strike(dx + x, dz + z, girth, low, null, FIRM)))
+  downedNear(here.x, here.y, reach, (dx, dz, girth, log) => {
+    const into = strike(dx, dz, girth, low, null, log ? { weighs: log.heft } : FIRM), far = Math.hypot(dx, dz) || 1
+    if (into && log) felling.push(log, dx / far * into * 0.6, dz / far * into * 0.6, dx + here.x - log.x, dz + here.y - log.z)
+  })
   if (!beneath) driftwood.near(here, reach, (log, dx, dz) => postsOf({ ...log, y: level.value }, (x, z, girth) => {
     const into = strike(dx + x, dz + z, girth, low), far = Math.hypot(dx + x, dz + z) || 1
     if (into) driftwood.pushed(log, (dx + x) / far * into * 0.6, (dz + z) / far * into * 0.6, x, z)
@@ -74,6 +87,7 @@ function clearView(camera, here) {
   }
 }
 
+let crashes = null
 sail({
   name: 'swamp', exposure: 1.12, sunward: SUNWARD, deepest: 3.8,
   stages: [[-1.0, 'Drought'], [-0.25, 'Low water'], [0.35, 'Normal water'], [1.1, 'High water'], [Infinity, 'Flood']],
@@ -90,10 +104,15 @@ sail({
     trunksNear(here.x, here.y, 0.5 * length + broad + 2, () => { clear = false })
     return clear
   },
-  beware, obstruct, clearView, flowAt,
-  build({ renderer, scene, sound }) {
-    const swamp = createSwamp({ renderer, scene }), air = createAir(renderer, swamp.sun, swamp.shade.canopy), glow = createGlow(renderer, { above: 2.2, strength: 0.16 }), chorus = createChorus(sound)
+  beware, obstruct, clearView, flowAt, hasChanged,
+  struck: blow => crashes?.struck(blow),
+  worsen: (dt, name, vessel) => crashes?.worsen(dt, name, vessel),
+  mended: shape => crashes?.mended(shape),
+  build({ renderer, scene, sound, spray, drift }) {
+    const swamp = createSwamp({ renderer, scene, spray, drift }), air = createAir(renderer, swamp.sun, swamp.shade.canopy), glow = createGlow(renderer, { above: 2.2, strength: 0.16 }), chorus = createChorus(sound)
+    crashes = createCrashes({ felling: swamp.felling, sound })
     return Object.assign(swamp, {
+      crashes,
       draw(eye, here, time) {
         air.draw(scene, eye, { here, time })
         glow()

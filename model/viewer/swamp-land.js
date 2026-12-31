@@ -129,7 +129,9 @@ export function indexed(items) {
   }
 }
 export const TRUNK = [0.62, 0.50, 0.74, 0.42, 0.36, 0.27, 0.22]
-export const trunksNear = indexed(trees)
+const trunksAnywhere = indexed(trees)
+/** those still standing */
+export const trunksNear = (x, z, reach, found) => trunksAnywhere(x, z, reach, (tree, dx, dz, far) => { if (!tree.felled) found(tree, dx, dz, far) })
 
 export const knees = trees.filter(t => t.kind < 4).flatMap((tree, k) => {
   const random = chance(900 + k), count = Math.floor(9 * random() ** 1.6 * tree.size)

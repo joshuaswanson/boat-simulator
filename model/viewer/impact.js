@@ -5,7 +5,7 @@ const { clamp, lerp } = THREE.MathUtils
 const BUILT = {
   kayak: { tonnes: 0.1, hard: 0.02, tough: 2.5, of: 'plastic' }, rowboat: { tonnes: 0.35, hard: 0.05, tough: 7, of: 'wood' }, raft: { tonnes: 1.5, hard: 0.05, tough: 20, of: 'wood' }, pedalboat: { tonnes: 0.45, hard: 0.03, tough: 6, of: 'plastic' },
   jetski: { tonnes: 0.43, hard: 0.10, tough: 14, of: 'plastic' }, airboat: { tonnes: 0.98, hard: 0.35, tough: 26, of: 'steel' }, speedboat: { tonnes: 1.72, hard: 0.25, tough: 40, of: 'plastic' }, submersible: { tonnes: 17, hard: 1.6, tough: 700, of: 'steel' }, seaplane: { tonnes: 2.15, hard: 0.10, tough: 20, of: 'steel' },
-  stocherkahn: { tonnes: 0.68, hard: 0.08, tough: 11, of: 'wood' }, gondola: { tonnes: 0.75, hard: 0.06, tough: 9, of: 'wood' }, landingcraft: { tonnes: 8.7, hard: 0.9, tough: 260, of: 'steel' }, sailboat: { tonnes: 12, hard: 0.22, tough: 150, of: 'plastic', rig: 9 }, motorlifeboat: { tonnes: 17.4, hard: 0.6, tough: 520, of: 'plastic' },
+  stocherkahn: { tonnes: 0.68, hard: 0.08, tough: 11, of: 'wood' }, gondola: { tonnes: 0.75, hard: 0.06, tough: 9, of: 'wood' }, landingcraft: { tonnes: 8.7, hard: 0.9, tough: 260, of: 'steel' }, sailboat: { tonnes: 12, hard: 0.22, tough: 150, of: 'plastic', rig: 9 }, motorlifeboat: { tonnes: 17.4, hard: 0.6, tough: 520, of: 'steel' },
   yellowsub: { tonnes: 60, hard: 2.4, tough: 1500, of: 'steel' }, vaka: { tonnes: 13, hard: 0.3, tough: 130, of: 'wood', rig: 22 }, longship: { tonnes: 20, hard: 0.3, tough: 190, of: 'wood', rig: 60 },
   trawler: { tonnes: 320, hard: 3, tough: 5200, of: 'steel' }, galleon: { tonnes: 690, hard: 1, tough: 6000, of: 'wood', rig: 260 }, steamboat: { tonnes: 455, hard: 0.7, tough: 3000, of: 'wood' }, motoryacht: { tonnes: 480, hard: 0.8, tough: 4200, of: 'steel' },
 }

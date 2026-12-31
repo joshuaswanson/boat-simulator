@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { level } from './level.js'
-import { blowOf, builtOf, createLeaks, dismast } from './impact.js'
-import { createWounds } from './wounds.js'
+import { createHullDamage } from './hull-damage.js'
+import { blowOf, builtOf, dismast } from './impact.js'
 import { CROWN, QUAY, fromHouses } from './venice-land.js'
 
 const { clamp } = THREE.MathUtils, { PI, cbrt, max, min, sqrt } = Math
@@ -11,18 +11,7 @@ const PLOUGHS_ON = 0.8
 
 /** What happens when a boat runs into Venice: the force of the blow is shared out between her and the masonry, and each gives way as far as its share will break it. */
 export function createCrashes({ ruins, adrift, sound }) {
-  const wounds = createWounds(), leaks = createLeaks(), weakened = new Map(), from = new THREE.Vector3(), toward = new THREE.Vector3()
-
-  function wound(blow, severity, high) {
-    const { dx, dz, armX, armZ, name, vessel, hull, shape, slide, hit, faces } = blow
-    const raked = min(Math.abs(slide) / hit, 3), size = clamp(0.30 * shape.hullWide * (0.45 + severity), 0.16, 2.4)
-    toward.set(armX - dx, 0, armZ - dz)
-    if (toward.lengthSq() < 1e-4) return
-    toward.normalize()
-    from.set(dx, high, dz).addScaledVector(toward, -(1 + 0.3 * hull.length))
-    const look = { severity, size, raked, of: builtOf(name).of, most: 0.075 * shape.length }, met = wounds.open(vessel.model, from, toward, look) ?? wounds.open(vessel.model, from.setY(0.25), toward, look)
-    if (met && faces > 0.8 && blow.met.x > shape.stern + 0.6 * shape.length) shape.shortened = min((shape.shortened ?? 0) + met.depth, 0.15 * shape.length)
-  }
+  const damage = createHullDamage(), { wound, leak, wounds, leaks, worsen, mended } = damage, weakened = new Map()
 
   /** The mark she leaves has her own shape: a stem cuts a tall slot, a flat side beats in a long one, and the faster she slides along the face the further it is raked out. */
   function pressed({ slide, hit, faces, shape, hull }, r) {
@@ -40,7 +29,7 @@ export function createCrashes({ ruins, adrift, sound }) {
   function intoMoored(blow, met, moored) {
     const share = moored.met / (met.whole + 1e-3), severity = 0.7 * share * met.severity
     wound(blow, severity, max(0.45 * blow.hull.top, 0.15))
-    leaks.open(severity, blow.met.x - blow.shape.stern - blow.shape.length / 2, blow.met.z)
+    leak(severity, blow)
     heard(moored.met, 0, false)
     return moored.kept === null ? null : { kept: moored.kept, deep: 40, brief: 0.25 }
   }
@@ -77,7 +66,7 @@ export function createCrashes({ ruins, adrift, sound }) {
       if (moored) return intoMoored(blow, met, moored)
       const rail = max((0.45 + 0.40 * blow.faces) * hull.top, 0.15)
       if (!bridge || !builtOf(name).rig) wound(blow, met.severity, bridge ? min(CROWN, 0.8 * shape.high) : rail)
-      leaks.open(bridge ? 0.3 * met.severity : met.severity, blow.met.x - shape.stern - shape.length / 2, blow.met.z)
+      leak(bridge ? 0.3 * met.severity : met.severity, blow)
       if (bridge) return intoBridge(blow, met, bridge)
       const house = fromHouses(x, z) < 0.3
       heard(met.whole, met.severity, shape.length > 9)
@@ -90,12 +79,6 @@ export function createCrashes({ ruins, adrift, sound }) {
       if (volume > 1) sound.splash(clamp(0.2 * volume, 0.2, 0.8))
       return r > 0.45 ? { kept: PLOUGHS_ON, deep: 0.8 * r } : null
     },
-    worsen(dt, name, vessel) { if (leaks.many) leaks.update(dt, name, vessel) },
-    mended(shape) {
-      wounds.clear()
-      leaks.clear()
-      if (shape) shape.shortened = 0
-    },
-    wounds, leaks,
+    wounds, leaks, worsen, mended,
   }
 }

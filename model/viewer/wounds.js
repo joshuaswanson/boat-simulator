@@ -3,7 +3,7 @@ import { dent, undent } from './dents.js'
 
 const MOST = 14, SHOWS_FROM = 0.02
 /** the bare colour of each stuff, how it dents and frays, and how far it folds before it breaks */
-const OF = { wood: { raw: 0x9a6a3c, dents: 0.2, frays: 1, folds: 0.55 }, plastic: { raw: 0xd9dcd6, dents: 0.45, frays: 0.55, folds: 0.7 }, steel: { raw: 0x77726c, dents: 1, frays: 0.12, folds: 1 } }
+const OF = { wood: { raw: 0x9a6a3c, dents: 0.2, frays: 1, folds: 0.55 }, plastic: { raw: 0xd9dcd6, dents: 0.45, frays: 0.55, folds: 0.7, crazes: 1 }, steel: { raw: 0x77726c, dents: 1, frays: 0.12, folds: 1 }, bark: { raw: 0xb98a52, dents: 0.25, frays: 1, folds: 0, solid: 1 } }
 const CRUMPLES_FROM = 0.06, DEEPEST = 1.7, TALLEST = 4
 
 /** cuts a polygon off where `side` of it, along one axis, lies beyond the reach of the blow */
@@ -17,16 +17,16 @@ function trimmed(polygon, axis, side, reach) {
   return kept
 }
 
-function woundOf({ raw, dents, frays }, severity, raked, seed) {
+function woundOf({ raw, dents, frays, solid = 0, crazes = 0 }, severity, raked, seed) {
   const material = new THREE.MeshStandardMaterial({ color: raw, roughness: 0.72, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })
   material.customProgramCacheKey = () => 'wound'
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { uSeverity: { value: severity }, uSeed: { value: seed }, uRaked: { value: raked }, uDents: { value: dents }, uFrays: { value: frays } })
+    Object.assign(shader.uniforms, { uSeverity: { value: severity }, uSeed: { value: seed }, uRaked: { value: raked }, uDents: { value: dents }, uFrays: { value: frays }, uSolid: { value: solid }, uCrazes: { value: crazes } })
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 blow;\nvarying vec3 vBlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlow = blow;')
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', /* glsl */`#include <common>
         varying vec3 vBlow;
-        uniform float uSeverity, uRaked, uSeed, uDents, uFrays;
+        uniform float uSeverity, uRaked, uSeed, uDents, uFrays, uSolid, uCrazes;
         float inside_ = 0.0;
         float hash_(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
         float soft_(vec2 p) {
@@ -39,14 +39,15 @@ function woundOf({ raw, dents, frays }, severity, raked, seed) {
           vec2 q = vBlow.xy;
           float a = atan(q.y, q.x), r = length(q * vec2(1.0, 1.35)), rough_ = soft_(q * 5.0 + 3.0) * 0.6 + soft_(q * 13.0) * 0.4;
           float fibres = soft_(vec2(q.x * 3.0, q.y * 26.0)), torn = r + (rough_ - 0.5) * 0.34 + uFrays * (fibres - 0.5) * 0.30, hole = smoothstep(0.35, 1.15, uSeverity) * 0.62;
-          float spoke = floor(a * 2.2 + 0.7 * soft_(q * 3.0)), crack = abs(fract(a * 2.2 + 0.7 * soft_(q * 3.0)) - 0.5) * r, reach = 0.35 + 0.65 * hash_(vec2(spoke, 4.0));
-          float cracked = step(0.12, uSeverity) * step(crack, 0.020 * (1.2 - r)) * step(r, reach), scraped = step(0.62 - 0.12 * uSeverity - 0.08 * uRaked, soft_(vec2(q.x * 2.2, q.y * 34.0)) * (1.15 - r) + 0.10 * rough_);
+          float turned = a * 1.11408 + 0.55 * sin(a + uSeed) + 0.45 * sin(2.0 * a + 1.7 * uSeed) + 0.9 * soft_(q * 3.0) * r, spoke = mod(floor(turned), 7.0), crack = abs(fract(turned) - 0.5) * r, reach = 0.15 + 0.80 * hash_(vec2(spoke, 4.0));
+          float split = step(0.5, uFrays) * (1.0 - uCrazes) * step(0.80, soft_(vec2(q.x * 1.6, q.y * 15.0) + 4.0)) * step(r, 0.45 + 0.5 * rough_) * step(abs(fract(q.y * 7.5 + 0.5 * soft_(q * vec2(2.0, 5.0))) - 0.5), 0.07);
+          float cracked = max(split, uCrazes * step(crack, 0.008 * (1.1 - r))) * step(0.12, uSeverity) * step(r, reach), scraped = step(0.62 - 0.12 * uSeverity - 0.08 * uRaked, soft_(vec2(q.x * 2.2, q.y * 34.0)) * (1.15 - r) + 0.10 * rough_);
           float open_ = step(torn, hole) * step(0.01, hole), rim = step(torn, hole + 0.10 + 0.14 * uFrays) * step(0.01, hole);
           if (open_ + rim + cracked + scraped < 0.5 || r > 1.0) discard;
           vec3 bare = diffuseColor.rgb * (0.62 + 0.55 * mix(rough_, fibres, uFrays));
           diffuseColor.rgb = mix(bare, bare * 0.45, scraped * (1.0 - rim) * 0.6);
           if (cracked > 0.5 && rim < 0.5) diffuseColor.rgb = vec3(0.016);
-          if (open_ > 0.5) {
+          if (open_ > 0.5 && uSolid < 0.5) {
             float ribs = step(0.82, abs(sin(q.x * 9.0 + 1.0))) * step(0.2, hole - torn);
             diffuseColor.rgb = vec3(0.010, 0.009, 0.008) + ribs * 0.020;
             inside_ = 1.0;

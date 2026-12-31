@@ -9,6 +9,7 @@ import { createClearing, createOutlook, stand } from './swamp-stands.js'
 import { UNREFLECTED } from './ripples.js'
 import { createWater } from './swamp-water.js'
 import { createMotes } from './swamp-motes.js'
+import { createFelling } from './swamp-felling.js'
 import { createDriftwood, flowAt } from './swamp-flow.js'
 import { createShade } from './swamp-shade.js'
 import { createHouse } from './swamp-house.js'
@@ -26,7 +27,7 @@ function farTrees(land, material) {
   const copies = [-1, 0, 1]
   return (x, z, baseX, baseZ) => {
     let n = 0
-    for (const item of trees) for (const i of copies) for (const j of copies) {
+    for (const item of trees) if (!item.felled) for (const i of copies) for (const j of copies) {
       const dx = nearest(item.x - x) + i * TILE, dz = nearest(item.z - z) + j * TILE, far = Math.hypot(dx, dz)
       if (far > FAR_TREES || far < NEAR_TREES[0] - 14) continue
       mesh.setMatrixAt(n, one.makeTranslation(x + dx - baseX, item.y, z + dz - baseZ))
@@ -74,7 +75,7 @@ function banks(land, material) {
     } }
 }
 
-export function createSwamp({ renderer, scene }) {
+export function createSwamp({ renderer, scene, spray, drift }) {
   const land = new THREE.Group(), sky = createSwampSky(), ground = groundMap(), [barkColour, slopes] = bark(), maps = { sprays: cypressSprays(), leaves: broadSprays(), moss: mossHanks(), fern: fernFronds(), bark: barkColour, slopes, ground: litter() }
   const looks = skins(maps), kinds = TRUNK.map((_, k) => growTree(k)), casts = (map, alphaTest) => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest, side: THREE.DoubleSide }), cast = { cypress: casts(maps.sprays, 0.27), broad: casts(maps.leaves, 0.27), moss: casts(maps.moss, 0.35) }
   const near = kinds.map(({ wood, leaves, moss, broad }) => [
@@ -104,6 +105,7 @@ export function createSwamp({ renderer, scene }) {
   sky.uniforms.uDisc.value = 1
   scene.add(sky.dome, land, water.mesh, motes.mesh, rot.mesh, sun, sun.target, shade.canopy)
   for (const light of [sun, shade.canopy]) light.layers.enable(UNREFLECTED)
+  const felling = createFelling({ land, kinds, looks: { ...looks, casts: cast }, forest, ripples: water.ripples, spray, drift })
   const animals = createAnimals(land, water.ripples), last = new THREE.Vector2(Infinity, Infinity), lastFar = new THREE.Vector2(Infinity, Infinity), now = new THREE.Vector2(), base = new THREE.Vector2(), outlook = createOutlook(), seat = new THREE.Vector3()
 
   let laidAt = 0
@@ -113,7 +115,7 @@ export function createSwamp({ renderer, scene }) {
       water.fit(hull, shape)
       makeWayFor(shape)
     },
-    driftwood, rot,
+    driftwood, rot, felling,
     sun, shade, water, land, animals, sky, groundAt, trunksNear,
     /** `here` is where the boat is on the land; she herself stays at the middle of the scene, and is seen by `camera` */
     update(dt, here, ahead, boat, toBoat, camera) {
@@ -122,6 +124,12 @@ export function createSwamp({ renderer, scene }) {
       sky.uniforms.uTime.value += dt
       wind.uGust.value = 0.8 + 0.5 * Math.sin(wind.uTime.value * 0.31) * Math.sin(wind.uTime.value * 0.17 + 1)
       now.set(here.x + eye.x, here.y + eye.z)
+      if (felling.gap) {
+        felling.gap = false
+        shade.redraw()
+        last.set(Infinity, Infinity)
+        lastFar.set(Infinity, Infinity)
+      }
       const moved = now.distanceTo(last) > MOVED
       if (moved) {
         last.copy(now)
@@ -153,6 +161,7 @@ export function createSwamp({ renderer, scene }) {
       motes.update(dt, under, here, eye)
       t += dt
       driftwood.update(dt, t, here, base)
+      felling.update(dt, here, base)
       rot.update(dt, here, base, eye)
       house.update(dt, here, eye, boat.aboard)
       water.carry(flowAt(here.x, here.y, current).multiplyScalar(dt))

@@ -1,4 +1,4 @@
-import { TILE, TRUNK, knees, level, logs, stilts, trees } from './swamp-land.js'
+import { TILE, TRUNK, knees, level, logs, nearest, stilts, trees } from './swamp-land.js'
 import { CELL } from './ways.js'
 
 const ACROSS = TILE / CELL, CELLS = ACROSS * ACROSS, FELT = 8
@@ -13,9 +13,38 @@ export function postsOf(log, each) {
   for (let along = -LOG.half; along <= LOG.half; along += LOG.every) each(along * c, -along * s, LOG.girth * log.size)
 }
 
+let felt = null, feltAt = NaN
+/** trees that boats have brought down: each its stump, and its trunk once that has come to rest */
+export const downed = []
+let changed = false
+export function landChanged() {
+  feltAt = NaN
+  changed = true
+}
+/** true once after trees have come down */
+export function hasChanged() {
+  const was = changed
+  changed = false
+  return was
+}
+function eachDowned({ tree, stump, log }, each) {
+  if (stump.high > level.value) each(tree.x, tree.z, stump.girth, null)
+  if (!log) return
+  const c = Math.cos(log.a), s = Math.sin(log.a), flat = Math.sin(log.leans), climbs = Math.cos(log.leans)
+  for (let along = 0; along < log.long; along += 0.8) {
+    const girth = log.thick * (1 - 0.9 * along / log.long) ** 0.75, high = log.butt + along * climbs - level.value
+    if (high - girth < 0.6 && high + girth > -0.15) each(log.x + along * flat * c, log.z + along * flat * s, girth, log)
+  }
+}
+export function downedNear(x, z, reach, found) {
+  for (const one of downed) if (Math.hypot(nearest(one.tree.x - x), nearest(one.tree.z - z)) < reach + 30) eachDowned(one, (atX, atZ, girth, log) => {
+    const dx = nearest(atX - x), dz = nearest(atZ - z)
+    if (Math.hypot(dx, dz) < reach) found(dx, dz, girth, log)
+  })
+}
+
 const round = i => ((i % ACROSS) + ACROSS) % ACROSS
 
-let felt = null, feltAt = NaN
 /** how far each place is from the nearest solid thing, and from the nearest that stands tall */
 export function roomEverywhere() {
   if (feltAt === level.value) return felt
@@ -28,11 +57,12 @@ export function roomEverywhere() {
       if (far < room[o]) room[o] = far
     }
   }
-  for (const tree of trees) mark(tall, tree.x, tree.z, trunkGirth(tree))
+  for (const tree of trees) if (!tree.felled) mark(tall, tree.x, tree.z, trunkGirth(tree))
   for (const post of stilts) if (post.tall) mark(tall, post.x, post.z, post.girth)
   const low = tall.slice()
   for (const post of stilts) if (!post.tall) mark(low, post.x, post.z, post.girth)
   for (const knee of knees) if (kneeGirth(knee)) mark(low, knee.x, knee.z, kneeGirth(knee))
   for (const log of logs) postsOf(log, (dx, dz, girth) => mark(low, log.x + dx, log.z + dz, girth))
+  for (const one of downed) eachDowned(one, (x, z, girth) => mark(low, x, z, girth))
   return felt = { tall, low }
 }

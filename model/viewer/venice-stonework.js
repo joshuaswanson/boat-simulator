@@ -1,4 +1,4 @@
-import { BRICK, COURSED, GLASS, IVY, LEAF, METAL, PAVING, PLASTER, Pile, STACKED, STONE, TILES, WOOD } from './masonry.js'
+import { BRICK, COURSED, EXPOSED, GLASS, IVY, LEAF, METAL, PAVING, PLASTER, Pile, STACKED, STONE, TILES, WOOD } from './masonry.js'
 import { pour } from './venice-parts.js'
 import { CROWN, QUAY, SPRINGS, chance, plan } from './venice-land.js'
 import * as THREE from 'three'
@@ -89,6 +89,21 @@ function bridge(plot, { x, z, nx, nz, span, wide, kind }, seed) {
   const lies = ([s, y, t]) => [x + s * nx - t * nz, y, z + s * nz + t * nx]
   pour(plot.base, own, lies)
   pour(plot.fine, bars, lies)
+}
+
+/** what is left standing of an arch on either bank once its middle has gone, seen in section */
+export function brokenEnds(pile, { x, z, nx, nz, span, wide, kind }, cut) {
+  const own = new Pile(), half = span / 2, w = wide / 2, rise = CROWN - SPRINGS, r = (half * half + rise * rise) / (2 * rise), from = cut + 0.34, random = chance(Math.round(31 * x + 17 * z)), under = s => CROWN - r + sqrt(max(r * r - s * s, 0))
+  own.mark = EXPOSED
+  for (const side of [-1, 1]) {
+    const low = under(from), high = deckAt(from) - 0.03, t = side * w
+    own.of(kind ? STONE : BRICK, kind ? [0.52, 0.49, 0.43] : [0.74, 0.62, 0.55], random(), 0.8).face([[side * from, low, t], [side * from, low, -t], [side * from, high, -t], [side * from, high, t]].map(([s, y, a]) => [s, y, a]).reverse())
+    for (let k = 0; k < 34; k++) {
+      const y = low + (high - low) * random(), a = (2 * random() - 1) * (w - 0.2), long = 0.12 + 0.34 * random(), high_ = 0.05 + 0.10 * random(), deep = 0.10 + 0.16 * random(), s0 = side * from, s1 = side * (from - long)
+      own.of(random() < 0.6 ? BRICK : STONE, random() < 0.6 ? [0.86, 0.73, 0.66] : [0.66, 0.63, 0.56], random(), 0.8).box(min(s0, s1), y, a - deep, max(s0, s1), min(y + high_, high), a + deep)
+    }
+  }
+  pour(pile, own, ([s, y, t]) => [x + s * nx - t * nz, y, z + s * nz + t * nx])
 }
 
 function gardenWall({ base: pile, fine, leaves: green, sprays }, [ax, az, bx, bz], seed) {

@@ -7,13 +7,15 @@ import { SUNWARD, TILE, daylightAt, groundMap, plan } from './venice-land.js'
 import { AIR, createSky, surroundings } from './venice-sky.js'
 import { createShade } from './venice-shade.js'
 import { plots } from './masonry.js'
-import { createSkin, time } from './venice-skin.js'
+import { createSkin, time, withoutTheFallen } from './venice-skin.js'
 import { createParts } from './venice-parts.js'
 import { buildHouses } from './venice-houses.js'
 import { layStone } from './venice-stonework.js'
 import { layMoorings } from './venice-moorings.js'
 import { createWater } from './venice-water.js'
 import { createBed } from './venice-bed.js'
+import { createAdrift } from './venice-adrift.js'
+import { createRuins } from './venice-ruins.js'
 
 const COPIES = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => [i * TILE, j * TILE])), UP = new THREE.Vector3(0, 1, 0)
 const FAR = 300, FINE_ONLY = 95, DETAILED = 105, BOATS_NEAR = 45, AFLOAT_TO = 260, MOVED = 1.5, RESETTLED = 12, THROWS = /balcony|chimney|altana|washing|gothic|lantern|lamp|tree/, LEAVES = /flowers|tree/
@@ -54,7 +56,7 @@ function crowd(group, geometry, material, most) {
   }
 }
 
-export async function createVenice({ renderer, scene, fine }) {
+export async function createVenice({ renderer, scene, fine, spray, drift }) {
   const land = new THREE.Group(), afloat = new THREE.Group(), sky = createSky(), ground = groundMap(), { material, leafy, uniforms } = await createSkin(renderer, ground)
   const town = plots(TILE), fittings = buildHouses(town), grounds = layStone(town), { posts, boats, postShapes, boatShapes } = layMoorings(), parts = createParts(), stretches = [], solids = []
   const lay = (pile, own, from, to, { casts = true, mirrored = true } = {}) => {
@@ -91,7 +93,7 @@ export async function createVenice({ renderer, scene, fine }) {
     const own = LEAVES.test(name) ? leafy : material
     if (many) crowds[name] = { close: crowd(land, close.geometry(), own, Math.min(2 * many + 8, plain ? 420 : 900)), plain: plain && crowd(land, plain.geometry(), own, Math.min(4 * many + 8, 3600)) }
   }
-  const standing = new THREE.Group()
+  const standing = new THREE.Group(), placed = []
   for (const geometry of solids) standing.add(new THREE.Mesh(geometry))
   for (const [name, [close, plain]] of Object.entries(parts)) if (total[name] && THROWS.test(name)) {
     const mesh = new THREE.InstancedMesh((plain ?? close).geometry(), material, total[name])
@@ -110,20 +112,24 @@ export async function createVenice({ renderer, scene, fine }) {
   const poles = postShapes.map((pile, shape) => rows(land, shape, pile, posts, null, 260)), moored = boatShapes.map(([fine_, plain], shape) => ({ near: rows(afloat, shape, fine_, boats, 24), far: rows(afloat, shape, plain, boats) }))
   for (const { mesh, own } of poles) {
     const once = new THREE.InstancedMesh(mesh.geometry, material, own.length)
-    own.forEach((post, k) => once.setMatrixAt(k, post.matrix))
     once.frustumCulled = false
     standing.add(once)
+    placed.push(() => own.forEach((post, k) => once.setMatrixAt(k, post.matrix)))
   }
   for (const { far: { mesh, own } } of moored) {
     const once = new THREE.InstancedMesh(mesh.geometry, material, own.length)
-    own.forEach(({ x, z, a }, k) => once.setMatrixAt(k, matrix.makeRotationY(a).setPosition(x, 0, z)))
     once.frustumCulled = false
     standing.add(once)
+    placed.push(() => own.forEach(({ x, z, a, down = 0 }, k) => once.setMatrixAt(k, matrix.makeRotationY(a).setPosition(x, -down, z))))
   }
 
-  const sun = new THREE.DirectionalLight(0xffe2b8, 5.4), shade = createShade({ renderer, sun, fine })
-  shade.draw(standing)
-  standing.traverse(o => { if (o.isInstancedMesh) o.dispose() })
+  const sun = new THREE.DirectionalLight(0xffe2b8, 5.4), shade = createShade({ renderer, sun, fine, gone: withoutTheFallen })
+  const throwShadow = () => {
+    for (const put of placed) put()
+    shade.draw(standing)
+    standing.traverse(o => { if (o.isInstancedMesh) o.dispose() })
+  }
+  throwShadow()
   const around = scene.environment = surroundings(renderer, sky), water = createWater({ renderer, scene, ground, sky: uniforms.uSky.value, bounce: uniforms.uBounce.value, noise: uniforms.uNoise.value })
   for (const own of [material, leafy, water.material]) Object.assign(own, { envMap: around, envMapIntensity: 1.75 })
   const bed = createBed({ ground, noise: uniforms.uNoise.value }), MURK = [0.088, 0.108, 0.062]
@@ -132,7 +138,7 @@ export async function createVenice({ renderer, scene, fine }) {
   scene.add(warmth, sky.dome, land, afloat, water.mesh, bed.group, sun, sun.target, shade.town)
   for (const light of [sun, shade.town]) light.layers.enable(UNREFLECTED)
 
-  const outlook = createOutlook(), base = new THREE.Vector2(), now = new THREE.Vector2(), last = new THREE.Vector2(Infinity, Infinity), settledAt = new THREE.Vector2(Infinity, Infinity), airy = [...haze.hazeAir.value]
+  const ruins = createRuins({ land, material, spray, drift, water }), adrift = createAdrift({ boats, posts, ruins }), outlook = createOutlook(), base = new THREE.Vector2(), now = new THREE.Vector2(), last = new THREE.Vector2(Infinity, Infinity), settledAt = new THREE.Vector2(Infinity, Infinity), airy = [...haze.hazeAir.value]
   let close = [], brightness = 1
 
   /** which sides of which houses are near enough to matter at all */
@@ -166,9 +172,16 @@ export async function createVenice({ renderer, scene, fine }) {
       const far = Math.hypot(x - ex, z - ez)
       mesh.visible = far >= from && far < to
     }
+    stake()
+  }
+  function stake() {
+    const ex = now.x - base.x, ez = now.y - base.y
     for (const { mesh, own, reach } of poles) {
       let k = 0
-      for (const post of own) for (const [x, z] of COPIES) if (Math.hypot(post.x + x - ex, post.z + z - ez) < reach) mesh.setMatrixAt(k++, matrix.copy(post.matrix).setPosition(post.x + x, 0, post.z + z))
+      for (const post of own) for (const [x, z] of COPIES) if (Math.hypot(post.x + x - ex, post.z + z - ez) < reach) {
+        const { elements } = matrix.copy(post.matrix)
+        mesh.setMatrixAt(k++, matrix.setPosition(elements[12] + x, elements[13], elements[14] + z))
+      }
       mesh.count = k
       mesh.instanceMatrix.needsUpdate = true
     }
@@ -177,12 +190,12 @@ export async function createVenice({ renderer, scene, fine }) {
     const ex = now.x - base.x, ez = now.y - base.y
     for (const { near, far } of moored) {
       let close_ = 0, away = 0
-      for (const { x, z, a, seed, cloth } of far.own) for (const [i, j] of COPIES) {
+      for (const { x, z, a, seed, cloth, down = 0, heel = 0 } of far.own) for (const [i, j] of COPIES) {
         const off = Math.hypot(x + i - ex, z + j - ez)
         if (off > AFLOAT_TO) continue
         const p = seed * 60, c = Math.cos(a), s = Math.sin(a), slides = 0.05 * Math.sin(t * 0.37 + p), fine_ = off < BOATS_NEAR && close_ < near.most, { mesh, paint } = fine_ ? near : far, k = fine_ ? close_++ : away++
-        turn.setFromAxisAngle(UP, a).multiply(tilt.setFromAxisAngle(ahead_, 0.020 * Math.sin(t * 1.3 + p) + 0.012 * Math.sin(t * 2.1 + 2 * p)))
-        mesh.setMatrixAt(k, matrix.compose(at.set(x + i + slides * c, 0.022 * Math.sin(t * 1.05 + 3 * p) + 0.010 * Math.sin(t * 2.3 + p), z + j - slides * s), turn, one))
+        turn.setFromAxisAngle(UP, a).multiply(tilt.setFromAxisAngle(ahead_, heel + 0.020 * Math.sin(t * 1.3 + p) + 0.012 * Math.sin(t * 2.1 + 2 * p)))
+        mesh.setMatrixAt(k, matrix.compose(at.set(x + i + slides * c, -down + 0.022 * Math.sin(t * 1.05 + 3 * p) + 0.010 * Math.sin(t * 2.3 + p), z + j - slides * s), turn, one))
         paint.setXYZ(k, ...cloth)
       }
       for (const [{ mesh, paint }, many] of [[near, close_], [far, away]]) {
@@ -194,7 +207,7 @@ export async function createVenice({ renderer, scene, fine }) {
   }
 
   return {
-    sun, water, land, sky, material,
+    sun, water, land, sky, material, ruins, adrift,
     fit(hull, shape) {
       water.fit(hull, shape)
       shade.fit(shape.length, shape.high)
@@ -211,9 +224,14 @@ export async function createVenice({ renderer, scene, fine }) {
         last.copy(now)
         arrange(eye)
       }
+      const { leaning, changed } = adrift.update(dt)
+      if (leaning) stake()
+      if (changed || ruins.fell) throwShadow()
+      ruins.fell = false
       rock(time.value)
       land.position.set(base.x - here.x, -level.value, base.y - here.y)
       afloat.position.set(base.x - here.x, 0, base.y - here.y)
+      ruins.update(dt, here, base)
       const about = daylightAt(here.x, here.y), under = eye.y < 0
       brightness += (0.35 + 0.65 * about.sky + 0.9 * about.bounce - brightness) * (1 - Math.exp(-1.5 * dt)) * (dt ? 1 : 0)
       scene.environmentIntensity = 1.5 * brightness

@@ -10,6 +10,7 @@ import { createLine } from './title.js'
 import { createPicker } from './picker.js'
 import { PLACES } from './boats.js'
 import { arrivalAt, crossTo, remember } from './crossing.js'
+import { builtOf } from './impact.js'
 import { hold, measure } from './sheltered-boats.js'
 import { level } from './level.js'
 import { createLane } from './lane.js'
@@ -39,6 +40,7 @@ export async function sail(place) {
   async function hire(name) {
     const { createVessel, framing } = await BOATS[name].fetch(), vessel = createVessel({ renderer, scene, light: place.sunward, drift, spray, sound }), { ship } = vessel
     ship.bed = (x, z) => bankAt(here.x + x, here.y + z)
+    if (place.roomBeside) ship.room = (x, z) => place.roomBeside(here.x + x, here.y + z)
     const helm = createHelmView(renderer.domElement, ship, framing.seat), { hull } = await vessel.load(() => {})
     helm.camera.layers.enable(UNREFLECTED)
     place.boarded?.(vessel)
@@ -133,7 +135,7 @@ export async function sail(place) {
   addEventListener('keyup', e => held.delete(e.code))
   addEventListener('blur', () => held.clear())
   document.body.classList.toggle('touch', touchFirst)
-  again.addEventListener('click', () => { vessel.renew(); depthDial.value = 0; fitDepthDial(); again.blur() })
+  again.addEventListener('click', () => { vessel.renew(); place.mended?.(shape); depthDial.value = 0; fitDepthDial(); again.blur() })
 
   const depthDial = document.querySelector('#depth input'), depthLabel = document.querySelector('#depth output'), BARELY_UNDER = 0.25, DEEPEST_CHANNEL = place.deepest
   const orderedDepth = () => Number(depthDial.value) < BARELY_UNDER ? 0 : Number(depthDial.value)
@@ -272,8 +274,9 @@ export async function sail(place) {
     return true
   }
 
-  const drives = new THREE.Vector2(), flow = new THREE.Vector2(), ahead = new THREE.Vector2(), onHull = new THREE.Vector2(), SOUNDED = [-0.42, -0.21, 0, 0.21, 0.42]
-  let bumped = 0, aground = 0, world = null
+  const drives = new THREE.Vector2(), flow = new THREE.Vector2(), ahead = new THREE.Vector2(), onHull = new THREE.Vector2(), shifted = new THREE.Vector2(), SOUNDED = [-0.42, -0.21, 0, 0.21, 0.42]
+  const WORTH_FEELING = 0.6
+  let bumped = 0, aground = 0, world = null, ploughing = 0, slowing = 0
   /** the nearest place to (x, z) along one part of the boat, all measured from amidships */
   function nearestOn([x0, z0, x1, z1], x, z) {
     const dx = x1 - x0, dz = z1 - z0, k = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz), 0, 1)
@@ -281,8 +284,9 @@ export async function sail(place) {
   }
 
   /** something solid and upright stops the boat and turns her aside; `dx`, `dz` say where it stands from her */
-  function strike(dx, dz, girth, parts, shaken) {
+  function strike(dx, dz, girth, parts, shaken, against) {
     const c = Math.cos(ship.heading), s = Math.sin(ship.heading), x = dx * c - dz * s, z = dx * s + dz * c
+    const yields = against?.weighs ? against.weighs / (against.weighs + builtOf(berthed).tonnes) : 1
     let deepest = 0
     for (const part of parts) {
       const met = nearestOn(part, x, z), offX = met.x - x, offZ = met.y - z, far = Math.hypot(offX, offZ), reach = girth + part[4]
@@ -290,12 +294,27 @@ export async function sail(place) {
       const nx = (offX * c + offZ * s) / far, nz = (offZ * c - offX * s) / far, armX = met.x * c + met.y * s, armZ = met.y * c - met.x * s, going = drives.copy(way.way).add(flow), turning = way.turning
       const eased = Math.min(reach - far, 0.3)
       deepest = Math.max(deepest, eased)
-      advanceSea(nx * eased, nz * eased, 0)
+      const shift = eased * yields - Math.max(shifted.x * nx + shifted.y * nz, 0)
+      if (shift > 0) {
+        advanceSea(nx * shift, nz * shift, 0)
+        shifted.x += nx * shift
+        shifted.y += nz * shift
+      }
       const into = going.x * nx + going.y * nz + turning * (armZ * nx - armX * nz)
       if (into >= 0) continue
-      const hit = -into
-      way.push(nx * hit * 1.25, nz * hit * 1.25)
-      way.turn(turning + clamp((armZ * nx - armX * nz) * hit * 0.28 * Math.min(5.5 / shape.length, 1) ** 2, -1.6, 1.6))
+      const hit = -into, arm = armZ * nx - armX * nz, broke = against && yields === 1 && !bumped && !ploughing && hit > WORTH_FEELING && place.struck?.({ x: here.x + dx, z: here.y + dz, dx, dz, nx, nz, hit, slide: going.x * nz - going.y * nx, faces: Math.abs(c * nx - s * nz), arm, armX, armZ, met: { x: met.x, z: met.y }, name: berthed, vessel, hull, shape, against, here })
+      if (broke) {
+        const { kept, deep, brief = 4 } = broke, pace = Math.max(kept * hit, 0.05)
+        way.push(nx * hit * (1 - kept), nz * hit * (1 - kept))
+        way.turn(turning + clamp(arm * hit * 0.08 * Math.min(5.5 / shape.length, 1) ** 2, -0.4, 0.4))
+        ploughing = Math.min(3 * deep / pace, brief)
+        slowing = pace / deep
+        bumped = 1
+        shaken?.(hit)
+        return deepest
+      }
+      way.push(nx * hit * 1.25 * yields, nz * hit * 1.25 * yields)
+      way.turn(turning + yields * clamp(arm * hit * 0.28 * Math.min(5.5 / shape.length, 1) ** 2, -1.6, 1.6))
       if (hit > 0.8 && !bumped) {
         bumped = 1
         sound.crack(clamp(hit / 14, 0.08, 0.6))
@@ -305,7 +324,15 @@ export async function sail(place) {
     return deepest
   }
 
+  /** broken masonry brings her to a stand as she drives on into it */
+  function ploughOn(dt) {
+    if (!ploughing) return
+    ploughing = Math.max(ploughing - dt, 0)
+    way.slow(Math.exp(-slowing * dt))
+  }
+
   function fendOff() {
+    shifted.set(0, 0)
     const reach = 6 + 0.5 * hull.length, low = shape.parts.slice(0, 1), tall = astray && shape.folds ? low : shape.parts
     place.obstruct({ here, heading: ship.heading, reach, shape, low, tall, strike, world, spray, drift, beneath: ship.deep > PASSES_BENEATH })
   }
@@ -441,6 +468,7 @@ export async function sail(place) {
     vessel.release?.()
     scene.remove(vessel.root)
     clearAway(vessel.root, scene, renderer)
+    place.mended?.(shape)
     ;({ name: berthed, framing, vessel, ship, helm, hull, boat, shape, way } = await hire(name))
     scene.add(vessel.root)
     frameBoat()
@@ -484,7 +512,7 @@ export async function sail(place) {
   let fitted = () => {}
 
   async function begin() {
-    world = await place.build({ renderer, scene, sound, touchFirst })
+    world = await place.build({ renderer, scene, sound, touchFirst, spray, drift })
     const toBoat = new THREE.Matrix4()
     fitted = () => {
       world.fit(hull, shape)
@@ -513,7 +541,9 @@ export async function sail(place) {
       const backing = !auto && steer.throttle < -0.3
       if (poleBack(dt, backing)) steer.helm = steer.throttle = 0
       bumped = Math.max(bumped - 3 * dt, 0)
+      ploughOn(dt)
       fendOff()
+      place.worsen?.(dt, berthed, vessel)
       takeTheGround(dt, backing)
       goWithTheFlow(dt)
       vessel.advance(t, dt, steer.helm, steer.throttle)

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { DENTS_GLSL, dents } from './dents.js'
 import { TILE, level } from './swamp-land.js'
 import { NOISE_GLSL } from './swamp-sky.js'
 import { ACROSS, UNREFLECTED, createReflection, createRipples, hullMap } from './ripples.js'
@@ -7,7 +8,7 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
   const ripples = createRipples(renderer, ground, TILE), reflection = createReflection(renderer, scene), floats = renderer.extensions.has('OES_texture_float_linear')
   const uniforms = {
     uCarried: { value: new THREE.Vector2() }, uLevel: level, uGround: { value: ground }, uLitter: { value: litter }, uRipple: { value: ripple }, uSim: { value: null }, uCorner: { value: ripples.corner }, uHere: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen }, uTime: { value: 0 },
-    uHull: { value: null }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector3() }, uApart: { value: 0 }, uSunward: { value: sunward },
+    ...dents, uHull: { value: null }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector3() }, uApart: { value: 0 }, uSunward: { value: sunward },
   }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.6, envMapIntensity: 1, side: THREE.DoubleSide })
   material.customProgramCacheKey = () => 'swamp water'
@@ -21,6 +22,7 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
         uniform sampler2D uGround, uLitter, uRipple, uSim, uMirror, uHull;
         uniform vec2 uCorner, uHere;
         uniform mat4 uSeen, uToBoat;
+        ${DENTS_GLSL}
         uniform vec3 uHullBox;
         uniform float uApart;
         uniform vec3 uSunward;
@@ -44,6 +46,7 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
         }`)
       .replace('#include <color_fragment>', /* glsl */`
         vec3 inBoat = (uToBoat * vec4(vPlace, 1.0)).xyz;
+        inBoat.xz = undented_(inBoat.xz);
         vec2 onHull = vec2(inBoat.x / uHullBox.x, (inBoat.y - uHullBox.y) / (uHullBox.z - uHullBox.y));
         if (onHull.x > 0.0 && onHull.x < 1.0 && onHull.y > -0.2 && onHull.y < 1.0 && abs(abs(inBoat.z) - uApart) < texture2D(uHull, vec2(onHull.x, max(onHull.y, 0.0))).r - 0.012) discard;
         vec2 land = vPlace.xz + uHere, loose = land - uCarried;

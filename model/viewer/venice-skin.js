@@ -12,6 +12,26 @@ export const cutaway = {
   set shown(on) { on ? uCutaway.value.copy(cut) : uCutaway.value.setScalar(0) },
 }
 
+export const BITES = 24
+/** leaves fallen bridges out of a plain picture of the town */
+export function withoutTheFallen(shader) {
+  Object.assign(shader.uniforms, bites)
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vStands;').replace('#include <project_vertex>', `#include <project_vertex>
+    vStands = transformed;
+    #ifdef USE_INSTANCING
+      vStands = (instanceMatrix * vec4(vStands, 1.0)).xyz;
+    #endif`)
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vStands;\nuniform vec4 uFallen[${BRIDGES_DOWN}], uFallenSize[${BRIDGES_DOWN}];`).replace('#include <map_fragment>', `
+    for (int i = 0; i < ${BRIDGES_DOWN}; i++) {
+      vec2 d_ = vStands.xz - uFallen[i].xy, n_ = uFallen[i].zw;
+      d_ -= ${TILE}.0 * floor(d_ / ${TILE}.0 + 0.5);
+      if (abs(dot(d_, n_)) < uFallenSize[i].x && abs(d_.y * n_.x - d_.x * n_.y) < uFallenSize[i].y && vStands.y > uFallenSize[i].z) discard;
+    }`)
+}
+const BRIDGES_DOWN = 6, vectors = many => Array.from({ length: many }, () => new THREE.Vector4())
+/** where crashes have opened walls, as [x, y, z, radius] on one tile of land, with the way each wall looks and how far the hole is drawn out along it and up it, and which bridges have come down */
+export const bites = { uBites: { value: vectors(BITES) }, uDrawnOut: { value: vectors(BITES) }, uBitten: { value: 0 }, uFallen: { value: vectors(BRIDGES_DOWN) }, uFallenSize: { value: vectors(BRIDGES_DOWN) }, uFell: { value: 0 } }
+
 /** cuts a sheet of square tiles into the layers of one texture */
 async function layers(renderer, name, colorSpace) {
   const sheet = await createImageBitmap(await (await fetch(new URL(name, FOLDER))).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), side = sheet.width / 4, map = new THREE.DataArrayTexture(null, side, side, LAYERS)
@@ -48,7 +68,7 @@ export const CAUSTICS = /* glsl */`
 
 export async function createSkin(renderer, ground) {
   const [colour, slopes] = await Promise.all([layers(renderer, 'colour.webp', THREE.SRGBColorSpace), layers(renderer, 'slope.webp', THREE.NoColorSpace)]), [sky, bounce] = daylightMaps()
-  const uniforms = { uNoise: { value: noiseMap() }, uColour: { value: colour }, uSlopes: { value: slopes }, uSky: { value: sky }, uBounce: { value: bounce }, uGround: { value: ground }, uLevel: level, uTime: time, uCutaway, uSun: { value: SUNWARD } }
+  const uniforms = { uNoise: { value: noiseMap() }, uColour: { value: colour }, uSlopes: { value: slopes }, uSky: { value: sky }, uBounce: { value: bounce }, uGround: { value: ground }, uLevel: level, uTime: time, uCutaway, ...bites, uSun: { value: SUNWARD } }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 1 })
   material.customProgramCacheKey = () => 'venice'
   material.onBeforeCompile = shader => {
@@ -77,6 +97,8 @@ export async function createSkin(renderer, ground) {
         uniform sampler2D uSky, uBounce, uGround;
         uniform float uLevel, uTime;
         uniform vec3 uSun, uCutaway;
+        uniform vec4 uBites[${BITES}], uDrawnOut[${BITES}], uFallen[${BRIDGES_DOWN}], uFallenSize[${BRIDGES_DOWN}];
+        uniform int uBitten, uFell;
         varying vec2 vUv_;
         varying vec3 vLand, vOut;
         varying vec4 vTint, vPaint;
@@ -115,6 +137,7 @@ export async function createSkin(renderer, ground) {
       .replace('#include <color_fragment>', /* glsl */`
         int kind = int(vMade.x + 0.5), mark = int(vMade.w + 0.5);
         bool afloat = kind != 9 && (mark == 1 || mark == 9);
+        float scar_ = 9.0, bared_ = 9.0, chipped_ = 9.0, loose_ = 0.5;
         float seed = vMade.y, high = vLand.y, over = high - uLevel, far = length(vViewPosition);
         vec2 at = vUv_ + vec2(seed * 97.0, 0.0), place = mod(vLand.xz, ${TILE}.0);
         vec3 out_ = normalize(vOut);
@@ -123,12 +146,36 @@ export async function createSkin(renderer, ground) {
           float t_ = vViewPosition.z / uCutaway.y, clear_ = uCutaway.x * (1.0 - smoothstep(0.75, 1.15, length(vViewPosition.xy) / (uCutaway.z * (0.35 + 0.65 * max(t_, 0.0)) + 0.6))) * (1.0 - smoothstep(uCutaway.y - uCutaway.z, uCutaway.y - 0.6 * uCutaway.z, vViewPosition.z));
           if (clear_ > 0.02 + 0.96 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
         }
+        if (uBitten + uFell > 0 && !afloat && mark != 10) {
+          vec2 course_ = at / vec2(0.27, 0.075);
+          course_.x += 0.5 * mod(floor(course_.y), 2.0);
+          loose_ = kind <= 1 ? 0.65 * hash_(floor(course_)) + 0.35 * smooth_(vLand.xy * 1.7 + vLand.z * 1.7) : 0.6 * smooth_(vLand.xz * 3.1 + vLand.y * 2.3) + 0.4 * smooth_(vLand.xy * 9.0 + vLand.z * 9.0);
+          for (int i = 0; i < uBitten; i++) {
+            vec3 d_ = vLand - uBites[i].xyz;
+            d_.xz -= ${TILE}.0 * floor(d_.xz / ${TILE}.0 + 0.5);
+            vec4 o_ = uDrawnOut[i];
+            d_ = vec3((d_.x * o_.y - d_.z * o_.x) / o_.z, d_.y / o_.w, d_.x * o_.x + d_.z * o_.y);
+            float round_ = abs(uBites[i].w), off_ = length(d_) / round_ + 0.22 * (loose_ - 0.5) + mix(0.20, 0.62, min(round_, 1.0)) * (smooth_(vec2(vLand.x + vLand.z, vLand.y) * 1.9 / sqrt(round_) + 17.0) - 0.42);
+            if (uBites[i].w > 0.0) scar_ = min(scar_, off_);
+            else chipped_ = min(chipped_, length(d_) / round_ + 1.1 * (loose_ - 0.5));
+            bared_ = min(bared_, (off_ - 1.0) * round_);
+          }
+          if (scar_ < 1.0) discard;
+          for (int i = 0; i < uFell; i++) {
+            vec2 d_ = vLand.xz - uFallen[i].xy, n_ = uFallen[i].zw;
+            d_ -= ${TILE}.0 * floor(d_ / ${TILE}.0 + 0.5);
+            if (abs(dot(d_, n_)) < uFallenSize[i].x + 0.5 * (loose_ - 0.5) && abs(d_.y * n_.x - d_.x * n_.y) < uFallenSize[i].y && high > uFallenSize[i].z) discard;
+          }
+        }
         slope_ = vec3(0.0); gloss_ = 0.9; metal_ = 0.0; bump_ = 0.0; glass_ = 0.0; back_ = vec3(0.0);
         vec3 c = vTint.rgb;
         float grime = cloudy_(where_ * vec2(0.55, 0.38) + seed * 31.0);
         if (kind == 0) {
           float fine = cloudy_(at * 1.9 + 11.0), coarse = cloudy_(at * vec2(0.34, 0.42) + 3.0), low = smoothstep(5.2, 0.6, high);
           float crumbs = far < 14.0 ? (cloudy_(at * 7.3 + 21.0) - 0.5) * 0.050 * (1.0 - smoothstep(8.0, 14.0, far)) : 0.0, lean = (vMade.z - 0.5) * 0.26 + 0.17 * low + crumbs, worn = coarse * 0.82 + fine * 0.18 + lean, soft = 0.0022 + min(fwidth(worn), 0.06), gone = smoothstep(0.700 - soft, 0.700 + soft, worn), under = smoothstep(0.682 - soft, 0.682 + soft, worn);
+          float struck_ = 1.0 - smoothstep(0.24, 0.27, bared_);
+          gone = max(gone, struck_);
+          under = max(under, 1.0 - smoothstep(0.29, 0.33, bared_));
           vec3 plaster = look_(0.0, at / 3.1) * 2.0;
           feel_(0.0, at / 3.1, 0.7, 1.0);
           float old = smoothstep(0.30, 0.75, cloudy_(at * 0.23 + 40.0));
@@ -262,7 +309,9 @@ export async function createSkin(renderer, ground) {
           float salt = smoothstep(0.52, 0.80, cloudy_(where_ * 2.1 + 60.0)) * smoothstep(0.7, 1.3, high) * smoothstep(3.0, 1.7, high);
           c = mix(c, vec3(0.60, 0.58, 0.54), 0.45 * salt);
         }
-        if (kind <= 5 && high < 1.4 && !afloat) {
+        if (chipped_ < 1.0) c = loose_ < 0.34 ? c * 0.20 : mix(c, vec3(0.60, 0.33, 0.22), 0.45) * (0.55 + 0.75 * smooth_(where_ * 23.0));
+        if (scar_ < 1.5) c *= mix(0.62, 1.0, smoothstep(1.0, 1.10, scar_)) * mix(1.0, 0.80, step(abs(smooth_(where_ * 2.3 + 5.0) - 0.5), 0.012) * step(1.1, scar_));
+        if (kind <= 5 && high < 1.4 && !afloat && mark != 10) {
           float ragged = 0.42 * cloudy_(where_ * vec2(1.7, 2.4) + 15.0) + 0.16 * smooth_(where_ * 11.0), tide = smoothstep(0.66, 0.50, high - ragged + 0.18), slime = smoothstep(0.50, 0.12, high - ragged + 0.18), weedy = smooth_(where_ * vec2(26.0, 7.0));
           c = mix(c, c * 0.30 + vec3(0.016, 0.019, 0.010), 0.85 * tide);
           c = mix(c, mix(vec3(0.030, 0.046, 0.012), vec3(0.085, 0.125, 0.026), weedy * smoothstep(-0.7, 0.35, high)), slime * (0.62 + 0.38 * weedy));

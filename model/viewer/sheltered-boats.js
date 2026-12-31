@@ -34,15 +34,39 @@ function tallest(model) {
   return high - model.matrixWorld.elements[13]
 }
 
-const RAILS = Array.from({ length: 9 }, (_, i) => i / 8)
+const LOWEST_ARCH = 1.4, RAILS = Array.from({ length: 9 }, (_, i) => i / 8)
 const broadest = (hull, heights) => heights.map(height => atHeight(hull, height)).reduce((most, widths) => most.map((wide, k) => Math.max(wide, widths[k])))
+
+const STATIONS = 48
+/** how high and how wide she stands above each stretch of her length, for what she may meet overhead */
+function skyline(model, stern, length, above) {
+  const places = Array.from({ length: STATIONS }, (_, k) => ({ x: stern + (k + 0.5) / STATIONS * length, high: 0, wide: 0 })), p = new THREE.Vector3(), into = model.parent ? model.parent.matrixWorld.clone().invert() : new THREE.Matrix4(), whole = new THREE.Matrix4()
+  model.updateMatrixWorld(true)
+  model.traverseVisible(part => {
+    const position = part.isMesh && !part.isInstancedMesh && part.material.visible !== false && part.geometry.attributes.position
+    if (!position?.array) return
+    whole.multiplyMatrices(into, part.matrixWorld)
+    for (let i = 0; i < position.count; i += 2) {
+      p.fromBufferAttribute(position, i).applyMatrix4(whole)
+      const place = places[Math.floor((p.x - stern) / length * STATIONS)]
+      if (!place || p.y < above) continue
+      place.high = Math.max(place.high, p.y)
+      place.wide = Math.max(place.wide, Math.abs(p.z))
+    }
+  })
+  return places
+}
 
 /** what sheltered water needs to know of a boat: her shape at the water, how high she stands above it, what can strike her, and how she is handled among them */
 export function measure(name, hull, model) {
   const { cruises, body: slab, apart = 0, limbs = [], backs = true, fan = false, motor = false, slides = false, flies = false, folds = false, dives = false, effort, draught = -hull.bottom } = OWN[name]
   const stern = slab ? slab[0] : model.position.x, length = slab ? slab[1] - slab[0] : hull.length, all = slab && Array(PLACES_ALONG).fill(slab[2]), body = all ?? atHeight(hull, 0), wide = Math.max(...body)
   const broad = Math.max(wide, ...hull.half) + apart, ends = Math.min(0.75 * broad, 0.4 * length)
+  let rises
   return {
+    /** the stretches of her that stand higher than `above`, each as a part that can strike something */
+    get skyline() { return rises ??= skyline(model, stern, length, LOWEST_ARCH) },
+    set skyline(places) { rises = places },
     stern, length, body, wide, floating: all ?? broadest(hull, [0, 0.08, 0.16]), outline: all ?? broadest(hull, RAILS.map(share => share * hull.top)), apart, cruises, backs, fan, motor, slides, flies, folds, dives, effort, broad: Math.max(broad, ...limbs.map(limb => limb[3])), hullWide: broad,
     draught, high: tallest(model), creeps: Math.min(cruises, 3.1), swings: Math.min(0.7, 5 / length), looks: 7.1 + 0.35 * length,
     parts: [[stern + ends, 0, stern + length - ends, 0, broad], ...limbs],
@@ -53,21 +77,28 @@ export function measure(name, hull, model) {
 export function hold(ship) {
   const way = new THREE.Vector2(), byForces = Boolean(ship.motion)
   const along = (x, z) => x * Math.cos(ship.heading) - z * Math.sin(ship.heading)
+  /** her velocity follows at once, for whatever else touches her in the same moment */
+  const drive = speed => {
+    const more = speed - ship.speed
+    ship.speed = speed
+    ship.velocity.x += more * Math.cos(ship.heading)
+    ship.velocity.y -= more * Math.sin(ship.heading)
+  }
   return {
     get way() { return byForces ? way.set(ship.motion.x, ship.motion.z) : way.copy(ship.velocity) },
     get pace() { const { x, y } = this.way; return along(x, y) },
     get turning() { return byForces ? ship.spin.y : ship.turning },
     turn(rate) { if (byForces) ship.spin.y = rate; else ship.turning = rate },
     push(x, z) {
-      if (byForces) { ship.motion.x += x; ship.motion.z += z } else ship.speed += along(x, z)
+      if (byForces) { ship.motion.x += x; ship.motion.z += z } else drive(ship.speed + along(x, z))
     },
     slow(share) {
-      if (byForces) { ship.motion.x *= share; ship.motion.z *= share } else ship.speed *= share
+      if (byForces) { ship.motion.x *= share; ship.motion.z *= share } else drive(ship.speed * share)
     },
     /** drawn bodily along, whatever she is doing herself */
     haul(x, z, eased, dt) {
       if (byForces) return void (ship.motion.x += (x - ship.motion.x) * eased, ship.motion.z += (z - ship.motion.z) * eased)
-      ship.speed *= 1 - eased
+      drive(ship.speed * (1 - eased))
       advanceSea(x * dt, z * dt, 0)
     },
     /** a sideways skid is held in, as a practised driver does */

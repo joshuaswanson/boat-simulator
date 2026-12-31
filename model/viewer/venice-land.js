@@ -44,9 +44,9 @@ export const bars = ({ high }) => high + level.value > CROWN - CLEARANCE
 export const BUTTRESS = 0.42
 
 /** the solid parts of the bridges for one boat: the whole width where she is too tall to pass, and only the feet of the arch otherwise */
-export function solidOf({ x, z, nx, nz, span, wide }, shape) {
+export function solidOf({ x, z, nx, nz, span, wide, fallen }, shape) {
   const half = span / 2 + 0.3, along = wide / 2
-  return bars(shape) ? [[x, z, nx, nz, half, along]] : [-1, 1].map(side => [x + side * nx * (half - BUTTRESS / 2 - 0.15), z + side * nz * (half - BUTTRESS / 2 - 0.15), nx, nz, BUTTRESS / 2 + 0.15, along])
+  return bars(shape) && !fallen ? [[x, z, nx, nz, half, along]] : [-1, 1].map(side => [x + side * nx * (half - BUTTRESS / 2 - 0.15), z + side * nz * (half - BUTTRESS / 2 - 0.15), nx, nz, BUTTRESS / 2 + 0.15, along])
 }
 /** how far a place is outside a box lying at any angle, below 0 inside it */
 export function fromBox([x, z, nx, nz, across, along], px, pz) {
@@ -71,12 +71,51 @@ export function roomFor(shape) {
 const paired = flat => Array.from({ length: flat.length / 2 }, (_, i) => [flat[2 * i], flat[2 * i + 1]])
 export const lanes = { small: paired(plan.lanes.small), large: paired(plan.lanes.large) }
 
+let ground = null
+const HOLLOW = -3.2
+/** Opens a hole of radius `r`, drawn out `long` times as far along a face that looks along (nx, nz), into what is solid, so that a boat can enter it; `house` when the wall of a building has gone with it. */
+export function carve({ x, z, r, nx, nz, long, house }) {
+  const half = THREE.DataUtils.toHalfFloat, span = Math.ceil(r * Math.max(long, 1) / CELL) + 9, ci = Math.floor(x / CELL), cj = Math.floor(z / CELL)
+  for (let j = -span; j <= span; j++) for (let i = -span; i <= span; i++) {
+    const o = wrap(cj + j) * N + wrap(ci + i), dx = nearest((ci + i + 0.5) * CELL - x), dz = nearest((cj + j + 0.5) * CELL - z), within = (r - Math.hypot((dx * nz - dz * nx) / long, dx * nx + dz * nz)) * Math.min(long, 1)
+    toLand[o] = Math.max(toLand[o], within)
+    if (house) toHouses[o] = Math.max(toHouses[o], within)
+    if (within > 0.1) bed[o] = Math.min(bed[o], HOLLOW)
+    if (ground) for (const [c, v] of [[0, bed[o]], [2, toLand[o]], [3, toHouses[o]]]) ground.image.data[4 * o + c] = half(v)
+  }
+  if (ground) ground.needsUpdate = true
+}
+
+/** Takes something that was moored about (x, z), and is there no longer, out of what is solid. */
+export function unmoor(x, z) {
+  const REACH = 6, FELT_TO = 6, half = THREE.DataUtils.toHalfFloat, span = Math.ceil(REACH / CELL), wide = span + Math.ceil(FELT_TO / CELL), ci = Math.floor(x / CELL), cj = Math.floor(z / CELL), dry = (i, j) => bed[wrap(cj + j) * N + wrap(ci + i)] > 0, edges = []
+  for (let j = -wide; j <= wide; j++) for (let i = -wide; i <= wide; i++) if (dry(i, j) && !(dry(i - 1, j) && dry(i + 1, j) && dry(i, j - 1) && dry(i, j + 1))) edges.push([i, j])
+  const others = [...plan.posts, ...plan.boats].filter(one => !one.gone && Math.hypot(nearest(one.x - x), nearest(one.z - z)) < REACH + FELT_TO + 6)
+  for (let j = -span; j <= span; j++) for (let i = -span; i <= span; i++) {
+    const o = wrap(cj + j) * N + wrap(ci + i), px = (ci + i + 0.5) * CELL, pz = (cj + j + 0.5) * CELL
+    if (dry(i, j)) continue
+    let far = FELT_TO
+    for (const [a, b] of edges) far = Math.min(far, Math.hypot(a - i, b - j) * CELL - CELL / 2)
+    for (const one of others) far = Math.min(far, fromMoored(one, px, pz))
+    if (far > toLand[o]) toLand[o] = far
+    if (ground) ground.image.data[4 * o + 2] = half(toLand[o])
+  }
+  if (ground) ground.needsUpdate = true
+}
+const MOORED = [[2.7, 0.76], [3.2, 0.93], [5.4, 0.70]], POST = 0.14
+function fromMoored({ x, z, turn, kind }, px, pz) {
+  const dx = nearest(px - x), dz = nearest(pz - z)
+  if (turn === undefined) return Math.hypot(dx, dz) - POST
+  const c = Math.cos(turn), s = Math.sin(turn), [half, beam] = MOORED[kind], a = Math.abs(dx * c - dz * s) - half, b = Math.abs(dx * s + dz * c) - beam
+  return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0)
+}
+
 /** the bed's height, what is solid, and how far off the banks are, for the water to be drawn by */
 export function groundMap() {
   const data = new Uint16Array(4 * N * N), half = THREE.DataUtils.toHalfFloat
   for (let o = 0; o < N * N; o++) data.set([half(bed[o]), 0, half(toLand[o]), half(toHouses[o])], 4 * o)
   const map = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.HalfFloatType)
-  return Object.assign(map, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true })
+  return ground = Object.assign(map, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true })
 }
 
 /** how much of the sky each place sees, and how much light the sunny walls about it give back, at three heights */

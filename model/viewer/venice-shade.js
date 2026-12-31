@@ -58,7 +58,7 @@ function depthOnly(renderer, width, height) {
 /** from the scene, with the boat at a place on the land and the water at a height, to the town's map */
 const ontoTown = (matrix, x, z, high) => matrix.set(1 / TILE, -leansX / TILE, 0, (x - leansX * high) / TILE, 0, -leansZ / TILE, 1 / TILE, (z - leansZ * high) / TILE, 0, -1 / DEEP, 0, (HIGHEST - high) / DEEP, 0, 0, 0, 1)
 
-export function createShade({ renderer, sun, fine }) {
+export function createShade({ renderer, sun, fine, gone }) {
   const town = new THREE.DirectionalLight(0xffffff, 0), { shadow } = sun, wrapped = v => (v % TILE + TILE) % TILE
   sun.castShadow = town.castShadow = true
   shadow.mapSize.set(2048, 2048)
@@ -69,6 +69,7 @@ export function createShade({ renderer, sun, fine }) {
     /** draws the shadow of everything in `standing`, one tile of land with what its neighbours throw onto it */
     draw(standing) {
       const scene = new THREE.Scene(), eye = new THREE.Camera(), matrix = new THREE.Matrix4(), seen = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false })
+      seen.onBeforeCompile = gone
       scene.overrideMaterial = seen
       const copies = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => { const copy = standing.clone(); copy.position.set(i * TILE, 0, j * TILE); return copy }))
       scene.add(...copies)

@@ -3,20 +3,41 @@ import { sail } from './inland.js'
 import { level } from './level.js'
 import { WIND } from './sea.js'
 import { createGlow } from './glow.js'
-import { CROWN, QUAY, SUNWARD, TILE, awayFrom, bankAt, crossesQuays, daylightAt, drawnBankAt, fromBox, fromHouses, fromLand, lanes, nearest, plan, roomFor, solidOf } from './venice-land.js'
+import { CROWN, QUAY, SUNWARD, TILE, awayFrom, bankAt, crossesQuays, daylightAt, drawnBankAt, fromBox, fromHouses, fromLand, lanes, nearest, plan, roomFor, solidOf, bars } from './venice-land.js'
 import { shadeByTown } from './venice-shade.js'
 import { cutaway } from './venice-skin.js'
 import { createVenice } from './venice.js'
 import { createStreets } from './venice-sounds.js'
+import { createCrashes } from './venice-crash.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils, FINE = matchMedia('(pointer: coarse)').matches ? 2048 : 4096
 const away = new THREE.Vector2(), step = new THREE.Vector3(), offset = new THREE.Vector3(), offsetOf = new THREE.Vector2()
 const fitsSmall = ({ broad, length, high, draught, backs, slides }) => draught < 1.1 && broad < 1.4 && length < 12.5 && high < CROWN - 0.4 && backs && !slides
 
+const TOWN = {}, LOW = { high: 0 }, HEADROOM = 0.1
+/** whatever of her stands too high to go beneath an arch */
+const overhead = ({ skyline, length }) => skyline.filter(({ high }) => high + level.value > CROWN - HEADROOM).map(({ x, wide }) => { const half = length / skyline.length / 2, girth = clamp(wide, 0.12, 3); return [x - half, 0, x + half, 0, girth] })
+
+const ribs = new WeakMap()
+/** her sides as they really taper, so that a fine bow can go where her full breadth cannot */
+function sidesOf(shape) {
+  const { shortened = 0 } = shape
+  if (ribs.get(shape)?.shortened !== shortened) {
+    const { stern, length: whole, outline, apart, broad, parts } = shape, length = whole - shortened, many = Math.max(Math.round(length / 0.8), 6)
+    const sides = apart ? parts.slice(0, 1) : Array.from({ length: many }, (_, k) => {
+      const share = (k + 0.5) / many, girth = clamp(outline[Math.round(share * length / whole * (outline.length - 1))], 0.08, broad), x = clamp(stern + share * length, stern + girth, stern + length - girth)
+      return [x - 0.01, 0, x + 0.01, 0, girth]
+    })
+    ribs.set(shape, Object.assign(sides, { shortened }))
+  }
+  return ribs.get(shape)
+}
+
 /** Walls, quays and bridges are felt at places along the boat, each as if a post stood at the nearest point of the wall. */
-function obstruct({ here, heading, shape, low, tall, strike }) {
+function obstruct({ here, heading, reach, shape, tall, strike, world }) {
+  const low = sidesOf(shape)
   const c = Math.cos(heading), s = Math.sin(heading)
-  const feel = (field, parts) => {
+  const feel = (field, parts, against) => {
     for (const part of parts) {
       const [x0, z0, x1, z1, girth] = part, steps = Math.max(Math.ceil(Math.hypot(x1 - x0, z1 - z0) / Math.max(0.8 * girth, 0.6)), 1)
       for (let k = 0; k <= steps; k++) {
@@ -24,15 +45,17 @@ function obstruct({ here, heading, shape, low, tall, strike }) {
         if (far >= girth) continue
         awayFrom(field, here.x + dx, here.y + dz, away)
         const off = Math.max(far, 0.02)
-        strike(dx - away.x * off, dz - away.y * off, 0, [part])
+        strike(dx - away.x * off, dz - away.y * off, 0, [part], null, against)
       }
     }
   }
-  feel(crossesQuays(shape) ? fromHouses : fromLand, low)
-  if (tall.length > 1) feel(fromHouses, tall.slice(1))
+  feel(crossesQuays(shape) ? fromHouses : fromLand, low, TOWN)
+  if (tall.length > 1) feel(fromHouses, tall.slice(1), TOWN)
+  world.adrift.near(here, reach, (dx, dz, girth, against) => strike(dx, dz, girth, low, null, against))
   for (const bridge of plan.bridges) {
     if (Math.hypot(nearest(bridge.x - here.x), nearest(bridge.z - here.y)) > 0.5 * shape.length + 9) continue
-    for (const box of solidOf(bridge, shape)) feel((x, z) => fromBox(box, x, z), low)
+    for (const box of solidOf(bridge, LOW)) feel((x, z) => fromBox(box, x, z), low, TOWN)
+    if (!bridge.fallen && bars(shape)) for (const box of solidOf(bridge, shape)) feel((x, z) => fromBox(box, x, z), overhead(shape), { bridge })
   }
 }
 
@@ -125,6 +148,7 @@ function clearView(camera, here) {
   }
 }
 
+let crashes = null
 sail({
   name: 'venice', smooth: true, exposure: 1.0, sunward: SUNWARD, deepest: 5.2, behind: [-0.95, 0.19, 0.13],
   stages: [[-0.35, 'Low tide'], [0.35, 'Normal tide'], [0.95, 'High tide'], [Infinity, 'Acqua alta']],
@@ -136,10 +160,15 @@ sail({
     shadeByTown(FINE)
   },
   clearAt: (here, { length, broad }, heading) => [-0.5, -0.25, 0, 0.25, 0.5].every(share => fromLand(here.x + share * length * Math.cos(heading), here.y - share * length * Math.sin(heading)) > broad + 0.25),
-  beware, breeze, obstruct, clearView,
-  async build({ renderer, scene, sound }) {
-    const venice = await createVenice({ renderer, scene, fine: FINE }), glow = createGlow(renderer, { above: 1.25, strength: 0.22 }), streets = createStreets(sound), { tower } = plan
+  beware, breeze, obstruct, clearView, roomBeside: fromLand,
+  struck: blow => crashes?.struck(blow),
+  worsen: (dt, name, vessel) => crashes?.worsen(dt, name, vessel),
+  mended: shape => crashes?.mended(shape),
+  async build({ renderer, scene, sound, spray, drift }) {
+    const venice = await createVenice({ renderer, scene, fine: FINE, spray, drift }), glow = createGlow(renderer, { above: 1.25, strength: 0.22 }), streets = createStreets(sound), { tower } = plan
+    crashes = createCrashes({ ruins: venice.ruins, adrift: venice.adrift, sound })
     return Object.assign(venice, {
+      crashes,
       draw(eye) {
         cutaway.shown = eye === followed
         renderer.render(scene, eye)

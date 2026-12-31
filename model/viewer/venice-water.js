@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { DENTS_GLSL, dents } from './dents.js'
 import { level } from './level.js'
 import { MAPPED_NOISE } from './noise.js'
 import { ACROSS, UNREFLECTED, createReflection, createRipples, hullMap } from './ripples.js'
@@ -26,7 +27,7 @@ export function createWater({ renderer, scene, ground, sky, bounce, noise }) {
   const ripples = createRipples(renderer, ground, TILE, { cell: 0.16, wakes: true }), reflection = createReflection(renderer, scene)
   const uniforms = {
     uLevel: level, uGround: { value: ground }, uChop: { value: chop() }, uNoise: { value: noise }, uSkyMap: { value: sky }, uBounceMap: { value: bounce }, uSim: { value: null }, uCorner: { value: ripples.corner }, uHere: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen }, uTime: { value: 0 },
-    uHull: { value: null }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector3() }, uApart: { value: 0 }, uSunward: { value: SUNWARD },
+    ...dents, uHull: { value: null }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector3() }, uApart: { value: 0 }, uSunward: { value: SUNWARD },
   }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide })
   material.customProgramCacheKey = () => 'venice water'
@@ -40,6 +41,7 @@ export function createWater({ renderer, scene, ground, sky, bounce, noise }) {
         uniform sampler2D uGround, uChop, uSkyMap, uBounceMap, uSim, uMirror, uHull;
         uniform vec2 uCorner, uHere;
         uniform mat4 uSeen, uToBoat;
+        ${DENTS_GLSL}
         uniform vec3 uHullBox, uSunward;
         ${MAPPED_NOISE}
         float shiny_, frothy_, daylight_, warm_;
@@ -47,6 +49,7 @@ export function createWater({ renderer, scene, ground, sky, bounce, noise }) {
         vec2 waves_(vec2 at, float size, vec2 drift) { return (texture2D(uChop, at / size + drift * uTime).xy - 0.5) * 6.07; }`)
       .replace('#include <color_fragment>', /* glsl */`
         vec3 inBoat = (uToBoat * vec4(vPlace, 1.0)).xyz;
+        inBoat.xz = undented_(inBoat.xz);
         vec2 onHull = vec2(inBoat.x / uHullBox.x, (inBoat.y - uHullBox.y) / (uHullBox.z - uHullBox.y));
         if (onHull.x > 0.0 && onHull.x < 1.0 && onHull.y > -0.2 && onHull.y < 1.0 && abs(abs(inBoat.z) - uApart) < texture2D(uHull, vec2(onHull.x, max(onHull.y, 0.0))).r - 0.012) discard;
         vec2 land = vPlace.xz + uHere, spot = land / ${TILE}.0;

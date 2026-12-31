@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { TILE, chance, groundAt, ferns, knees, logs, nearest, openness, reeds, trees } from './swamp-land.js'
 import { flightFeathers, growEgret, growWing, plumage, strokeAt } from './swamp-egret.js'
-import { gatorEye, growGator, hide } from './swamp-gator.js'
+import { growGator, hide } from './swamp-gator.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils, TAU = 2 * Math.PI, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 /** where on a log, along it, across it and up, a bird has room to stand */
@@ -10,21 +10,21 @@ const DETAILED = 30, SHY = 11, SETTLED = 34, STARTLED = 17
 
 export function createAnimals(land, ripples) {
   const random = chance(77), lairs = [], perches = []
-  for (let k = 0; k < 6000 && lairs.length < 13; k++) {
-    const x = TILE * random(), z = TILE * random(), y = groundAt(x, z), open = openness(x, z), basks = lairs.length % 3 === 2
-    if (basks ? y > 0.02 && y < 0.22 && open < 1.75 : y < -0.7 && open > 0.35 && open < 1.05) if (lairs.every(l => Math.hypot(nearest(l.x - x), nearest(l.z - z)) > 24) && trees.every(t => Math.hypot(nearest(t.x - x), nearest(t.z - z)) > 1.9) && (!basks || [...reeds, ...ferns, ...knees].every(r => Math.hypot(nearest(r.x - x), nearest(r.z - z)) > 1.7))) lairs.push({ x, z, basks, heading: TAU * random(), size: 0.72 + 0.55 * random(), swim: { value: new THREE.Vector4(6 * random(), 0, 0.7 * (random() - 0.5), 0) }, hidden: 0, beat: 6 * random() })
+  for (let k = 0; k < 16000 && lairs.length < 14; k++) {
+    const x = TILE * random(), z = TILE * random(), y = groundAt(x, z), open = openness(x, z), basks = k % 2 === 1 && lairs.filter(l => l.basks).length < 5
+    if (basks ? y > 0.02 && y < 0.4 && open < 1.9 : lairs.filter(l => !l.basks).length < 9 && y < -0.7 && open > 0.35 && open < 1.05) if (lairs.every(l => Math.hypot(nearest(l.x - x), nearest(l.z - z)) > 24) && trees.every(t => Math.hypot(nearest(t.x - x), nearest(t.z - z)) > 1.9) && (!basks || [...reeds, ...ferns, ...knees].every(r => Math.hypot(nearest(r.x - x), nearest(r.z - z)) > 1.7))) lairs.push({ x, z, basks, heading: TAU * random(), size: 0.72 + 0.55 * random(), swim: { value: new THREE.Vector4(6 * random(), 0, 0.7 * (random() - 0.5), 0) }, hidden: 0, beat: 6 * random() })
   }
   for (const item of [...logs.map(l => { const c = l.size * Math.cos(l.turn), s = l.size * Math.sin(l.turn), [along, aside, top] = CLEAR_OF_SNAGS; return { x: l.x + along * c + aside * s, z: l.z - along * s + aside * c, y: l.y + top * l.size } }), ...knees.filter(k => k.size > 0.8 && openness(k.x, k.z) < 1.35).map(k => ({ x: k.x, z: k.z, y: k.y + k.size - 0.03 }))]) if (openness(item.x, item.z) < 1.9 && perches.length < 16 && random() < 0.6 && trees.every(t => Math.hypot(nearest(t.x - item.x), nearest(t.z - item.z)) > 1.5) && perches.every(p => Math.hypot(nearest(p.x - item.x), nearest(p.z - item.z)) > 15)) perches.push({ ...item, heading: TAU * random(), beat: 6 * random() })
 
-  const fine = growGator(), plainer = growGator(false), eyed = gatorEye(), horny = new THREE.MeshStandardMaterial({ color: 0x17140f, roughness: 0.45 }), ivory = new THREE.MeshStandardMaterial({ color: 0xb8a988, roughness: 0.35 })
+  const fine = growGator(), plainer = growGator(false)
   const coat = plumage(), standing = growEgret(false), soaring = growEgret(true), wing = growWing(), mirroredWing = wing.clone().scale(1, 1, -1)
   mirroredWing.index.array.reverse()
   const mesh = (geometry, material) => Object.assign(new THREE.Mesh(geometry, material), { castShadow: true, receiveShadow: true, frustumCulled: false })
 
   for (const gator of lairs) {
-    const skin = hide(gator.swim, gator.basks ? 0 : 1), dressed = shapes => { const whole = new THREE.Group(); whole.add(...shapes.map((shape, i) => mesh(shape, [skin, eyed, horny, ivory][i]))); return whole }
+    const skin = hide(gator.swim, gator.basks ? 0 : 1)
     gator.group = new THREE.Group()
-    Object.assign(gator, { detailed: dressed(fine), plain: dressed(plainer) })
+    Object.assign(gator, { detailed: mesh(fine, skin), plain: mesh(plainer, skin) })
     gator.group.add(gator.detailed, gator.plain)
     gator.group.scale.setScalar(gator.size)
     Object.assign(gator, { atX: gator.x, atZ: gator.z, aim: gator.heading })
@@ -48,7 +48,7 @@ export function createAnimals(land, ripples) {
     group.position.set(here.x + dx - base.x, 0, here.y + dz - base.y)
     if (gator.basks) {
       const y = groundAt(gator.atX, gator.atZ), c = Math.cos(gator.heading), s = Math.sin(gator.heading), ahead = groundAt(gator.atX + 0.7 * c, gator.atZ - 0.7 * s), behind = groundAt(gator.atX - 0.9 * c, gator.atZ + 0.9 * s), left = groundAt(gator.atX - 0.25 * s, gator.atZ - 0.25 * c), right = groundAt(gator.atX + 0.25 * s, gator.atZ + 0.25 * c)
-      group.position.y = Math.max(y, (ahead + behind) / 2) + 0.128 * gator.size
+      group.position.y = Math.max(y, (ahead + behind) / 2) + 0.112 * gator.size
       group.rotation.set(Math.atan2(left - right, 0.5), gator.heading, Math.atan2(ahead - behind, 1.6), 'YZX')
       swim.value.z = 0.5 + 0.12 * Math.sin(t * 0.21 + gator.beat)
       return
@@ -64,7 +64,7 @@ export function createAnimals(land, ripples) {
       swim.value.y = damp(swim.value.y, 0.5 + 2 * pace, 2, dt)
       if (far < 24 && gator.hidden < 0.7 && Math.random() < dt * (2 + 9 * pace)) ripples.plop((here.x + dx + 0.9 * gator.size * Math.cos(gator.heading)) , here.y + dz - 0.9 * gator.size * Math.sin(gator.heading), 0.10 + 0.6 * pace, 0.2)
     }
-    group.position.y = -0.040 * gator.size + 0.006 * Math.sin(t * 0.8 + gator.beat) - 0.75 * gator.hidden ** 1.5
+    group.position.y = -0.092 * gator.size + 0.006 * Math.sin(t * 0.8 + gator.beat) - 0.75 * gator.hidden ** 1.5
     group.rotation.set(0, gator.heading, 0.035 + 0.12 * gator.hidden, 'YZX')
   }
 

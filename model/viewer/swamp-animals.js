@@ -1,12 +1,12 @@
 import * as THREE from 'three'
-import { TILE, chance, groundAt, ferns, knees, logs, nearest, openness, reeds, trees } from './swamp-land.js'
+import { TILE, bankAt, chance, groundAt, level, ferns, knees, logs, nearest, openness, reeds, trees } from './swamp-land.js'
 import { flightFeathers, growEgret, growWing, plumage, strokeAt } from './swamp-egret.js'
 import { growGator, hide } from './swamp-gator.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils, TAU = 2 * Math.PI, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 /** where on a log, along it, across it and up, a bird has room to stand */
 const CLEAR_OF_SNAGS = [-2.35, 0.085, 0.283]
-const DETAILED = 30, SHY = 11, SETTLED = 34, STARTLED = 17
+const DETAILED = 30, GATOR_DETAILED = 13, SHY = 11, SETTLED = 34, MOVES_WITHIN = 1.8, WADES = 0.15, STARTLED = 17
 
 export function createAnimals(land, ripples) {
   const random = chance(77), lairs = [], perches = []
@@ -19,7 +19,13 @@ export function createAnimals(land, ripples) {
   const fine = growGator(), plainer = growGator(false)
   const coat = plumage(), standing = growEgret(false), soaring = growEgret(true), wing = growWing(), mirroredWing = wing.clone().scale(1, 1, -1)
   mirroredWing.index.array.reverse()
-  const mesh = (geometry, material) => Object.assign(new THREE.Mesh(geometry, material), { castShadow: true, receiveShadow: true, frustumCulled: false })
+  const mesh = (geometry, material) => {
+    if (!geometry.boundingSphere) {
+      geometry.computeBoundingSphere()
+      geometry.boundingSphere.radius *= MOVES_WITHIN
+    }
+    return Object.assign(new THREE.Mesh(geometry, material), { castShadow: true, receiveShadow: true })
+  }
 
   for (const gator of lairs) {
     const skin = hide(gator.swim, gator.basks ? 0 : 1)
@@ -43,19 +49,20 @@ export function createAnimals(land, ripples) {
   function prowl(gator, t, dt, here, base) {
     const dx = nearest(gator.atX - here.x), dz = nearest(gator.atZ - here.y), far = Math.hypot(dx, dz), { group, swim } = gator
     group.visible = far < 75
-    gator.detailed.visible = far < DETAILED
+    gator.detailed.visible = far < GATOR_DETAILED
     gator.plain.visible = !gator.detailed.visible
     group.position.set(here.x + dx - base.x, 0, here.y + dz - base.y)
     if (gator.basks) {
       const y = groundAt(gator.atX, gator.atZ), c = Math.cos(gator.heading), s = Math.sin(gator.heading), ahead = groundAt(gator.atX + 0.7 * c, gator.atZ - 0.7 * s), behind = groundAt(gator.atX - 0.9 * c, gator.atZ + 0.9 * s), left = groundAt(gator.atX - 0.25 * s, gator.atZ - 0.25 * c), right = groundAt(gator.atX + 0.25 * s, gator.atZ + 0.25 * c)
-      group.position.y = Math.max(y, (ahead + behind) / 2) + 0.112 * gator.size
-      group.rotation.set(Math.atan2(left - right, 0.5), gator.heading, Math.atan2(ahead - behind, 1.6), 'YZX')
+      const lies = Math.max(y, (ahead + behind) / 2) + 0.112 * gator.size, floats = level.value - 0.092 * gator.size, afloat = smoothstep(floats - lies, -0.05, 0.15)
+      group.position.y = Math.max(lies, floats)
+      group.rotation.set(Math.atan2(left - right, 0.5) * (1 - afloat), gator.heading, Math.atan2(ahead - behind, 1.6) * (1 - afloat), 'YZX')
       swim.value.z = 0.5 + 0.12 * Math.sin(t * 0.21 + gator.beat)
       return
     }
     gator.hidden = damp(gator.hidden, far < SHY ? 1 : 0, far < SHY ? 1.5 : 0.10, dt)
     if (far < SETTLED * 2) {
-      const roam = Math.hypot(nearest(gator.x - gator.atX), nearest(gator.z - gator.atZ)), ax = gator.atX + 3.5 * Math.cos(gator.heading), az = gator.atZ - 3.5 * Math.sin(gator.heading), blocked = groundAt(ax, az) > -0.5 || openness(ax, az) > 1.15
+      const roam = Math.hypot(nearest(gator.x - gator.atX), nearest(gator.z - gator.atZ)), ax = gator.atX + 3.5 * Math.cos(gator.heading), az = gator.atZ - 3.5 * Math.sin(gator.heading), blocked = bankAt(ax, az) > -0.5 || openness(ax, az) > 1.15
       const turn = blocked ? 0.5 : roam > 13 ? 0.4 * Math.sign(Math.sin(Math.atan2(-nearest(gator.z - gator.atZ), nearest(gator.x - gator.atX)) - gator.heading)) : 0.10 * Math.sin(t * 0.13 + gator.beat), pace = 0.10 + 0.22 * Math.max(Math.sin(t * 0.09 + gator.beat), 0) + 0.9 * gator.hidden * (1 - gator.hidden)
       gator.heading += turn * dt
       gator.atX += Math.cos(gator.heading) * pace * dt * (blocked ? 0.3 : 1)
@@ -64,13 +71,13 @@ export function createAnimals(land, ripples) {
       swim.value.y = damp(swim.value.y, 0.5 + 2 * pace, 2, dt)
       if (far < 24 && gator.hidden < 0.7 && Math.random() < dt * (2 + 9 * pace)) ripples.plop((here.x + dx + 0.9 * gator.size * Math.cos(gator.heading)) , here.y + dz - 0.9 * gator.size * Math.sin(gator.heading), 0.10 + 0.6 * pace, 0.2)
     }
-    group.position.y = -0.092 * gator.size + 0.006 * Math.sin(t * 0.8 + gator.beat) - 0.75 * gator.hidden ** 1.5
+    group.position.y = Math.max(groundAt(gator.atX, gator.atZ) + 0.112 * gator.size, level.value - 0.092 * gator.size) + 0.006 * Math.sin(t * 0.8 + gator.beat) - 0.75 * gator.hidden ** 1.5
     group.rotation.set(0, gator.heading, 0.035 + 0.12 * gator.hidden, 'YZX')
   }
 
   function wade(bird, t, dt, here, base, noise) {
-    const { at, way, group } = bird, dx = nearest(at.x - here.x), dz = nearest(at.z - here.y), far = Math.hypot(dx, dz)
-    if (!bird.aloft && far < STARTLED + 9 * noise) {
+    const { at, way, group } = bird, dx = nearest(at.x - here.x), dz = nearest(at.z - here.y), far = Math.hypot(dx, dz), drowned = bird.y < level.value - WADES
+    if (!bird.aloft && (far < STARTLED + 9 * noise || drowned && far < 125)) {
       bird.aloft = 0.001
       const a = Math.atan2(dz, dx) + 0.9 * (Math.random() - 0.5)
       way.set(Math.cos(a), 0, Math.sin(a))
@@ -92,7 +99,7 @@ export function createAnimals(land, ripples) {
     bird.stands.visible = !bird.aloft
     bird.flies.visible = Boolean(bird.aloft)
     for (const fringe of bird.fringes) fringe.visible = far < DETAILED
-    group.visible = far < 140
+    group.visible = far < 140 && (Boolean(bird.aloft) || !drowned)
     group.position.set(here.x + dx - base.x, at.y + (bird.aloft ? 0.03 * Math.sin(bird.aloft * 13) : 0), here.y + dz - base.y)
   }
 

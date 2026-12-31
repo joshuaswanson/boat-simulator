@@ -61,12 +61,25 @@ function shape(x, z) {
   return lerp(bed, Math.min(forest, 0.62 + 0.2 * (rough - 0.5)), smoothstep(open, 0.62, 1.32))
 }
 
+/** how high the water stands above its usual height, at which the land is measured */
+export const level = { value: 0 }
+
 const heights = new Float32Array(SIZE * SIZE)
 for (let j = 0, o = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++, o++) heights[o] = shape(i * CELL, j * CELL)
 
 export function groundAt(x, z) {
   const u = wrap(x) / CELL, v = wrap(z) / CELL, i = Math.floor(u) % SIZE, j = Math.floor(v) % SIZE, f = u - Math.floor(u), g = v - Math.floor(v), a = (i + 1) % SIZE, b = (j + 1) % SIZE
   return lerp(lerp(heights[j * SIZE + i], heights[j * SIZE + a], f), lerp(heights[b * SIZE + i], heights[b * SIZE + a], f), g)
+}
+
+/** the height of the land over the water as it stands now */
+export const bankAt = (x, z) => groundAt(x, z) - level.value
+
+/** the same, for the land as it is drawn, in flat triangles a metre wide */
+export function drawnBankAt(x, z) {
+  const i = Math.floor(x), j = Math.floor(z), f = x - i, g = z - j, across = groundAt(i + 1, j), along = groundAt(i, j + 1)
+  if (f + g < 1) return groundAt(i, j) * (1 - f - g) + across * f + along * g - level.value
+  return groundAt(i + 1, j + 1) * (f + g - 1) + across * (1 - g) + along * (1 - f) - level.value
 }
 
 /** things growing at random, no two closer than `apart` */
@@ -131,7 +144,7 @@ export const ferns = scatter(17, 1.25, (x, z, pick, random) => {
 export const lilies = scatter(23, 0.78, (x, z, pick, random) => {
   const open = openness(x, z), y = groundAt(x, z), patch = layered(wrap(x) / TILE, wrap(z) / TILE, 15, 2, 151)
   if (y > -0.35 || open < 0.52 || open > 1.25) return null
-  return pick < 0.95 * smoothstep(patch, 0.54, 0.62) ? { y: 0, kind: random() < 0.07 ? 1 : 0, size: 0.55 + 0.75 * random() } : null
+  return pick < 0.95 * smoothstep(patch, 0.54, 0.62) ? { y: 0, bed: y, kind: random() < 0.07 ? 1 : 0, size: 0.55 + 0.75 * random() } : null
 })
 
 export const logs = scatter(29, 13, (x, z, pick, random) => {

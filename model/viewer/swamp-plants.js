@@ -69,9 +69,15 @@ const KINDS = [
   { seed: 7, tall: 11, crown: 0.22, reach: 3.9, limbs: 24, ridges: 3, swell: 0.6, moss: 14, fronds: 8, broad: true },
 ]
 
+/** the same shapes in no particular order, so that the first part of them stands for the whole */
+function shuffled(index, each, random) {
+  const order = Array.from({ length: index.length / each }, (_, k) => [random(), k]).sort(([a], [b]) => a - b)
+  return order.flatMap(([, k]) => index.slice(k * each, (k + 1) * each))
+}
+
 /** a whole tree, from two metres below the water to its top */
 export function growTree(k) {
-  const { seed, tall, crown, reach, limbs, ridges, swell, moss, fronds, flat, dead, broad } = KINDS[k], random = chance(500 + seed), wood = new Shape(), leaves = new Shape(), hanging = new Shape(), thick = TRUNK[k]
+  const { seed, tall, crown, reach, limbs, ridges, swell, moss, fronds, flat, dead, broad } = KINDS[k], random = chance(500 + seed), wood = new Shape(), sturdy = wood.index, twiglets = [], leaves = new Shape(), hanging = new Shape(), thick = TRUNK[k]
   const heights = [-2, -1, -0.4, 0, 0.25, 0.5, 0.8, 1.2, 1.7, 2.3, 3.2, 4.5, 6.5, 9, 12, 15, 18, 21, 24].filter(h => h < tall - 1).concat(tall), lean = [0.5 * (random() - 0.5), 0.5 * (random() - 0.5)], phase = TAU * random()
   const middle = h => v3((lean[0] * h + 0.35 * Math.sin(h * 0.33 + phase)) * h / tall, h, (lean[1] * h + 0.35 * Math.cos(h * 0.29 + phase)) * h / tall)
   const girth = h => thick * (1 - 0.90 * Math.max(h, 0) / tall) ** 0.75 * (1 + swell * Math.exp(-Math.max(h + 0.4, 0) / 1.25)) * (dead && h > tall * 0.9 ? 0.7 : 1)
@@ -93,7 +99,9 @@ export function growTree(k) {
     const twigs = dead ? 2 : Math.round(3 + 1.5 * long)
     for (let m = 0; m < twigs; m++) {
       const s = 0.22 + 0.78 * (m + random()) / twigs, start = on(s), side = m % 2 ? 1 : -1, ta = a + side * (0.5 + 0.7 * random()), reach_ = long * 0.34 * (1.15 - 0.6 * s) + 0.35, tip = start.clone().add(v3(Math.cos(ta) * reach_, reach_ * (0.10 + 0.30 * random()), Math.sin(ta) * reach_))
+      wood.index = twiglets
       wood.tube([start, tip], [r0 * 0.30 * (1.1 - s) + 0.009, 0.004], 3, { along: 0.5, phase: ta, gives: i => give(h) + 0.05 * s * s + 0.02 * i })
+      wood.index = sturdy
       for (let c = 0; c < fronds; c++) {
         const at = start.clone().lerp(tip, 0.10 + 0.90 * c / Math.max(fronds - 1, 1)), fa = ta + (random() - 0.5) * 3.4, way = v3(Math.cos(fa), (broad ? 0.25 : -0.05) + 0.6 * (random() - 0.4), Math.sin(fa)).normalize(), size = (broad ? 1.05 : 1.15) * (0.75 + 0.5 * random())
         const tilt = v3(-Math.sin(fa), 0.9 * (random() - 0.5), Math.cos(fa)).normalize(), normal = at.clone().sub(heart).multiply(v3(1 / reach, 1.4 / (tall * (1 - crown)), 1 / reach)).add(v3(0.25 * (random() - 0.5), 0.45, 0.25 * (random() - 0.5))).normalize()
@@ -106,7 +114,11 @@ export function growTree(k) {
       for (const spin of [0, 1.3]) hanging.card(at, down, across.clone().applyAxisAngle(UP, spin), fall, 0.30 + 0.20 * fall, flipped, normal, { gives: 1.4, phase: beat, pieces: 4 })
     }
   }
-  return { wood: wood.build(), leaves: fronds ? leaves.build() : null, moss: hanging.build(), tall, wide: Math.max(reach, 3) * 1.35, broad: Boolean(broad) }
+  wood.index = sturdy.concat(twiglets)
+  leaves.index = shuffled(leaves.index, 6, random)
+  const timber = wood.build()
+  timber.userData.sturdy = sturdy.length
+  return { wood: timber, leaves: fronds ? leaves.build() : null, moss: hanging.build(), tall, crown, reach, thick, wide: Math.max(reach, 3) * 1.35, broad: Boolean(broad) }
 }
 
 export function growKnee(k) {

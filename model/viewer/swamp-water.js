@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { TILE } from './swamp-land.js'
+import { TILE, level } from './swamp-land.js'
 import { NOISE_GLSL } from './swamp-sky.js'
 
 const ACROSS = 512, CELL = 0.1, SPAN = ACROSS * CELL, STEP = 1 / 60
@@ -24,7 +24,7 @@ function createRipples(renderer, ground) {
     uniform vec2 uShift, uCorner, uBoat;
     uniform vec4 uSpan;
     uniform vec4 uWay, uPlops[4];
-    uniform float uTime;
+    uniform float uTime, uLevel;
     varying vec2 vUv;
     ${NOISE_GLSL}
     vec4 was(vec2 at) { vec2 p = at + uShift; return p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0 ? vec4(0.0) : texture2D(uWas, p); }
@@ -33,6 +33,7 @@ function createRipples(renderer, ground) {
       vec4 c = was(vUv), l = was(vUv - vec2(e, 0.0)), r = was(vUv + vec2(e, 0.0)), d = was(vUv - vec2(0.0, e)), u = was(vUv + vec2(0.0, e));
       vec2 land = uCorner + vUv * ${SPAN.toFixed(1)}, off = land - uBoat, at = vec2(off.x * uWay.x - off.y * uWay.y, off.x * uWay.y + off.y * uWay.x);
       vec4 bed = texture2D(uGround, land / ${TILE}.0);
+      bed.r -= uLevel;
       float open = (1.0 - smoothstep(0.35, 0.75, bed.g)) * (1.0 - smoothstep(-0.10, 0.02, bed.r));
       float v = c.g + (l.r + r.r + d.r + u.r - 4.0 * c.r) * ${(2.1 ** 2 / CELL ** 2 * STEP).toFixed(4)}, pace = uWay.z, blown = uWay.w;
       v = v * 0.9935 + (l.g + r.g + d.g + u.g - 4.0 * c.g) * 0.045;
@@ -55,7 +56,7 @@ function createRipples(renderer, ground) {
       float edges = lies * smoothstep(-0.28, -0.08, off_) * (1.0 - smoothstep(0.06, 0.40, off_)) * (1.0 - smoothstep(0.80, 0.93, along)) * smoothstep(2.5, 9.0, pace);
       float froth = mix(c.a, (l.a + r.a + d.a + u.a) * 0.25, 0.22) * 0.984 + (edges * 0.065 + behind * 0.040 * smoothstep(2.0, 9.0, pace) + behind * blown * 0.012) * hash_(floor(land * 9.0) + floor(uTime * 30.0));
       gl_FragColor = vec4(clamp(h, -0.4, 0.4), clamp(v, -4.0, 4.0), clear, min(froth, 1.0) * open);
-    }`, { uWas: { value: null }, uGround: { value: ground }, uShift: { value: new THREE.Vector2() }, uCorner: { value: corner }, uBody: { value: null }, uSpan: { value: new THREE.Vector4() }, uBoat: { value: new THREE.Vector2() }, uWay: { value: new THREE.Vector4() }, uPlops: { value: plops }, uTime: { value: 0 } })
+    }`, { uLevel: level, uWas: { value: null }, uGround: { value: ground }, uShift: { value: new THREE.Vector2() }, uCorner: { value: corner }, uBody: { value: null }, uSpan: { value: new THREE.Vector4() }, uBoat: { value: new THREE.Vector2() }, uWay: { value: new THREE.Vector4() }, uPlops: { value: plops }, uTime: { value: 0 } })
   let k = 0
   return {
     corner, get map() { return now.texture },
@@ -132,7 +133,7 @@ function hullMap({ half, columns, rows }) {
 export function createWater({ renderer, scene, ground, litter, ripple, sunward }) {
   const ripples = createRipples(renderer, ground), reflection = createReflection(renderer, scene), floats = renderer.extensions.has('OES_texture_float_linear')
   const uniforms = {
-    uGround: { value: ground }, uLitter: { value: litter }, uRipple: { value: ripple }, uSim: { value: null }, uCorner: { value: ripples.corner }, uHere: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen }, uTime: { value: 0 },
+    uLevel: level, uGround: { value: ground }, uLitter: { value: litter }, uRipple: { value: ripple }, uSim: { value: null }, uCorner: { value: ripples.corner }, uHere: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen }, uTime: { value: 0 },
     uHull: { value: null }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector3() }, uApart: { value: 0 }, uSunward: { value: sunward },
   }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.6, envMapIntensity: 1, side: THREE.DoubleSide })
@@ -143,6 +144,7 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', /* glsl */`#include <common>
         varying vec3 vPlace;
+        uniform float uLevel;
         uniform sampler2D uGround, uLitter, uRipple, uSim, uMirror, uHull;
         uniform vec2 uCorner, uHere;
         uniform mat4 uSeen, uToBoat;
@@ -171,6 +173,7 @@ export function createWater({ renderer, scene, ground, litter, ripple, sunward }
         if (onHull.x > 0.0 && onHull.x < 1.0 && onHull.y > -0.2 && onHull.y < 1.0 && abs(abs(inBoat.z) - uApart) < texture2D(uHull, vec2(onHull.x, max(onHull.y, 0.0))).r - 0.012) discard;
         vec2 land = vPlace.xz + uHere;
         vec4 bed = texture2D(uGround, land / ${TILE}.0);
+      bed.r -= uLevel;
         float away = distance(vPlace, cameraPosition), deep = max(-bed.r, 0.0), fresh = 1.0 - smoothstep(4.0, 34.0, away);
         near_ = 1.0 - smoothstep(3.0, 11.0, away);
         vec2 simAt = (land - uCorner) / ${SPAN.toFixed(1)}, rim = min(simAt, 1.0 - simAt);

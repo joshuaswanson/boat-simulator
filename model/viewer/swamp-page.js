@@ -12,7 +12,7 @@ import { PLACES } from './boats.js'
 import { arrivalAt, crossTo, remember } from './crossing.js'
 import { hold, measure } from './swamp-boats.js'
 import { SUNWARD } from './swamp-sky.js'
-import { TRUNK, channelAt, groundAt, kneesNear, logsNear, nearest, trunksNear } from './swamp-land.js'
+import { TRUNK, bankAt, channelAt, drawnBankAt, kneesNear, level, logsNear, nearest, trunksNear } from './swamp-land.js'
 import { findWays, kneeGirth, postsOf, trunkGirth } from './swamp-ways.js'
 import { UNREFLECTED } from './swamp-water.js'
 import { createSwamp } from './swamp.js'
@@ -54,7 +54,7 @@ const drift = new THREE.Vector2(), spray = createSpray(drift), sound = createSou
 const { boats: BOATS, first: FIRST } = PLACES.swamp, arrival = arrivalAt('swamp'), here = new THREE.Vector2()
 async function hire(name) {
   const { createVessel, framing } = await BOATS[name].fetch(), vessel = createVessel({ renderer, scene, light: SUNWARD, drift, spray, sound }), { ship } = vessel
-  ship.bed = (x, z) => groundAt(here.x + x, here.y + z)
+  ship.bed = (x, z) => bankAt(here.x + x, here.y + z)
   const helm = createHelmView(renderer.domElement, ship, framing.seat), { hull } = await vessel.load(() => {})
   helm.camera.layers.enable(UNREFLECTED)
   markCover(vessel.root)
@@ -67,7 +67,7 @@ scene.add(spray.points)
 let { name: berthed, framing, vessel, ship, helm, hull, boat, shape, way } = await hire(arrival?.boat ?? FIRST)
 scene.add(vessel.root)
 
-const LEVEL = 1.53, OFF_THE_BED = 0.35, bedUnder = at => groundAt(here.x + at.x, here.y + at.z) + OFF_THE_BED
+const LEVEL = 1.53, OFF_THE_BED = 0.35, bedUnder = at => bankAt(here.x + at.x, here.y + at.z) + OFF_THE_BED
 const controls = new OrbitControls(camera, renderer.domElement)
 Object.assign(controls, { enableDamping: true, dampingFactor: 0.06, enablePan: false, maxPolarAngle: LEVEL })
 const FITS = 1.05, BEHIND = new THREE.Vector3(-0.886, 0.148, 0.380), lookedAt = () => Math.min(framing.target.y, 0.72 + 0.07 * hull.length)
@@ -150,6 +150,21 @@ addEventListener('keyup', e => held.delete(e.code))
 addEventListener('blur', () => held.clear())
 document.body.classList.toggle('touch', touchFirst)
 again.addEventListener('click', () => { vessel.renew(); again.blur() })
+
+const RISES = 0.9, STAGES = [[-0.25, 'Low water'], [0.35, 'Normal water'], [1.1, 'High water'], [Infinity, 'Flood']]
+const dial = document.querySelector('#depth input'), stage = document.querySelector('#depth output')
+dial.addEventListener('input', () => { stage.textContent = STAGES.find(([most]) => Number(dial.value) <= most)[1] })
+dial.addEventListener('change', () => dial.blur())
+/** the water rises and falls to where it is set, and the ways out are found afresh once it stands still */
+function flood(dt) {
+  const wanted = Number(dial.value), before = level.value
+  if (before === wanted) return
+  level.value += clamp((wanted - before) * 2, -RISES, RISES) * dt
+  if (Math.abs(wanted - level.value) > 0.005) return
+  level.value = wanted
+  ways = findWays(shape)
+  forget()
+}
 
 const SOFTEST = 1, SLOWEST_FRAME = 1 / 46, FRAMES_JUDGED = 60
 let sharpness = touchFirst ? SOFTEST : 1.5, judged = 0, spent = 0
@@ -331,15 +346,36 @@ function takeTheGround(dt) {
   const c = Math.cos(ship.heading), s = -Math.sin(ship.heading), { length, draught, slides } = shape
   let aground = 0, backX = 0, backZ = 0
   for (const share of SOUNDED) {
-    const x = here.x + share * length * c, z = here.y + share * length * s, over = groundAt(x, z) + (slides ? 0 : draught)
+    const x = here.x + share * length * c, z = here.y + share * length * s, over = bankAt(x, z) + (slides ? 0 : draught)
     aground += smoothstep(over, 0, slides ? 0.10 : 0.35) / SOUNDED.length
     if (slides || over <= 0) continue
-    backX -= (groundAt(x + 0.8, z) - groundAt(x - 0.8, z)) * Math.min(over, 0.6)
-    backZ -= (groundAt(x, z + 0.8) - groundAt(x, z - 0.8)) * Math.min(over, 0.6)
+    backX -= (bankAt(x + 0.8, z) - bankAt(x - 0.8, z)) * Math.min(over, 0.6)
+    backZ -= (bankAt(x, z + 0.8) - bankAt(x, z - 0.8)) * Math.min(over, 0.6)
   }
   if (!aground) return
   way.slow(Math.exp((slides ? -1.1 : -3.5) * aground * dt))
   if (!slides && !astray) advanceSea(clamp(2.2 * backX, -1.2, 1.2) * dt, clamp(2.2 * backZ, -1.2, 1.2) * dt, 0)
+}
+
+const BEDDED = 0.05, BILGE = 0.4, ALONG_THE_KEEL = [0, 0.17, 0.33, 0.5, 0.67, 0.83, 1], rests = new THREE.Vector3(), LENGTHWAYS = new THREE.Vector3(0, 0, 1)
+let raised = 0, tipped = 0
+/** where the water has left too little to float her she stands on her keel, lying along the slope of the bank */
+function restOnTheBed(dt) {
+  if (shape.slides) return
+  const { stern, length, hullWide, apart, draught } = shape, middle = stern + length / 2
+  boat.updateMatrixWorld(true)
+  const wanted = ALONG_THE_KEEL.map(share => Math.max(0, ...[-1, 0, 1].map(side => {
+    boat.localToWorld(rests.set(stern + share * length, apart ? -draught : 0.3 * draught * Math.abs(side) - draught, side * (apart || BILGE * hullWide)))
+    return drawnBankAt(here.x + rests.x, here.y + rests.z) + BEDDED - rests.y
+  })))
+  const slope = (wanted[5] + wanted[6] - wanted[0] - wanted[1]) / (2 * 0.83 * length), highest = Math.max(...wanted.map((lift, k) => lift - slope * (ALONG_THE_KEEL[k] - 0.5) * length))
+  raised = damp(raised, highest, 8, dt)
+  tipped = damp(tipped, Math.atan(slope), 8, dt)
+  if (raised < 1e-4 && Math.abs(tipped) < 1e-4) return
+  boat.position.y += raised - Math.sin(tipped) * middle
+  boat.rotateOnAxis(LENGTHWAYS, tipped)
+  boat.updateMatrix()
+  boat.updateMatrixWorld(true)
 }
 
 const passing = new Map(), aside = new THREE.Vector2(), beside = new THREE.Vector2()
@@ -348,7 +384,7 @@ function roundTrunks(dt) {
   const { x, y, z } = camera.position, long = Math.hypot(x, z) || 1, ax = x / long, az = z / long, seen = new Set()
   beside.set(0, 0)
   trunksNear(here.x + x, here.y + z, 5, (tree, dx, dz) => {
-    const room = TRUNK[tree.kind] * tree.size * (1.15 + 2.5 * Math.exp(-(y + 0.4) / 1.25)) + 0.6, along = dx * ax + dz * az, across = dz * ax - dx * az
+    const room = TRUNK[tree.kind] * tree.size * (1.15 + 2.5 * Math.exp(-Math.max(y + level.value + 0.4, 0) / 1.25)) + 0.6, along = dx * ax + dz * az, across = dz * ax - dx * az
     if (Math.abs(along) >= room || Math.abs(across) >= 2 * room) return
     seen.add(tree)
     if (!passing.has(tree)) passing.set(tree, across > 0 ? -1 : 1)
@@ -407,7 +443,7 @@ function putAt(x, z) {
 function berth(heading) {
   let clear = true
   const c = Math.cos(heading), s = -Math.sin(heading), reach = 0.5 * shape.length + shape.broad
-  for (const share of SOUNDED) clear &&= groundAt(here.x + share * shape.length * c, here.y + share * shape.length * s) < -shape.draught - 0.1
+  for (const share of SOUNDED) clear &&= bankAt(here.x + share * shape.length * c, here.y + share * shape.length * s) < -shape.draught - 0.1
   trunksNear(here.x, here.y, reach + 2, () => { clear = false })
   if (clear) return heading
   const { x } = nearestWay(), slope = channelAt(x + 0.5) - channelAt(x - 0.5)
@@ -502,6 +538,8 @@ async function begin() {
     fendOff()
     takeTheGround(dt)
     vessel.advance(t, dt, steer.helm, steer.throttle)
+    restOnTheBed(dt)
+    flood(dt)
     here.set(start.x + origin.x - from.x, start.y + origin.y - from.y)
     spray.update(dt)
     const turned = ship.heading - heading
@@ -547,7 +585,7 @@ async function begin() {
     toBoat.copy(vessel.model.matrixWorld).invert()
     renderer.toneMappingExposure = EXPOSURE * (vessel.exposure ?? 1)
     const blown = shape.fan && ship.running ? ship.revs ** 1.5 : 0
-    swamp.update(dt, here, ahead, { heading: ship.heading, pace: way.way.length(), blown }, toBoat, eye.position)
+    swamp.update(dt, here, ahead, { heading: ship.heading, pace: way.way.length(), blown, aboard, spread: 0.45 * lerp(shape.length, 2 * shape.hullWide, Math.abs(Math.cos(Math.atan2(-eye.position.z, eye.position.x) - ship.heading))) }, toBoat, eye)
     if (!drowned) swamp.water.reflect(eye, touchFirst ? 0.4 : 0.6)
     air.draw(scene, eye, { here, time: t })
     chorus(paused ? 0 : dt, (shape.fan ? lerp(1, 0.25, smoothstep(blown, 0.03, 0.46)) : shape.motor ? 0.6 : 1) * (aboard ? 1 - 0.75 * (vessel.enclosed ?? 0) : drowned ? 0.2 : 1))

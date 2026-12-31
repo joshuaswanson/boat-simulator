@@ -136,6 +136,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
 
   return {
     ship, washed, root, model: fromStern, aboardWater, action: guns.action,
+    get tremor() { return guns.tremor },
     get slam() { return slam },
     keepDry({ uToShelter, uShelter }) {
       model.updateWorldMatrix(true, false)

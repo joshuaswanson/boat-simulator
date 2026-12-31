@@ -4,58 +4,13 @@ import { createDetonations } from './detonation.js'
 import { hazed, seenHeight } from './sea.js'
 import { HATCHES, TUBE, createHatches } from './submarine-hatch.js'
 import { clang, ejection, hydraulics, rocket } from './submarine-sounds.js'
+import { buildTrident } from './submarine-trident.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const LONG = 12.6, GIRTH = 1.02, GRAVITY = 9.8, STILL = matchMedia('(prefers-reduced-motion: reduce)').matches
 const OPENS = [0.2, 2.9], EJECTS = 3.4, PUSH = 27, SHUTS_AFTER = 3.2, SHUTS_IN = 2.8, READY_AFTER = 75, COMES_DOWN = 16.5, ADMIRED = 50
 const RISES = 15, LIGHTS_AT = 5, THRUST = [20, 46], TILTS = 0.95, LOST_AT = 3400, WATCHED = 6.2
 const UP = new THREE.Vector3(0, 1, 0), between = (a, b) => a + (b - a) * Math.random()
-
-function paintBody() {
-  const canvas = Object.assign(document.createElement('canvas'), { width: 1024, height: 1024 }), g = canvas.getContext('2d'), band = (from, to, colour, start = 0, end = 1) => { g.fillStyle = colour; g.fillRect(1024 * start, 1024 * (1 - to), 1024 * (end - start), 1024 * (to - from)) }
-  band(0, 1, '#d9d8d0')
-  for (let i = 0; i < 260; i++) {
-    const x = 1024 * Math.random(), y = 1024 * Math.random()
-    g.fillStyle = `rgba(60,58,50,${0.05 * Math.random()})`
-    g.fillRect(x, y, 2 + 5 * Math.random(), 40 + 260 * Math.random())
-  }
-  band(0, 0.05, '#17181a')
-  band(0.375, 0.415, '#17181a')
-  band(0.66, 0.69, '#17181a')
-  for (let k = 0; k < 4; k++) {
-    band(0.05, 0.16, '#17181a', k / 4, k / 4 + 0.125)
-    band(0.69, 0.76, '#17181a', k / 4 + 0.125, k / 4 + 0.25)
-  }
-  band(0.352, 0.358, '#a3281c')
-  band(0.80, 0.806, '#a3281c')
-  g.strokeStyle = 'rgba(30,30,28,0.55)'
-  g.lineWidth = 2
-  for (const y of [0.05, 0.16, 0.375, 0.415, 0.55, 0.66, 0.69, 0.76]) { g.beginPath(); g.moveTo(0, 1024 * (1 - y)); g.lineTo(1024, 1024 * (1 - y)); g.stroke() }
-  g.fillStyle = 'rgba(25,25,25,0.7)'
-  for (const y of [0.056, 0.369, 0.421, 0.654, 0.697]) for (let x = 6; x < 1024; x += 21) g.fillRect(x, 1024 * (1 - y), 3, 3)
-  return Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })
-}
-
-function buildMissile() {
-  const group = new THREE.Group(), skin = new THREE.MeshStandardMaterial({ map: paintBody(), roughness: 0.42 }), dark = new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide }), wood = new THREE.MeshStandardMaterial({ color: 0xcfcec6, roughness: 0.38 })
-  const add = (shape, material, x = 0, y = 0, z = 0) => {
-    const mesh = new THREE.Mesh(shape, material)
-    mesh.position.set(x, y, z)
-    mesh.castShadow = true
-    mesh.frustumCulled = false
-    group.add(mesh)
-    return mesh
-  }
-  const nose = Array.from({ length: 17 }, (_, k) => { const a = k / 16 * Math.PI / 2; return new THREE.Vector2(Math.max(GIRTH * Math.cos(a) ** 0.72, 0.001), 10.4 + 2.05 * Math.sin(a)) })
-  add(new THREE.CylinderGeometry(GIRTH, GIRTH, 10.4, 64, 1, true).translate(0, 5.2, 0), skin)
-  add(new THREE.LatheGeometry(nose, 64), wood)
-  add(new THREE.LatheGeometry([[0, 0.35], [0.5, 0.3], [0.92, 0.02], [GIRTH, 0]].map(([r, y]) => new THREE.Vector2(r, y)), 48), dark)
-  add(new THREE.LatheGeometry([[0.30, 0.3], [0.33, 0.05], [0.52, -0.38], [0.66, -0.72], [0.62, -0.72], [0.28, 0.02]].map(([r, y]) => new THREE.Vector2(r, y)), 40), dark)
-  add(new THREE.BoxGeometry(0.16, 9.2, 0.22).translate(0, 5.1, 0), wood, 0, 0, GIRTH)
-  const spike = add(new THREE.CylinderGeometry(0.07, 0.07, 1.5, 14).translate(0, 0.75, 0), dark, 0, 10.9, 0), disc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.20, 0.07, 24).translate(0, 1.5, 0), dark)
-  spike.add(disc)
-  return { group, spike, paints: [skin, wood], bare: [skin, wood].map(({ color }) => color.clone()) }
-}
 
 function buildFlame() {
   const uniforms = { uTime: { value: 0 }, uPower: { value: 0 } }, geometry = new THREE.PlaneGeometry(2, 1.25).translate(0, -0.375, 0)
@@ -77,7 +32,7 @@ function buildFlame() {
       void main() {
         float f = max(vAt.y, 0.0), lit = step(0.0, vAt.y), torn = noise(vec2(vAt.x * 3.0, f * 9.0 - uTime * 26.0)) * 0.6 + noise(vec2(vAt.x * 7.0, f * 21.0 - uTime * 44.0)) * 0.4;
         float wide = mix(0.15, 0.62, pow(f, 0.7)) * (0.8 + 0.4 * torn), r = abs(vAt.x) / wide, body = 1.0 - smoothstep(0.25, 1.0, r), core = 1.0 - smoothstep(0.0, 0.62, r + 0.9 * f);
-        float fade = (1.0 - smoothstep(0.25, 1.0, f + 0.35 * (torn - 0.5))) * lit, off = length(vec2(vAt.x * 3.6, vAt.y * 21.0 - 1.2)), halo = exp(-0.95 * off) * (1.0 - smoothstep(2.4, 3.5, off));
+        float fade = (1.0 - smoothstep(0.25, 1.0, f + 0.35 * (torn - 0.5))) * lit, off = length(vec2(vAt.x * 3.6, vAt.y * 21.0 - 1.2)), halo = exp(-1.5 * off) * pow(max(1.0 - off / 3.5, 0.0), 2.0);
         vec3 light = vec3(1.0, 0.46, 0.13) * body * fade * 1.5 + vec3(1.0, 0.88, 0.66) * core * fade * 3.2 + vec3(1.0, 0.62, 0.30) * halo;
         gl_FragColor = vec4(light * uPower, 1.0);
         #include <colorspace_fragment>
@@ -110,8 +65,8 @@ function buildGlow() {
 }
 
 export function createLauncher({ ship, model, shell, drift, spray, sound, scene, bubble, light, renderer }) {
-  const hatches = createHatches(shell), { group: missile, spike, paints, bare } = buildMissile(), flame = buildFlame(), glow = buildGlow(), smoke = createGunSmoke(drift, { count: 1500, pale: 1 }), glare = new THREE.PointLight(0xffb066, 0, 420, 1.6), sky = new THREE.Group()
-  const at = new THREE.Vector3(), axis = new THREE.Vector3(), speed = new THREE.Vector3(), point = new THREE.Vector3(), blown = new THREE.Vector3(), tail = new THREE.Vector3(), last = new THREE.Vector3(), leaning = new THREE.Vector3()
+  const hatches = createHatches(shell), { group: missile, spike, hot, paints, bare, wet: glisten } = buildTrident(), flame = buildFlame(), glow = buildGlow(), smoke = createGunSmoke(drift, { count: 1500, pale: 1 }), glare = new THREE.PointLight(0xffb066, 0, 420, 1.6), sky = new THREE.Group()
+  const at = new THREE.Vector3(), axis = new THREE.Vector3(), speed = new THREE.Vector3(), point = new THREE.Vector3(), blown = new THREE.Vector3(), tail = new THREE.Vector3(), last = new THREE.Vector3(), leaning = new THREE.Vector3(), seaTint = new THREE.Color()
   const detonations = createDetonations({ ship, drift, spray, bubble, sound, light, renderer }), yonder = new THREE.Vector3(), follows = new THREE.Vector3()
   const watched = { at: new THREE.Vector3(), hold: 0, most: 1, bearing: 0, swings: false }
   let clock = Infinity, hatch = HATCHES[0], racks = [...HATCHES], turning = 0, bound = null, travel = 0, afloat = 0, stage = 'racked', pushed = 0, burning = 0, wet = 0, broke = false, wasUnder = false, heardFrom = 100, wanted = false, drowned = false, sounded = {}
@@ -264,9 +219,11 @@ export function createLauncher({ ship, model, shell, drift, spray, sound, scene,
     const high = Math.max(tail.y, 0)
     glow.uniforms.uPower.value = lit * flicker / (1 + (high / 55) ** 2)
     glow.mesh.position.set(tail.x, -1.2, tail.z)
-    spike.position.y = 10.9 + 1.5 * smoothstep(burning, 0.3, 0.6) * (stage === 'burning' ? 1 : 0)
+    spike.position.y = 10.86 + 1.55 * smoothstep(burning, 0.3, 0.6) * (stage === 'burning' ? 1 : 0)
+    hot.emissiveIntensity = 9 * lit * flicker
+    glisten(wet)
     const deep = Math.max(level(at.x, at.z) - at.y - 0.5 * LONG, 0)
-    paints.forEach((paint, i) => paint.color.copy(bare[i]).multiply(leaning.set(Math.exp(-deep / 14), Math.exp(-deep / 45), Math.exp(-deep / 55))))
+    paints.forEach((paint, i) => paint.color.copy(bare[i]).multiply(seaTint.setRGB(Math.exp(-deep / 14), Math.exp(-deep / 45), Math.exp(-deep / 55))))
     return lit
   }
 

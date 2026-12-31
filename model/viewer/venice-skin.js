@@ -5,6 +5,12 @@ import { SUNWARD, TILE, daylightMaps } from './venice-land.js'
 
 const FOLDER = new URL('venice/', import.meta.url), LAYERS = 8
 export const time = { value: 0 }
+const uCutaway = { value: new THREE.Vector3() }, cut = new THREE.Vector3()
+/** what hides the boat from the eye is left out of its picture: how much of it, how far off she is, and how wide a view she needs */
+export const cutaway = {
+  set(share, far, wide) { cut.set(share > 0.02 ? share : 0, far, wide) },
+  set shown(on) { on ? uCutaway.value.copy(cut) : uCutaway.value.setScalar(0) },
+}
 
 /** cuts a sheet of square tiles into the layers of one texture */
 async function layers(renderer, name, colorSpace) {
@@ -42,7 +48,7 @@ export const CAUSTICS = /* glsl */`
 
 export async function createSkin(renderer, ground) {
   const [colour, slopes] = await Promise.all([layers(renderer, 'colour.webp', THREE.SRGBColorSpace), layers(renderer, 'slope.webp', THREE.NoColorSpace)]), [sky, bounce] = daylightMaps()
-  const uniforms = { uNoise: { value: noiseMap() }, uColour: { value: colour }, uSlopes: { value: slopes }, uSky: { value: sky }, uBounce: { value: bounce }, uGround: { value: ground }, uLevel: level, uTime: time, uSun: { value: SUNWARD } }
+  const uniforms = { uNoise: { value: noiseMap() }, uColour: { value: colour }, uSlopes: { value: slopes }, uSky: { value: sky }, uBounce: { value: bounce }, uGround: { value: ground }, uLevel: level, uTime: time, uCutaway, uSun: { value: SUNWARD } }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 1 })
   material.customProgramCacheKey = () => 'venice'
   material.onBeforeCompile = shader => {
@@ -70,7 +76,7 @@ export async function createSkin(renderer, ground) {
         uniform sampler2DArray uColour, uSlopes;
         uniform sampler2D uSky, uBounce, uGround;
         uniform float uLevel, uTime;
-        uniform vec3 uSun;
+        uniform vec3 uSun, uCutaway;
         varying vec2 vUv_;
         varying vec3 vLand, vOut;
         varying vec4 vTint, vPaint;
@@ -113,6 +119,10 @@ export async function createSkin(renderer, ground) {
         vec2 at = vUv_ + vec2(seed * 97.0, 0.0), place = mod(vLand.xz, ${TILE}.0);
         vec3 out_ = normalize(vOut);
         vec2 where_ = vec2(abs(out_.x) > abs(out_.z) ? place.y : place.x, high);
+        if (uCutaway.x > 0.0 && !afloat) {
+          float t_ = vViewPosition.z / uCutaway.y, clear_ = uCutaway.x * (1.0 - smoothstep(0.75, 1.15, length(vViewPosition.xy) / (uCutaway.z * (0.35 + 0.65 * max(t_, 0.0)) + 0.6))) * (1.0 - smoothstep(uCutaway.y - uCutaway.z, uCutaway.y - 0.6 * uCutaway.z, vViewPosition.z));
+          if (clear_ > 0.02 + 0.96 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+        }
         slope_ = vec3(0.0); gloss_ = 0.9; metal_ = 0.0; bump_ = 0.0; glass_ = 0.0; back_ = vec3(0.0);
         vec3 c = vTint.rgb;
         float grime = cloudy_(where_ * vec2(0.55, 0.38) + seed * 31.0);

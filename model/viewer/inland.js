@@ -550,7 +550,7 @@ export async function sail(place) {
       if (framing.closest) controls.minDistance = framing.closest(speck.subVectors(camera.position, controls.target).normalize())
       controls.maxPolarAngle = framing.depths ? Math.max(LEVEL, Math.acos(clamp((bedUnder(camera.position) - controls.target.y) / camera.position.distanceTo(controls.target), -0.95, 0))) : LEVEL
       controls.update()
-      clearView.after(dt || 0.016, controls.target, shape)
+      clearView.after(dt || 0.016, controls.target, shape, ship.heading)
       camera.position.y = Math.max(camera.position.y, framing.depths ? -Infinity : 0.3, bedUnder(camera.position))
       camera.lookAt(controls.target)
       camera.updateMatrixWorld()
@@ -563,7 +563,7 @@ export async function sail(place) {
       toBoat.copy(vessel.model.matrixWorld).invert()
       renderer.toneMappingExposure = EXPOSURE * (vessel.exposure ?? 1)
       const blown = shape.fan && ship.running ? ship.revs ** 1.5 : 0
-      world.update(dt, here, ahead, { heading: ship.heading, pace: way.way.length(), blown, aboard, spread: 0.45 * lerp(shape.length, 2 * shape.hullWide, Math.abs(Math.cos(Math.atan2(-eye.position.z, eye.position.x) - ship.heading))) }, toBoat, eye)
+      world.update(dt, here, ahead, { heading: ship.heading, pace: way.way.length(), wash: shape.motor ? 1 : 0.3, blown, aboard, spread: 0.45 * lerp(shape.length, 2 * shape.hullWide, Math.abs(Math.cos(Math.atan2(-eye.position.z, eye.position.x) - ship.heading))) }, toBoat, eye)
       if (!drowned) world.water.reflect(eye, touchFirst ? 0.4 : 0.6)
       world.draw(eye, here, t, drowned)
       world.listen(paused ? 0 : dt, (shape.fan ? lerp(1, 0.25, smoothstep(blown, 0.03, 0.46)) : shape.motor ? 0.6 : 1) * (aboard ? 1 - 0.75 * (vessel.enclosed ?? 0) : drowned ? 0.2 : 1), here)

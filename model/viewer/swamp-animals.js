@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { TILE, chance, groundAt, ferns, knees, logs, nearest, openness, reeds, trees } from './swamp-land.js'
-import { flightFeathers, growEgret, growWing, plumage } from './swamp-egret.js'
+import { flightFeathers, growEgret, growWing, plumage, strokeAt } from './swamp-egret.js'
 import { gatorEye, growGator, hide } from './swamp-gator.js'
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils, TAU = 2 * Math.PI, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -31,11 +31,11 @@ export function createAnimals(land, ripples) {
     land.add(gator.group)
   }
   for (const bird of perches) {
-    const bend = { value: 0 }, quills = flightFeathers(bend)
-    Object.assign(bird, { bend, group: new THREE.Group(), stands: new THREE.Group(), flies: new THREE.Group(), wings: [mesh(wing, quills), mesh(mirroredWing, quills)], aloft: 0, at: v3(bird.x, bird.y + 0.56, bird.z), way: v3() })
+    const stroke = { value: new THREE.Vector4() }, quills = flightFeathers(stroke), winged = shape => Object.assign(mesh(shape, quills.material), { customDepthMaterial: quills.shade })
+    Object.assign(bird, { stroke, group: new THREE.Group(), stands: new THREE.Group(), flies: new THREE.Group(), wings: [winged(wing), winged(mirroredWing)], aloft: 0, at: v3(bird.x, bird.y + 0.56, bird.z), way: v3() })
     bird.fringes = [standing, soaring].map(shape => Object.assign(mesh(shape.loose, coat), { castShadow: false }))
     bird.stands.add(mesh(standing.solid, coat), Object.assign(mesh(standing.trailing, coat), { castShadow: false }), bird.fringes[0])
-    bird.flies.add(mesh(soaring.solid, coat), bird.fringes[1], ...bird.wings)
+    bird.flies.add(mesh(soaring.solid, coat), bird.fringes[1], Object.assign(mesh(soaring.trailing, coat), { castShadow: false }), ...bird.wings)
     bird.group.add(bird.stands, bird.flies)
     land.add(bird.group)
   }
@@ -82,14 +82,11 @@ export function createAnimals(land, ripples) {
       at.y += rises * dt
       const turned = 0.16 * Math.sin(bird.aloft * 0.35) * dt, c = Math.cos(turned), s = Math.sin(turned)
       way.set(way.x * c - way.z * s, 0, way.x * s + way.z * c)
-      const beat = bird.aloft * lerp(17, 12.5, smoothstep(bird.aloft, 0, 3)), lift = 0.75 * Math.sin(beat) * lerp(1.15, 0.8, smoothstep(bird.aloft, 0, 3))
-      bird.wings[0].rotation.set(-lift - 0.1, 0.12 * Math.cos(beat), 0)
-      bird.wings[1].rotation.set(lift + 0.1, -0.12 * Math.cos(beat), 0)
-      bird.bend.value = -0.10 - 0.42 * Math.max(-Math.cos(beat), 0) + 0.18 * Math.sin(beat)
+      const beat = bird.aloft * lerp(17, 12.5, smoothstep(bird.aloft, 0, 3))
+      strokeAt(beat, lerp(1.15, 0.8, smoothstep(bird.aloft, 0, 3)), bird.stroke)
       group.rotation.set(0, Math.atan2(-way.z, way.x), 0.30 * (1 - smoothstep(bird.aloft, 0.8, 3)))
       if (far > 125) Object.assign(bird, { aloft: 0 }), at.set(bird.x, bird.y + 0.56, bird.z)
     } else {
-      bird.bend.value = 0
       group.rotation.set(0, bird.heading + 0.5 * Math.sin(Math.floor(t * 0.16 + bird.beat) * 2.4), 0.04 * Math.sin(t * 0.5 + bird.beat))
     }
     bird.stands.visible = !bird.aloft

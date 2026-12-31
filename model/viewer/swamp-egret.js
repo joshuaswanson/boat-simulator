@@ -97,12 +97,12 @@ function eyes(coat, skin) {
 
 /** small loose feathers all over, rooted in the skin and combed back, so the outline is never a hard edge */
 function tufts(coat, skin, count, random) {
-  const { pose } = coat
+  const { pose } = coat, flying = pose === GLIDING
   for (let n = 0; n < count; n++) {
     const s = 2 + (skin.last - 2) * (n + random()) / count, a = TAU * random(), root = skin(s, a), [hx, hy] = toHead(pose, root.x, root.y), onHead = s > skin.headFrom - 8
-    if (onHead && !feathered(hx, hy) || root.high > 62 && Math.abs(root.normal.z) > 0.62) continue
-    const slim = smoothstep(root.high, 30, 90), nape = onHead && hx < 420 && root.normal.y > 0.2 ? 1.5 : 1, bare = onHead ? smoothstep(hx, 380, 760) : 0
-    const long = lerp(lerp(0.017, 0.007, bare) * nape, 0.034, slim) * (0.7 + 0.6 * random()), wide = long * lerp(0.62, 0.42, random()), rises = lerp(lerp(0.20, 0.10, bare), 0.15, slim) * (0.5 + random())
+    if (onHead && !feathered(hx, hy) || !flying && root.high > 62 && Math.abs(root.normal.z) > 0.62) continue
+    const slim = smoothstep(root.high, 30, 90), pit = flying ? slim * smoothstep(root.normal.y, 0.05, 0.3) * (1 - smoothstep(root.normal.y, 0.75, 0.95)) : 0, nape = onHead && hx < 420 && root.normal.y > 0.2 ? 1.5 : 1, bare = onHead ? smoothstep(hx, 380, 760) : 0
+    const long = lerp(lerp(0.017, 0.007, bare) * nape, 0.034, slim) * (1 + 0.9 * pit) * (0.7 + 0.6 * random()), wide = long * lerp(0.62, 0.42, random()), rises = lerp(lerp(0.20, 0.10, bare), 0.15, slim) * (1 + 1.6 * pit) * (0.5 + random())
     const back = root.way.clone().multiplyScalar(-1).addScaledVector(root.normal, rises).addScaledVector(v3().crossVectors(root.way, root.normal), 0.5 * (random() - 0.5)).normalize(), across = v3().crossVectors(root.normal, back).normalize(), first = coat.count
     for (let i = 0; i <= 3; i++) for (const e of [-0.5, 0.5]) {
       const f = i / 3, reach = long * f / pose.metres, bow = -0.35 * rises * long * f * f - 0.0012
@@ -123,6 +123,15 @@ function plumes(coat) {
     }
     coat.weave(rows, columns, first)
   }
+}
+
+function tail(coat) {
+  const first = coat.count, rows = 10, columns = 12, root = [430, 507], { metres } = coat.pose, long = 0.185 / metres, wide = 0.165
+  for (let i = 0; i <= rows; i++) for (let k = 0; k <= columns; k++) {
+    const s = i / rows, across = k / columns - 0.5
+    coat.corner(root[0] - long * (s - 0.18), root[1] + (0.004 + 0.022 * s * s + 0.10 * across * across * (0.4 + s)) / metres, wide * across, v3(0.05, 1, 0.6 * across).normalize(), PLUME, 0, 0, 0, [1024 + 512 * (1 - s), 512 + 512 * (k / columns) - coat.pose.down])
+  }
+  coat.weave(rows, columns, first)
 }
 
 function limb(coat, path, z, { seen = p => p, fine = 10 } = {}) {
@@ -167,27 +176,26 @@ export function growEgret(flying) {
     tufts(loose, skin, 4200 / skins.length, random)
   }
   eyes(solid, skins.at(-1))
-  if (flying) trailingLegs(solid)
+  if (flying) trailingLegs(solid), tail(trailing)
   else standingLegs(solid), plumes(trailing)
   return { solid: solid.build(), loose: loose.build(), trailing: trailing.build() }
 }
 
-const WRIST = 0.33, SPAN = 0.70, ACROSS = 0.00036
-/** one wing held out from its shoulder: its upper and under faces meet at the leading edge, each with its own picture */
+const SPAN = 0.80, ACROSS = 0.00039, SHOULDER = [0.026, 0.034]
+/** one wing laid out flat: `x` along the bird, `y` off the wing's own surface, `z` out from the shoulder; it is carried and bent by STROKE */
 export function growWing() {
-  const position = [], normal = [], uv = [], index = [], chords = 16, columns = SPREAD.length - 1
+  const position = [], normal = [], uv = [], index = [], chords = 18, columns = SPREAD.length - 1
   for (const under of [0, 1]) {
     const first = position.length / 3
     for (let i = 0; i <= columns; i++) for (let k = 0; k <= chords; k++) {
       const t = i / columns, c = (k / chords) ** 1.4, [px, topA, topB, lowA, lowB] = SPREAD[i], lead = (topA + lowA) / 2, trail = (topB + lowB) / 2
-      const thick = lerp(0.017, 0.0025, t ** 0.6) * 2.6 * Math.sqrt(c) * (1 - c) ** 2 + 0.0006, camber = 0.10 * (trail - lead) * ACROSS * Math.sin(Math.PI * Math.min(0.12 + 0.9 * c, 1)) + 0.030 * Math.sin(Math.PI * t) - 0.02 * t * t
-      position.push(0.115 - ACROSS * lerp(lead, trail, c), camber + (under ? -0.5 : 1) * thick, 0.012 + SPAN * t)
-      const v = lerp(under ? lowA : topA, under ? lowB : topB, c) + (c < 0.02 ? 5 : 0)
-      uv.push(px / 1536, 1 - (v + 1024 * under) / 2048)
-      const sign = under ? -1 : 1
-      normal.push(sign * lerp(0.75, -0.15, Math.min(c * 5, 1)), sign * 1, 0)
-      if (under) normal[normal.length - 3] = lerp(0.75, 0.10, Math.min(c * 5, 1))
-      if (i && k) { const o = first + i * (chords + 1) + k, faces = [o - chords - 2, o - 1, o - chords - 1, o - chords - 1, o - 1, o]; index.push(...faces) }
+      const arm = Math.sqrt(c) * (1 - c) ** 2 * 2.6, thick = lerp(0.021, 0.0022, t ** 0.55) * arm + 0.0006, camber = 0.13 * (trail - lead) * ACROSS * Math.sin(Math.PI * Math.min(0.10 + 0.9 * c, 1)) * lerp(1, 0.45, t)
+      const joins = 1 - smoothstep(SPAN * t, 0, 0.17), full = Math.sin(Math.PI * clamp(0.08 + 0.92 * c, 0, 1)) ** 0.7
+      position.push(0.128 - ACROSS * lerp(lead, trail, c) - 0.018 * joins * (1 - c), camber + (under ? -0.6 * thick - 0.060 * joins ** 1.6 * full : thick + 0.012 * joins * full), SPAN * t)
+      uv.push(px / 1536, 1 - (lerp(under ? lowA : topA, under ? lowB : topB, c) + (c < 0.02 ? 5 : 0) + 1024 * under) / 2048)
+      const slope = lerp(0.75, under ? 0.10 : -0.15, Math.min(c * 5, 1))
+      normal.push(slope, under ? -1 : 1, under ? 0.9 * joins : 0)
+      if (i && k) { const o = first + i * (chords + 1) + k; index.push(o - chords - 2, o - 1, o - chords - 1, o - chords - 1, o - 1, o) }
     }
   }
   facing({ position, normal, index })
@@ -196,6 +204,28 @@ export function growWing() {
   geometry.setIndex(index)
   return geometry
 }
+
+/** `uStroke` is how far the arm is raised at the shoulder, how far the hand bends at the wrist, how much the feather tips flex, and how far the hand is swept back */
+const STROKE = /* glsl */`
+uniform vec4 uStroke;
+mat3 carried_;
+vec3 stroke_(vec3 flat_) {
+  float hand = sign(flat_.z + 1e-6), out_ = abs(flat_.z), stride = out_ / 12.0;
+  vec3 at = vec3(0.0, ${SHOULDER[1]}, ${SHOULDER[0]});
+  float lift = 0.0, sweep = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float s = stride * (float(i) + 0.5);
+    lift = uStroke.x * smoothstep(0.0, 0.13, s) + uStroke.y * smoothstep(0.24, 0.46, s) + uStroke.z * smoothstep(0.36, 0.80, s);
+    sweep = uStroke.w * (smoothstep(0.26, 0.44, s) - 0.42 * smoothstep(0.02, 0.16, s) * (1.0 - smoothstep(0.26, 0.40, s)));
+    at += stride * vec3(-sin(sweep), cos(sweep) * sin(lift), cos(sweep) * cos(lift));
+  }
+  vec3 along = vec3(cos(sweep), sin(sweep) * sin(lift), sin(sweep) * cos(lift)), off = vec3(0.0, cos(lift), -sin(lift)), outward = vec3(-sin(sweep), cos(sweep) * sin(lift), cos(sweep) * cos(lift));
+  float behind = max(0.10 - flat_.x, 0.0), droop = uStroke.z * behind * behind * 1.6 * smoothstep(0.05, 0.5, out_);
+  carried_ = mat3(along, off, outward);
+  carried_[0].z *= hand; carried_[1].z *= hand; carried_[2] = vec3(outward.xy, outward.z * hand) * hand;
+  at += flat_.x * along + (flat_.y + droop) * off;
+  return vec3(at.xy, at.z * hand);
+}`
 
 const RELIEF = /* glsl */`
 vec3 raised_(vec3 n, vec3 at, float high) {
@@ -212,12 +242,12 @@ const COLOURED = /* glsl */`
   if (vLay.x < 0.5) {
     float turned_ = white_ * (1.0 - smoothstep(0.12, 0.50, abs(vFlank)));
     vec3 down_ = texture2D(uDown, vec2(vLay.y * 11.0, vLay.z * 8.0)).rgb;
-    c_ = mix(c_, vec3(0.80, 0.80, 0.78) * (0.55 + 0.5 * down_), turned_);
+    c_ = mix(c_, vec3(0.89, 0.89, 0.875) * (0.58 + 0.45 * down_), turned_);
     sheen_ = mix(0.34, 0.95, white_);
   } else if (vLay.x < 1.5) {
     vec4 tuft_ = texture2D(uSheet, vec2((1024.0 + 512.0 * vLay.y) / 1536.0, 1.0 - 512.0 * (1.0 - vLay.z) / 1876.0));
     diffuseColor.a = tuft_.a * 1.25;
-    c_ = mix(c_, vec3(0.76, 0.76, 0.74), max(0.25, 1.0 - smoothstep(0.12, 0.50, abs(vFlank)))) * mix(0.86, 1.08, vLay.z) * mix(vec3(1.0), tuft_.rgb, 0.6);
+    c_ = mix(c_, vec3(0.87, 0.87, 0.855), max(0.25, 1.0 - smoothstep(0.12, 0.50, abs(vFlank)))) * mix(0.86, 1.08, vLay.z) * mix(vec3(1.0), tuft_.rgb, 0.6);
     high_ = 0.0;
   } else if (vLay.x < 2.5) sheen_ = 0.62;
   else if (vLay.x < 3.5) { diffuseColor.a = seen_.a * 1.1; high_ = 0.0; }
@@ -234,7 +264,7 @@ const picture = (name, repeats) => {
 const CLEAR_OF_ITSELF = 0.9
 function glowing(shader, through) {
   shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias', `vec3(${SUNWARD.toArray().map(v => (v * CLEAR_OF_ITSELF).toFixed(3))})`))
-  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `reflectedLight.directDiffuse += (irradiance * 0.85 + directLight.color * ${through} * max(0.45 - dot(geometryNormal, directLight.direction), 0.0)) * BRDF_Lambert(material.diffuseColor);`))
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `reflectedLight.directDiffuse += (irradiance * 0.85 + vec3(dot(directLight.color, vec3(0.333))) * vec3(1.0, 0.97, 0.90) * ${through} * max(0.45 - dot(geometryNormal, directLight.direction), 0.0)) * BRDF_Lambert(material.diffuseColor);`))
 }
 export function plumage() {
   pictures ??= { uSheet: picture('egret'), uClose: picture('egret-head'), uDown: picture('down', true) }
@@ -251,15 +281,29 @@ export function plumage() {
   return material
 }
 
-export function flightFeathers(bend) {
+/** the material of a wing and the one that casts its shadow, both moved by `stroke` */
+export function flightFeathers(stroke) {
   pictures.uWing ??= picture('egret-wing')
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.85, alphaTest: 0.5, alphaToCoverage: true, shadowSide: THREE.DoubleSide, map: pictures.uWing.value })
-  material.customProgramCacheKey = () => 'swamp flight feathers'
-  material.onBeforeCompile = shader => {
-    shader.uniforms.uBend = bend
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uBend;').replace('#include <begin_vertex>', `#include <begin_vertex>\nfloat past_ = max(abs(position.z) - ${WRIST}, 0.0);\ntransformed.y += sin(uBend) * past_;\ntransformed.z -= sign(position.z) * (1.0 - cos(uBend)) * past_;`)
-    glowing(shader, '0.60')
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${RELIEF}`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = raised_(normal, -vViewPosition, 0.0022 * dot(diffuseColor.rgb, vec3(0.333)));')
+  const map = pictures.uWing.value, material = new THREE.MeshStandardMaterial({ roughness: 0.85, alphaTest: 0.5, alphaToCoverage: true, map }), shade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.5, side: THREE.DoubleSide })
+  const moved = shader => {
+    shader.uniforms.uStroke = stroke
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${STROKE}`).replace('#include <begin_vertex>', 'vec3 transformed = stroke_(position);')
   }
-  return material
+  material.customProgramCacheKey = () => 'swamp flight feathers'
+  shade.customProgramCacheKey = () => 'swamp flight feathers shade'
+  shade.onBeforeCompile = moved
+  material.onBeforeCompile = shader => {
+    moved(shader)
+    shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', 'stroke_(position);\nvec3 objectNormal = carried_ * vec3(normal.xy, normal.z);')
+    glowing(shader, '0.62')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLIrradiance( geometryNormal )', '(0.62 * getIBLIrradiance(geometryNormal) + 0.38 * getIBLIrradiance(-geometryNormal))'))
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${RELIEF}`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = raised_(normal, -vViewPosition, 0.0016 * dot(diffuseColor.rgb, vec3(0.333)));')
+  }
+  return { material, shade }
+}
+
+/** the wing's pose `beat` radians into its beat: spread and flexed upward as it presses down, folded at the wrist as it is drawn up */
+export function strokeAt(beat, effort, stroke) {
+  const rising = Math.max(Math.cos(beat), 0), pressing = Math.max(-Math.cos(beat), 0)
+  stroke.value.set(0.12 + 0.72 * effort * Math.sin(beat), 0.10 * pressing - 0.62 * rising - 0.10, (0.42 * pressing - 0.20 * rising) * effort, 0.10 + 0.52 * rising)
 }

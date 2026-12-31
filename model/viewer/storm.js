@@ -17,6 +17,7 @@ import { createLens } from './lens.js'
 import { createSound } from './sound.js'
 import { BOATS, FIRST, PLACES } from './boats.js'
 import { arrivalAt, crossTo } from './crossing.js'
+import { createGlow } from './glow.js'
 import { createPicker } from './picker.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils, arrival = arrivalAt('ocean'), FIRST_HERE = arrival?.boat ?? FIRST
@@ -30,6 +31,7 @@ renderer.toneMapping = THREE.NeutralToneMapping
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 document.body.prepend(renderer.domElement)
+const glow = createGlow(renderer, { above: 1.15, strength: 0.4 })
 
 const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 4000)
@@ -555,6 +557,7 @@ function drawScene() {
   sky.mesh.visible = seesOut() && !(aboard && framing.hatchShut)
   sea.mesh.visible = seesOut() && !(aboard && framing.shutIn)
   renderer.render(scene, aboard ? helm.camera : camera)
+  glow()
   if (!onDrawn) return
   holdPicture()
   changing = true

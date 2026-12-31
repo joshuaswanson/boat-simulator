@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { BRICK, COURSED, METAL, PLASTER, Pile, STONE, TILES } from './masonry.js'
 import { openings } from './venice-parts.js'
 import { QUAY, chance, plan } from './venice-land.js'
+import { HOUSES, TREES } from './venice-sight.js'
 
 const WATER = 0, QUAYSIDE = 1, LANE = 2, PARTY = 3
 const BASE = 0.55, FOOT = -2.7, SLOPE = 0.40, EAVES = 0.42
@@ -11,7 +12,7 @@ const matrix = new THREE.Matrix4(), turn = new THREE.Matrix4()
 
 /** what hangs on one side of a house, to be drawn together when that side can be seen */
 class Fittings {
-  constructor(x, y, z, nx, nz, round) { Object.assign(this, { x, y, z, nx, nz, round, parts: {} }) }
+  constructor(whose, x, y, z, nx, nz, round) { Object.assign(this, { whose, x, y, z, nx, nz, round, parts: {} }) }
   add(name, x, y, z, paint = null, tall = 1, nx = this.nx, nz = this.nz) {
     const part = this.parts[name] ??= { places: [], paints: [] }
     matrix.set(nz, 0, nx, x, 0, tall, 0, y, -nx, 0, nz, z, 0, 0, 0, 1)
@@ -77,19 +78,18 @@ function roof(pile, fine, corners, edges, high, seed, walls) {
   return heightAt
 }
 
-function side(pile, fine, house, look, p, q, [kind, over, nx, nz], fittings, plaster) {
+function side(pile, fine, house, look, p, q, [kind, , nx, nz], fittings, plaster) {
   const forward = (q[0] - p[0]) * nz - (q[1] - p[1]) * nx > 0, [a, b] = forward ? [p, q] : [q, p], long = Math.hypot(b[0] - a[0], b[1] - a[1]), rx = nz, rz = -nx, { random } = look
   const at = (u, y, out = 0) => [a[0] + rx * u + nx * out, y, a[1] + rz * u + nz * out], foot = kind === WATER ? FOOT : QUAY - 0.25, high = house.h
   const wall = (u0, u1, y0, y1) => { if (u1 - u0 > 0.01 && y1 - y0 > 0.01) pile.face([at(u0, y0), at(u1, y0), at(u1, y1), at(u0, y1)], [[u0, y0], [u1, y0], [u1, y1], [u0, y1]]) }
   plaster()
   if (kind === PARTY || long < 2.4) {
-    const from = kind === PARTY && over ? Math.max(over - 0.5, foot) : FOOT
-    if (from < high) wall(0, long, from, high)
+    wall(0, long, FOOT, high)
     return
   }
   const into = pile, facing = kind !== LANE, palace = house.p && facing, holes = [], block = (u0, y0, z0, u1, y1, z1, pile = into) => {
     const own = new Pile()
-    Object.assign(own, { mark: pile.mark, kind: pile.kind, colour: pile.colour, seed: pile.seed, decay: pile.decay })
+    Object.assign(own, { whose: pile.whose, mark: pile.mark, kind: pile.kind, colour: pile.colour, seed: pile.seed, decay: pile.decay })
     own.box(u0, y0, z0, u1, y1, z1, { back: false })
     const first = pile.position.length / 3
     for (let k = 0; k < own.position.length; k += 3) {
@@ -195,8 +195,9 @@ function side(pile, fine, house, look, p, q, [kind, over, nx, nz], fittings, pla
 /** Adds all the houses to the town, and lists what hangs on every side of them. */
 export function buildHouses(town) {
   const fittings = []
-  for (const house of plan.houses) {
+  plan.houses.forEach((house, k) => {
     const random = chance(house.s), corners = Array.from({ length: house.r.length / 2 }, (_, i) => [house.r[2 * i], house.r[2 * i + 1]]), { base: pile, fine } = town.at(corners[0][0], corners[0][1]), seed = Math.floor(random() * 255) / 255
+    pile.whose = fine.whose = HOUSES[k]
     const bare = random() < (house.p ? 0.06 : 0.13), hue = LIMEWASH[Math.floor(random() * LIMEWASH.length)].map(v => v * (0.85 + 0.25 * random())), decay = 0.12 + 0.75 * random() ** 1.6, paint = () => PAINTS[Math.floor(random() * PAINTS.length)].map(v => v * (0.8 + 0.6 * random()))
     const look = {
       random, seed, pitch: 2.35 + 0.75 * random(), askew: random() < 0.3 ? 0.35 : 0.05, window: random() < 0.72 ? 'tall' : random() < 0.6 ? 'arched' : 'gothic', noble: random() < 0.68 ? 'gothic' : 'arched', lights: 3 + Math.floor(3 * random()), paint: paint(), doorPaint: paint(),
@@ -205,21 +206,22 @@ export function buildHouses(town) {
     const plaster = () => bare ? pile.of(BRICK, [0.95, 0.86, 0.80], seed, decay) : pile.of(PLASTER, hue, seed, decay)
     corners.forEach((p, i) => {
       const q = corners[(i + 1) % corners.length], edge = house.e[i], round = Math.hypot(q[0] - p[0], q[1] - p[1]) / 2
-      const own = new Fittings((p[0] + q[0]) / 2, house.h / 2, (p[1] + q[1]) / 2, edge[2], edge[3], round)
+      const own = new Fittings(HOUSES[k], (p[0] + q[0]) / 2, house.h / 2, (p[1] + q[1]) / 2, edge[2], edge[3], round)
       own.eaves = edge[0] !== LANE
       side(pile, fine, house, look, p, q, edge, own, plaster)
       if (Object.keys(own.parts).length) fittings.push(own)
     })
-    const heightAt = roof(pile, fine, corners, house.e, house.h, seed, plaster), over = new Fittings(corners.reduce((s, p) => s + p[0], 0) / corners.length, house.h + 1, corners.reduce((s, p) => s + p[1], 0) / corners.length, 0, 0, 7)
+    const heightAt = roof(pile, fine, corners, house.e, house.h, seed, plaster), over = new Fittings(HOUSES[k], corners.reduce((s, p) => s + p[0], 0) / corners.length, house.h + 1, corners.reduce((s, p) => s + p[1], 0) / corners.length, 0, 0, 7)
     const spot = share => { const i = Math.floor(random() * corners.length), [x, z] = corners[i]; return [over.x + (x - over.x) * share, over.z + (z - over.z) * share] }
     const face = house.e.find(edge => edge[0] < 3) ?? house.e[0]
     for (let k = 0; k < 1 + Math.floor(1.7 * random()); k++) { const [x, z] = spot(0.35 + 0.4 * random()); over.add(`chimney${Math.floor(random() * 3)}`, x, heightAt([x, z]) + 0.5 * random(), z, null, 1, face[2], face[3]) }
     if (random() < 0.45) { const [x, z] = spot(0.3 * random()), a = 6.283 * random(); over.add('aerial', x, heightAt([x, z]), z, null, 1, Math.cos(a), Math.sin(a)) }
     if (random() < 0.09) over.add('altana', over.x, heightAt([over.x, over.z]) + 0.55, over.z, [0.55, 0.45, 0.36], 1, face[2], face[3])
     fittings.push(over)
-  }
+    pile.whose = fine.whose = 0
+  })
   for (let k = 0; k < plan.gardens.length; k += 2) {
-    const [x, z] = plan.gardens.slice(k, k + 2), own = new Fittings(x, QUAY + 4, z, 0, 0, 4), a = k * 2.4
+    const [x, z] = plan.gardens.slice(k, k + 2), own = new Fittings(TREES[k / 2], x, QUAY + 4, z, 0, 0, 4), a = k * 2.4
     own.add(`tree${(k / 2) % 3}`, x, QUAY, z, null, 1, Math.cos(a), Math.sin(a))
     fittings.push(own)
   }

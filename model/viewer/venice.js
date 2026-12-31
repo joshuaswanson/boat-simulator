@@ -25,14 +25,15 @@ const at = new THREE.Vector3(), matrix = new THREE.Matrix4(), turn = new THREE.Q
 
 /** many of one thing, whose places are written anew whenever the view changes */
 function crowd(group, geometry, material, most) {
-  const mesh = new THREE.InstancedMesh(geometry, material, most), paint = new THREE.InstancedBufferAttribute(new Float32Array(4 * most).fill(1), 4)
+  const mesh = new THREE.InstancedMesh(geometry, material, most), paint = new THREE.InstancedBufferAttribute(new Float32Array(4 * most).fill(1), 4), whose = new THREE.InstancedBufferAttribute(new Float32Array(most), 1)
   geometry.setAttribute('paint', paint)
+  geometry.setAttribute('whose', whose)
   Object.assign(mesh, { frustumCulled: false, receiveShadow: true, count: 0 })
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   group.add(mesh)
   return {
     mesh, most, count: 0,
-    add({ places, paints }, x, z) {
+    add({ places, paints }, x, z, id) {
       const many = Math.min(paints.length / 4, most - this.count), into = mesh.instanceMatrix.array
       for (let k = 0; k < many; k++) {
         const o = 16 * (this.count + k)
@@ -41,12 +42,13 @@ function crowd(group, geometry, material, most) {
         into[o + 14] += z
       }
       paint.array.set(many * 4 === paints.length ? paints : paints.subarray(0, 4 * many), 4 * this.count)
+      whose.array.fill(id, this.count, this.count + many)
       this.count += many
     },
     done() {
       mesh.count = this.count
       mesh.visible = this.count > 0
-      for (const [held, wide] of [[mesh.instanceMatrix, 16], [paint, 4]]) {
+      for (const [held, wide] of [[mesh.instanceMatrix, 16], [paint, 4], [whose, 1]]) {
         held.clearUpdateRanges()
         held.addUpdateRange(0, wide * this.count)
         held.needsUpdate = true
@@ -164,8 +166,8 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
     seen.sort((a, b) => a.far - b.far)
     for (const { side, x, z, far } of seen) for (const name in side.parts) {
       const { close: fineOnes, plain } = crowds[name]
-      if (plain && (far > NEAR || fineOnes.count + 12 > fineOnes.most)) plain.add(side.parts[name], x, z)
-      else if (plain || far < FINE_ONLY) fineOnes.add(side.parts[name], x, z)
+      if (plain && (far > NEAR || fineOnes.count + 12 > fineOnes.most)) plain.add(side.parts[name], x, z, side.whose)
+      else if (plain || far < FINE_ONLY) fineOnes.add(side.parts[name], x, z, side.whose)
     }
     for (const { close: fineOnes, plain } of Object.values(crowds)) { fineOnes.done(); plain?.done() }
     for (const { mesh, x, z, from, to } of stretches) {

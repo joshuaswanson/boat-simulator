@@ -17,7 +17,7 @@ export function plots(tile) {
 }
 
 /** what else the shader is told of a piece */
-export const AFLOAT = 1, SPIRAL_WHITE = 2, SPIRAL_GOLD = 3, IVY = 4, BROADLEAF = 5, PETALS = 6, COURSED = 7, STACKED = 8, COVER = 9, EXPOSED = 10
+export const AFLOAT = 1, SPIRAL_WHITE = 2, SPIRAL_GOLD = 3, IVY = 4, BROADLEAF = 5, PETALS = 6, COURSED = 7, STACKED = 8, COVER = 9, EXPOSED = 10, HUED = 11, VARNISHED = 12
 const { cos, sin, PI, hypot } = Math
 
 /** graphics hardware reads vertices in steps of four bytes */
@@ -30,14 +30,14 @@ function packed(normals) {
 /** Gathers pieces of masonry into one geometry: positions in metres, each with its surface, colour, and where on that surface it lies. */
 export class Pile {
   position = []; normal = []; uv = []; made = []; tint = []; index = []
-  kind = PLASTER; seed = 0; decay = 0.5; colour = [1, 1, 1]; mark = 0
+  whose = 0; kind = PLASTER; seed = 0; decay = 0.5; colour = [1, 1, 1]; mark = 0
   of(kind, colour = [1, 1, 1], seed = this.seed, decay = this.decay) { return Object.assign(this, { kind, colour, seed, decay }) }
   point(p, n, u, v) {
     this.position.push(p[0], p[1], p[2])
     this.normal.push(n[0], n[1], n[2])
     this.uv.push(u, v)
-    this.made.push(this.kind, this.seed * 255, this.decay * 255, this.mark)
-    this.tint.push(this.colour[0] * 255, this.colour[1] * 255, this.colour[2] * 255, 255)
+    this.made.push(this.kind + 16 * (this.whose >> 8), this.seed * 255, this.decay * 255, this.mark)
+    this.tint.push(this.colour[0] * 255, this.colour[1] * 255, this.colour[2] * 255, this.whose & 255)
     return this.position.length / 3 - 1
   }
   /** a flat face through corners given anticlockwise as seen, with its surface's own axes along `right` and up the face */
@@ -120,7 +120,7 @@ export class Pile {
     }
     return this
   }
-  /** everything so far */
+  /** everything so far; which building each piece belongs to is held in the high bits of its kind and in what would be the opacity of its colour */
   geometry() {
     const made = new THREE.BufferGeometry()
     made.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.position), 3))

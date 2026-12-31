@@ -1,16 +1,11 @@
 import * as THREE from 'three'
 import { level } from './level.js'
 import { MAPPED_NOISE, noiseMap } from './noise.js'
-import { SUNWARD, TILE, daylightMaps } from './venice-land.js'
+import { QUAY, SUNWARD, TILE, daylightMaps } from './venice-land.js'
+import { sight } from './venice-sight.js'
 
 const FOLDER = new URL('venice/', import.meta.url), LAYERS = 8
 export const time = { value: 0 }
-const uCutaway = { value: new THREE.Vector3() }, cut = new THREE.Vector3()
-/** what hides the boat from the eye is left out of its picture: how much of it, how far off she is, and how wide a view she needs */
-export const cutaway = {
-  set(share, far, wide) { cut.set(share > 0.02 ? share : 0, far, wide) },
-  set shown(on) { on ? uCutaway.value.copy(cut) : uCutaway.value.setScalar(0) },
-}
 
 export const BITES = 24
 /** leaves fallen bridges out of a plain picture of the town */
@@ -68,7 +63,7 @@ export const CAUSTICS = /* glsl */`
 
 export async function createSkin(renderer, ground) {
   const [colour, slopes] = await Promise.all([layers(renderer, 'colour.webp', THREE.SRGBColorSpace), layers(renderer, 'slope.webp', THREE.NoColorSpace)]), [sky, bounce] = daylightMaps()
-  const uniforms = { uNoise: { value: noiseMap() }, uColour: { value: colour }, uSlopes: { value: slopes }, uSky: { value: sky }, uBounce: { value: bounce }, uGround: { value: ground }, uLevel: level, uTime: time, uCutaway, ...bites, uSun: { value: SUNWARD } }
+  const uniforms = { uNoise: { value: noiseMap() }, uColour: { value: colour }, uSlopes: { value: slopes }, uSky: { value: sky }, uBounce: { value: bounce }, uGround: { value: ground }, uLevel: level, uTime: time, ...sight, ...bites, uSun: { value: SUNWARD } }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 1 })
   material.customProgramCacheKey = () => 'venice'
   material.onBeforeCompile = shader => {
@@ -76,34 +71,39 @@ export async function createSkin(renderer, ground) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', /* glsl */`#include <common>
         attribute vec4 made, tint, paint;
+        attribute float whose;
+        uniform sampler2D uGone;
+        uniform float uSeenThrough;
         varying vec2 vUv_;
         varying vec3 vLand, vOut;
         varying vec4 vTint, vPaint;
         flat varying vec4 vMade;
-        flat varying float vWhose;`)
+        flat varying float vWhose, vGone;`)
       .replace('#include <project_vertex>', /* glsl */`#include <project_vertex>
-        vUv_ = uv; vTint = tint; vMade = vec4(made.x, made.y / 255.0, made.z / 255.0, made.w);
+        vUv_ = uv; vTint = tint; vMade = vec4(mod(made.x, 16.0), made.y / 255.0, made.z / 255.0, made.w);
         vec4 land_ = vec4(transformed, 1.0);
         vOut = normal; vPaint = vec4(1.0); vWhose = 0.0;
         #ifdef USE_INSTANCING
           land_ = instanceMatrix * land_; vOut = mat3(instanceMatrix) * normal; vPaint = paint;
           vWhose = fract(dot(mod(floor(instanceMatrix[3].xyz * 8.0 + 0.5), 3072.0), vec3(0.1031, 0.2371, 0.1973)));
         #endif
-        vLand = land_.xyz;`)
+        vLand = land_.xyz;
+        int building_ = int(floor(made.x / 16.0) * 256.0 + floor(tint.a * 255.0 + 0.5) + whose + 0.5);
+        vGone = uSeenThrough * texelFetch(uGone, ivec2(building_ % 64, building_ / 64), 0).r;`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', /* glsl */`#include <common>
         precision highp sampler2DArray;
         uniform sampler2DArray uColour, uSlopes;
         uniform sampler2D uSky, uBounce, uGround;
         uniform float uLevel, uTime;
-        uniform vec3 uSun, uCutaway;
+        uniform vec3 uSun;
         uniform vec4 uBites[${BITES}], uDrawnOut[${BITES}], uFallen[${BRIDGES_DOWN}], uFallenSize[${BRIDGES_DOWN}];
         uniform int uBitten, uFell;
         varying vec2 vUv_;
         varying vec3 vLand, vOut;
         varying vec4 vTint, vPaint;
         flat varying vec4 vMade;
-        flat varying float vWhose;
+        flat varying float vWhose, vGone;
         ${MAPPED_NOISE}
         ${CAUSTICS}
         ${SUNK}
@@ -122,12 +122,11 @@ export async function createSkin(renderer, ground) {
           c *= 0.74 + 0.52 * smooth_(at * 0.8);
           return mix(c, vec3(0.46, 0.41, 0.35) * (0.7 + 0.6 * grey / 0.25 * 0.5), 0.62 * smoothstep(0.44, 0.72, cloudy_(at * 0.9 + 90.0)));
         }
-        /** creases in a sheet pulled tight: some run out from every tie, others from the ridge down to the hem */
-        float taut_(vec2 at, float girth) {
-          float hem = min(at.y, girth - at.y) + 0.04, tie = at.x / 0.55 + 0.5, aside = (fract(tie) - 0.5) * 0.55, away = length(vec2(aside, hem)), turned = atan(aside, hem);
-          float rays = pow(0.5 + 0.5 * cos(turned * 11.0 + 6.0 * hash_(vec2(floor(tie), 3.0))), 2.5) * exp(-3.4 * away) * (1.0 - smoothstep(0.14, 0.27, abs(aside))) * smoothstep(0.03, 0.10, away);
-          float drawn = 1.0 - abs(2.0 * smooth_(vec2(at.x * 2.9 + 0.5 * at.y, at.y * 0.55 + 7.0)) - 1.0), thin = 1.0 - abs(2.0 * smooth_(vec2(at.x * 7.3 - 0.9 * at.y, at.y * 0.9 + 31.0)) - 1.0);
-          return 0.020 * rays + 0.014 * drawn * drawn * drawn + 0.0045 * thin * thin + 0.010 * smooth_(at * vec2(1.6, 2.2) + 3.0);
+        /** old canvas lying slack: long soft folds that run from the ridge to the hem, gathered finer where the cord draws it in */
+        float slack_(vec2 at, float girth) {
+          float hem = min(at.y, girth - at.y), side_ = smoothstep(0.62 * girth * 0.5, 0.10, hem), lean = at.x + 0.10 * smooth_(at * vec2(0.9, 1.6) + 5.0) + 0.16 * (at.y - 0.5 * girth) * (smooth_(vec2(at.x * 0.8, 3.0)) - 0.5);
+          float pleat = 1.0 - abs(2.0 * smooth_(vec2(lean * 3.1, at.y * 0.30 + 7.0)) - 1.0), crease = 1.0 - abs(2.0 * smooth_(vec2(lean * 8.3 + 0.5 * at.y, at.y * 0.45 + 31.0)) - 1.0), across = 1.0 - abs(2.0 * smooth_(vec2(at.x * 0.55 + 9.0, at.y * 5.5)) - 1.0);
+          return 0.013 * pleat * pleat * pleat * (0.35 + 0.65 * side_) + 0.0048 * pow(crease, 5.0) + 0.0030 * pow(across, 6.0) * (1.0 - side_) + 0.0015 * smooth_(at * vec2(19.0, 13.0)) + 0.0045 * smooth_(vec2(at.x * 23.0, at.y * 1.5)) * smoothstep(0.24, 0.05, hem);
         }
         void feel_(float layer, vec2 at, float strength, float share) {
           vec3 s = texture(uSlopes, vec3(at, layer)).rgb;
@@ -136,16 +135,13 @@ export async function createSkin(renderer, ground) {
         }`)
       .replace('#include <color_fragment>', /* glsl */`
         int kind = int(vMade.x + 0.5), mark = int(vMade.w + 0.5);
-        bool afloat = kind != 9 && (mark == 1 || mark == 9);
+        bool afloat = kind != 9 && (mark == 1 || mark == 9 || mark >= 11);
         float scar_ = 9.0, bared_ = 9.0, chipped_ = 9.0, loose_ = 0.5;
-        float seed = vMade.y, high = vLand.y, over = high - uLevel, far = length(vViewPosition);
+        float seed = vMade.y, high = vLand.y, over = afloat ? high : high - uLevel, far = length(vViewPosition);
         vec2 at = vUv_ + vec2(seed * 97.0, 0.0), place = mod(vLand.xz, ${TILE}.0);
         vec3 out_ = normalize(vOut);
         vec2 where_ = vec2(abs(out_.x) > abs(out_.z) ? place.y : place.x, high);
-        if (uCutaway.x > 0.0 && !afloat) {
-          float t_ = vViewPosition.z / uCutaway.y, clear_ = uCutaway.x * (1.0 - smoothstep(0.75, 1.15, length(vViewPosition.xy) / (uCutaway.z * (0.35 + 0.65 * max(t_, 0.0)) + 0.6))) * (1.0 - smoothstep(uCutaway.y - uCutaway.z, uCutaway.y - 0.6 * uCutaway.z, vViewPosition.z));
-          if (clear_ > 0.02 + 0.96 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
-        }
+        if (vGone > 0.0 && high > ${QUAY.toFixed(1)} + 0.001 && vGone * 1.01 > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
         if (uBitten + uFell > 0 && !afloat && mark != 10) {
           vec2 course_ = at / vec2(0.27, 0.075);
           course_.x += 0.5 * mod(floor(course_.y), 2.0);
@@ -232,9 +228,25 @@ export async function createSkin(renderer, ground) {
             c = mix(c, vec3(0.17, 0.14, 0.11) * board, chipped);
             gloss_ = mix(0.42, 0.8, chipped);
           } else if (afloat) {
-            c = vTint.rgb * (0.84 + 0.16 * board.g) * (0.86 + 0.22 * smooth_(vUv_ * vec2(1.3, 9.0)));
-            slope_ *= 0.35;
-            gloss_ = 0.38;
+            vec2 g_ = vec2(vUv_.x, vUv_.y + 0.012 * smooth_(vUv_ * vec2(0.9, 3.0) + seed * 40.0)) + seed * 13.0;
+            float near_ = 1.0 - smoothstep(0.004, 0.016, fwidth(vUv_.y) + fwidth(vUv_.x)), broad_ = smooth_(g_ * vec2(0.9, 26.0)), thin_ = mix(0.5, smooth_(g_ * vec2(4.0, 170.0)), near_), grain_ = 0.62 * broad_ + 0.38 * thin_, worn_ = cloudy_(vUv_ * vec2(1.7, 3.1) + seed * 17.0 + vPaint.g * 9.0);
+            slope_ = vec3(0.0);
+            c = mark == 11 ? vTint.rgb * vPaint.rgb : vTint.rgb;
+            if (mark == 12) {
+              float dull_ = smoothstep(0.52, 0.78, worn_);
+              c *= (0.55 + 0.90 * grain_) * (0.84 + 0.30 * smooth_(vUv_ * vec2(1.2, 2.0) + 7.0));
+              c = mix(c, vec3(dot(c, vec3(0.5, 0.35, 0.15))) * vec3(1.35, 1.12, 0.88), 0.55 * dull_);
+              gloss_ = mix(0.20, 0.58, dull_);
+            } else {
+              float chip_ = smoothstep(0.735, 0.755, 0.62 * worn_ + 0.38 * smooth_(vUv_ * vec2(19.0, 47.0))), chalk_ = smoothstep(0.35, 0.80, cloudy_(vUv_ * vec2(0.6, 1.4) + 30.0));
+              c *= (0.90 + 0.16 * grain_) * (0.90 + 0.18 * smooth_(vUv_ * vec2(2.3, 5.0)));
+              c = mix(c, c * 0.86 + 0.030, 0.6 * chalk_);
+              c = mix(c, vec3(0.23, 0.175, 0.115) * (0.6 + 0.7 * grain_), 0.85 * chip_);
+              gloss_ = mix(mix(0.26, 0.46, chalk_), 0.8, chip_);
+              bump_ -= 0.0006 * chip_;
+            }
+            bump_ += 0.00035 * near_ * grain_;
+            c *= 1.0 - 0.30 * smoothstep(0.32, 0.05, high) * smoothstep(0.35, 0.65, cloudy_(where_ * vec2(5.0, 1.6) + 3.0));
           }
         } else if (kind == 5) {
           vec2 q = vUv_ / 2.3;
@@ -256,20 +268,18 @@ export async function createSkin(renderer, ground) {
           back_ = 0.5 * c;
           if (mark == 9) {
             float girth = vMade.z * 4.0, hem = min(vUv_.y, girth - vUv_.y), ridge = 1.0 - smoothstep(0.0, 0.35, abs(vUv_.y - 0.5 * girth));
-            float faded = 0.26 * smoothstep(0.25, 0.85, cloudy_(vUv_ * vec2(0.7, 0.9) + vPaint.r * 90.0)) + 0.35 * ridge, dirt = 0.45 * smoothstep(0.50, 0.90, cloudy_(vUv_ * vec2(3.9, 1.3) + 50.0)) + 0.5 * smoothstep(0.22, 0.03, hem);
-            c = vPaint.rgb;
+            float faded = 0.22 * smoothstep(0.25, 0.85, cloudy_(vUv_ * vec2(0.7, 0.9) + vPaint.r * 90.0)) + 0.16 * ridge, dirt = 0.45 * smoothstep(0.50, 0.90, cloudy_(vUv_ * vec2(3.9, 1.3) + 50.0)) + 0.5 * smoothstep(0.22, 0.03, hem);
+            c = vPaint.rgb * vTint.rgb;
             c = mix(c, c * 0.72 + dot(c, vec3(0.33)) * 0.55 + 0.012, faded);
             c *= (1.0 - 0.13 * cloth_ * (0.5 + 0.5 * sin(weave.x) * sin(weave.y))) * (0.90 + 0.16 * smooth_(vUv_ * 5.0)) * (1.0 - 0.38 * min(dirt, 1.0));
             float seam = abs(fract(vUv_.x / 1.46 + 0.31) - 0.5) * 1.46, thread = max(fwidth(vUv_.x), 0.0015), stitched = step(0.45, fract(vUv_.y * 130.0));
-            c *= 1.0 - 0.22 * (1.0 - smoothstep(0.016, 0.016 + thread, seam)) - 0.25 * stitched * (1.0 - smoothstep(0.0, thread, abs(seam - 0.013))) * step(thread, 0.006);
+            c *= 1.0 - 0.22 * (1.0 - smoothstep(0.007, 0.007 + thread, seam)) - 0.25 * stitched * (1.0 - smoothstep(0.0, thread, abs(seam - 0.005))) * step(thread, 0.006);
             c *= 1.0 - 0.18 * (1.0 - smoothstep(0.034, 0.034 + thread, hem));
-            float eyelet = length(vec2((fract(vUv_.x / 0.55 + 0.5) - 0.5) * 0.55, hem - 0.018));
-            c = mix(c, vec3(0.30, 0.22, 0.09), (1.0 - smoothstep(0.008, 0.008 + thread, eyelet)) * step(thread, 0.01));
-            gloss_ = 0.66;
+            gloss_ = 0.84;
             if (far < 45.0) {
               const float d = 0.006;
-              float now_ = taut_(vUv_, girth);
-              slope_ = vec3(now_ - taut_(vUv_ + vec2(d, 0.0), girth), now_ - taut_(vUv_ + vec2(0.0, d), girth), 0.0) / d * (1.0 - smoothstep(25.0, 45.0, far));
+              float now_ = slack_(vUv_, girth);
+              slope_ = vec3(now_ - slack_(vUv_ + vec2(d, 0.0), girth), now_ - slack_(vUv_ + vec2(0.0, d), girth), 0.0) / d * (1.0 - smoothstep(25.0, 45.0, far));
             }
             back_ = vec3(0.0);
           }
@@ -324,7 +334,6 @@ export async function createSkin(renderer, ground) {
         if (afloat) { wet *= 0.4; c = mix(c, vec3(0.040, 0.052, 0.020), 0.6 * smoothstep(0.045, 0.0, high) * step(0.5, float(kind == 4 ? 1 : 0))); }
         c *= 1.0 - 0.42 * wet * step(float(kind), 6.5);
         gloss_ = mix(gloss_, 0.24, wet * step(float(kind), 6.5));
-        c *= vTint.a;
         if (over < 0.0 && cameraPosition.y < 0.0) c *= sunk_(-over);
         diffuseColor.rgb = c;
         vec2 spot = (vLand.xz + out_.xz * 1.3) / ${TILE}.0;

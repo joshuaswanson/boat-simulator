@@ -59,7 +59,7 @@ export async function sail(place) {
   const FITS = 1.05, BEHIND = new THREE.Vector3(...place.behind ?? [-0.886, 0.148, 0.380]), lookedAt = () => Math.min(framing.target.y, 0.72 + 0.07 * hull.length)
   function frameBoat() {
     controls.minDistance = framing.nearest
-    controls.maxDistance = Math.max(26, 2.2 * hull.length)
+    controls.maxDistance = place.roams ? framing.farthest : Math.max(26, 2.2 * hull.length)
   }
   let stoodBack = null
   /** a longer boat is seen from further off, and going back to a shorter one restores where she was seen from */

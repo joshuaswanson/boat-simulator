@@ -1,6 +1,7 @@
 import { BRICK, COURSED, EXPOSED, GLASS, IVY, LEAF, METAL, PAVING, PLASTER, Pile, STACKED, STONE, TILES, WOOD } from './masonry.js'
 import { pour } from './venice-parts.js'
 import { CROWN, QUAY, SPRINGS, chance, plan } from './venice-land.js'
+import { BRIDGES, CHURCH, TOWER, WALLS } from './venice-sight.js'
 import * as THREE from 'three'
 
 const { cos, sin, PI, hypot, sqrt, abs, max, min } = Math
@@ -27,7 +28,7 @@ function paving(pile, flat) {
 const RISE = 0.155, GOING = 0.35, FLAT = 0.75, DECK = CROWN + 0.40
 const ROUNDED = 0.55, deckAt = s => { const past = abs(s) - FLAT, eased = past > ROUNDED ? past : past < -ROUNDED ? 0 : (past + ROUNDED) ** 2 / (4 * ROUNDED); return max(DECK - eased * RISE / GOING, QUAY) }
 function bridge(plot, { x, z, nx, nz, span, wide, kind }, seed) {
-  const own = new Pile(), bars = new Pile(), half = span / 2, reach = FLAT + (DECK - QUAY) * GOING / RISE, w = wide / 2, rise = CROWN - SPRINGS, r = (half * half + rise * rise) / (2 * rise), under = s => abs(s) < half ? CROWN - r + sqrt(max(r * r - s * s, 0)) : BED, tone = kind ? [0.74, 0.72, 0.66] : [0.92, 0.80, 0.74], face = kind && seed % 2 ? STONE : BRICK
+  const own = Object.assign(new Pile(), { whose: BRIDGES[seed] }), bars = Object.assign(new Pile(), { whose: BRIDGES[seed] }), half = span / 2, reach = FLAT + (DECK - QUAY) * GOING / RISE, w = wide / 2, rise = CROWN - SPRINGS, r = (half * half + rise * rise) / (2 * rise), under = s => abs(s) < half ? CROWN - r + sqrt(max(r * r - s * s, 0)) : BED, tone = kind ? [0.74, 0.72, 0.66] : [0.92, 0.80, 0.74], face = kind && seed % 2 ? STONE : BRICK
   const stations = [-reach, -half - 0.001, ...Array.from({ length: 41 }, (_, i) => half * 0.9999 * sin(PI / 2 * (i / 20 - 1))), half + 0.001, reach]
   for (let i = 0; i < stations.length - 1; i++) {
     const a = stations[i], b = stations[i + 1], ya = under(a), yb = under(b), ta = deckAt(a), tb = deckAt(b)
@@ -106,8 +107,9 @@ export function brokenEnds(pile, { x, z, nx, nz, span, wide, kind }, cut) {
   pour(pile, own, ([s, y, t]) => [x + s * nx - t * nz, y, z + s * nz + t * nx])
 }
 
-function gardenWall({ base: pile, fine, leaves: green, sprays }, [ax, az, bx, bz], seed) {
-  const random = chance(seed), long = hypot(bx - ax, bz - az), ux = (bx - ax) / long, uz = (bz - az) / long, high = QUAY + 2.2 + 1.0 * random(), own = new Pile(), stems = new Pile(), leaves = new Pile(), tufts = new Pile(), lies = ([s, y, t]) => [ax + s * ux - t * uz, y, az + s * uz + t * ux]
+function gardenWall({ base: pile, fine, leaves: green, sprays }, [ax, az, bx, bz], k) {
+  const random = chance(900 + k), long = hypot(bx - ax, bz - az), ux = (bx - ax) / long, uz = (bz - az) / long, high = QUAY + 2.2 + 1.0 * random(), own = new Pile(), stems = new Pile(), leaves = new Pile(), tufts = new Pile(), lies = ([s, y, t]) => [ax + s * ux - t * uz, y, az + s * uz + t * ux]
+  for (const one of [own, stems, leaves, tufts]) one.whose = WALLS[k]
   own.of(random() < 0.6 ? BRICK : PLASTER, random() < 0.5 ? [0.9, 0.8, 0.74] : [0.55, 0.33, 0.22], random(), 0.8).box(0, BED, -0.17, long, high, 0.17, { bottom: false })
   own.of(STONE, [0.70, 0.68, 0.61], random())
   own.mark = COURSED
@@ -134,7 +136,7 @@ function gardenWall({ base: pile, fine, leaves: green, sprays }, [ax, az, bx, bz
 
 const LEAD = [0.30, 0.34, 0.36]
 function church(pile, { x, z, long, wide, high }) {
-  const own = new Pile(), h = high, w = wide / 2, l = long / 2, white = [0.90, 0.88, 0.82], g = QUAY, aisle = 9.5, nave = w * 0.62
+  const own = Object.assign(new Pile(), { whose: CHURCH }), h = high, w = wide / 2, l = long / 2, white = [0.90, 0.88, 0.82], g = QUAY, aisle = 9.5, nave = w * 0.62
   own.of(BRICK, [0.95, 0.86, 0.80], 0.3).box(-w, g, -l, w, aisle, l - 0.6, { bottom: false }).box(-nave, aisle, -l, nave, h, l - 0.6, { bottom: false })
   own.of(TILES, [1, 1, 1], 0.4)
   for (const s of [-1, 1]) {
@@ -172,7 +174,7 @@ function church(pile, { x, z, long, wide, high }) {
 
 /** a bell tower of brick with an open belfry of white stone under a green spire; its bells hang inside */
 function tower(pile, { x, z, wide, high }) {
-  const own = new Pile(), w = wide / 2, shaft = high * 0.68, belfry = shaft + 5.6, brick = [0.98, 0.86, 0.78], g = QUAY
+  const own = Object.assign(new Pile(), { whose: TOWER }), w = wide / 2, shaft = high * 0.68, belfry = shaft + 5.6, brick = [0.98, 0.86, 0.78], g = QUAY
   own.of(STONE, ISTRIAN, 0.3).box(-w - 0.3, g, -w - 0.3, w + 0.3, g + 1.5, w + 0.3, { bottom: false })
   own.of(BRICK, brick, 0.55).box(-w + 0.16, g, -w + 0.16, w - 0.16, shaft, w - 0.16, { bottom: false })
   for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) own.box(a * (w - 0.45) - 0.45, g, b * (w - 0.45) - 0.45, a * (w - 0.45) + 0.45, shaft, b * (w - 0.45) + 0.45, { bottom: false })
@@ -203,7 +205,7 @@ function well(pile, x, z) {
 /** quays, bridges, garden walls and the square with its church, added to the islands they stand on */
 export function layStone(town) {
   const ground = plan.blocks.map(flat => { const pile = new Pile(); paving(pile, flat); return pile })
-  plan.walls.forEach((wall, k) => gardenWall(town.at((wall[0] + wall[2]) / 2, (wall[1] + wall[3]) / 2), wall, 900 + k))
+  plan.walls.forEach((wall, k) => gardenWall(town.at((wall[0] + wall[2]) / 2, (wall[1] + wall[3]) / 2), wall, k))
   plan.bridges.forEach((one, k) => bridge(town.at(one.x, one.z), one, k))
   const own = new Pile()
   church(own, plan.church)

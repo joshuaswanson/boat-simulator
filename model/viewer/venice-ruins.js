@@ -4,6 +4,7 @@ import { AFLOAT, BRICK, EXPOSED, PAVING, PLASTER, Pile, STONE, WOOD } from './ma
 import { pour } from './venice-parts.js'
 import { BITES, bites } from './venice-skin.js'
 import { brokenEnds } from './venice-stonework.js'
+import { houseAt } from './venice-sight.js'
 import { QUAY, SPRINGS, TILE, carve, chance, fromHouses, fromLand, nearest } from './venice-land.js'
 
 const { cos, sin, PI, max, min, hypot, random } = Math, { clamp, lerp } = THREE.MathUtils
@@ -21,8 +22,8 @@ function lump(pile, kind, colour, [w, h, d], place, turn, seed) {
 const RUBBLE = [[BRICK, [0.86, 0.74, 0.68]], [BRICK, [0.95, 0.84, 0.76]], [STONE, [0.62, 0.59, 0.53]], [PLASTER, [0.55, 0.40, 0.28]]]
 
 /** what shows through a hole: broken courses round its edge, rooms behind a house's wall, and packed earth below the paving */
-function behind({ r, long, high, y, house, wide, deep, seed }) {
-  const pile = new Pile(), chance_ = chance(seed), jag = Array.from({ length: 40 }, chance_)
+function behind({ r, long, high, y, house, wide, deep, seed, whose }) {
+  const pile = Object.assign(new Pile(), { whose }), chance_ = chance(seed), jag = Array.from({ length: 40 }, chance_)
   pile.mark = EXPOSED
   if (house) {
     for (let up = -1.3 * r * high; up < 1.3 * r * high; up += COURSE) for (const side of [-1, 1]) for (const [near, far, eaten] of [[-0.03, -0.20, 1.0], [-0.20, -0.42, 0.90]]) {
@@ -216,6 +217,7 @@ export function createRuins({ land, material, spray, drift, water }) {
         const ix = x - 0.8 * nx, iz = z - 0.8 * nz
         hole.wide = house ? min(within(ix, iz, nz, -nx, 5.6), within(ix, iz, -nz, nx, 5.6)) : 0
         hole.deep = house ? 0.8 + within(ix, iz, -nx, -nz, 4.5) : 0
+        hole.whose = house ? houseAt(hole.x, hole.z) : 0
         made.push(hole)
       }
       hole.clear()

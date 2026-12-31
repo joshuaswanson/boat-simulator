@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { LIGHTING, NOISE } from './dreadnought-skin.js'
 import { FACES_GLSL } from './motoryacht-faces.js'
 import { SOAKING_GLSL } from './soaking.js'
+import { FISH_GLSL } from './trawler-fish.js'
 import { BAG } from './trawler-plan.js'
 
 export const worn = {
@@ -14,7 +15,8 @@ const LOOKS = {
   railing: { color: WHITE, roughness: 0.4, face: 'chipped', thread: true }, steel: STEEL, iron: IRON, chain: { ...IRON, color: 0x5c5650 }, wire: { color: 0x77787a, roughness: 0.45, metalness: 0.6, thread: true, face: 'laid' }, black: { color: 0x18191a, roughness: 0.72 }, void: { color: 0x050505, roughness: 0.95 },
   netting: { color: 0x1d7a5c, roughness: 0.97, face: 'meshed' }, twine: { ...TWINE, color: 0x2b9470 }, twineblue: { ...TWINE, color: 0x2e63a8 }, twineorange: { ...TWINE, color: 0xe07a1e }, rope: { ...TWINE, color: 0xb9a981 }, ropeblue: { ...TWINE, color: 0x2f6cb4 }, canvas: { color: 0xd4d5cd, roughness: 0.9 },
   float: { color: 0xe89a1c, roughness: 0.42, face: 'scuffed' }, bobbin: { color: 0x1d1d1e, roughness: 0.75 }, otter: { color: 0xa32c1c, roughness: 0.6, face: 'scoured' }, orange: { color: 0xe2641c, roughness: 0.5 }, red: { color: 0xb01e14, roughness: 0.4 }, letters: { color: 0xe9e9e4, roughness: 0.42 }, lettersdark: { color: 0x17335c, roughness: 0.42 },
-  bagfish: { color: 0xbcc4c8, roughness: 0.24, metalness: 0.25, face: 'scaled', swings: true }, catch: { color: 0xbcc4c8, roughness: 0.24, metalness: 0.25, face: 'scaled' }, bagcore: { color: 0x7c868b, roughness: 0.4, face: 'scaled', swings: true }, bagnet: { ...TWINE, color: 0x2b9470, swings: true }, bagrope: { ...TWINE, color: 0xe07a1e, swings: true }, bagwire: { color: 0x77787a, roughness: 0.45, metalness: 0.6 }, bagiron: { ...STEEL, face: undefined },
+  fish: { color: 0xffffff, roughness: 0.27, metalness: 0.12, face: 'fishy', swings: true }, icedfish: { color: 0xffffff, roughness: 0.27, metalness: 0.12, face: 'fishy' }, laidrope: { color: 0xff7414, roughness: 0.46, face: 'laidup', swings: true },
+  bagfish: { color: 0xbcc4c8, roughness: 0.24, metalness: 0.25, face: 'scaled', swings: true }, catch: { color: 0xbcc4c8, roughness: 0.24, metalness: 0.25, face: 'scaled' }, bagcore: { color: 0x2e2622, roughness: 0.4, face: 'scaled', swings: true }, bagnet: { ...TWINE, color: 0x2b9470, swings: true }, bagrope: { ...TWINE, color: 0xe07a1e, swings: true }, bagwire: { color: 0x77787a, roughness: 0.45, metalness: 0.6 }, bagiron: { ...STEEL, face: undefined },
   boxblue: { ...PLASTIC, color: 0x2458b0 }, boxorange: { ...PLASTIC, color: 0xe06a1c }, boxwhite: { ...PLASTIC, color: 0xd4d6d0 },
   glass: { color: 0x1c2226, roughness: 0.05, emissive: 0xffd9a0, glow: 0.7 }, pane: { color: 0xffffff, roughness: 0.02, clear: 0.10 }, lamp: { color: 0xf5ecd6, roughness: 0.35, emissive: 0xffe2b8, glow: 2.6 }, flood: { color: 0xf3f3ee, roughness: 0.25, emissive: 0xfff3dc, glow: 5 }, navRed: { color: 0x9c1610, roughness: 0.3, emissive: 0xff2010, glow: 2.4 }, navGreen: { color: 0x0f7a34, roughness: 0.3, emissive: 0x10ff50, glow: 1.8 },
   scanone: { color: WHITE, roughness: 0.35 }, scantwo: { color: WHITE, roughness: 0.35 }, propeller: { color: 0xb88a48, roughness: 0.35, metalness: 1 }, rudder: { color: 0x74261c, roughness: 0.6 },
@@ -115,6 +117,19 @@ const FACES = {
       bump_ += (vec3(lump(vShip * vec3(5.0, 5.0, 16.0)), lump(vShip * vec3(5.0, 5.0, 16.0) + 20.0), lump(vShip * vec3(5.0, 5.0, 16.0) + 40.0)) - 0.5) * 1.1;
     }`,
   laid: 'diffuseColor.rgb *= mix(0.9, 0.55 + 0.7 * smoothstep(0.2, 0.8, abs(fract((vShip.x + vShip.y + vShip.z) * 14.0) - 0.5) * 2.0), seen_(0.07)) * (0.82 + 0.3 * lump(vShip * 3.0));',
+  fishy: FISH_GLSL.painted,
+  laidup: /* glsl */`
+    {
+      float round_ = fract(vLay.x) - 0.5, wide_ = fwidth(vLay.x), near_ = 1.0 - smoothstep(0.12, 0.5, wide_), over_ = sqrt(max(1.0 - 3.6 * round_ * round_, 0.0));
+      vec2 yarn_ = vec2(round_ * 7.0 + vLay.y * 0.42, vLay.y);
+      float thread_ = abs(fract(yarn_.x) - 0.5) * 2.0, fine_ = 1.0 - smoothstep(0.15, 0.6, fwidth(yarn_.x)), hairs_ = lump(vec3(yarn_.x * 6.0, vLay.y * 0.35, 3.0)) * (1.0 - smoothstep(0.02, 0.08, wide_));
+      float sunned_ = lump(vShip * 2.6 + 12.0), soiled_ = lump(vShip * vec3(7.0, 4.0, 7.0) + 31.0);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.42, 0.19), 0.45 * smoothstep(0.35, 0.75, sunned_));
+      diffuseColor.rgb *= mix(0.86, 0.16 + 1.0 * over_, near_) * mix(1.0, 0.66 + 0.42 * thread_, fine_) * (0.92 + 0.36 * (hairs_ - 0.35) * fine_);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.085, 0.060), 0.38 * smoothstep(0.56, 0.82, soiled_));
+      height_ = (0.0048 * over_ * near_ + 0.0005 * thread_ * fine_);
+      gloss_ = 0.75 + 0.7 * soiled_;
+    }`,
   scaled: /* glsl */`
     {
       float own = lump(vShip * 9.0), sheen = lump(vShip * vec3(40.0, 40.0, 40.0));
@@ -134,22 +149,30 @@ const FACES = {
 }
 const THREAD = 'transformed += normal * max(0.0007 * -(modelViewMatrix * vec4(position, 1.0)).z / projectionMatrix[1][1] - 0.007, 0.0) / length(modelMatrix[0].xyz);\n'
 
+const RAISED = /* glsl */`
+  {
+    vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), r0 = cross(q1, normal), r1 = cross(normal, q0);
+    float det = dot(q0, r0) * faceDirection;
+    normal = normalize(abs(det) * normal - sign(det) * clamp(dFdx(height_) * r0 + dFdy(height_) * r1, -1.6 * abs(det), 1.6 * abs(det)));
+  }`
+
 export function skin(name, print) {
   if (name === 'display') return new THREE.MeshStandardMaterial({ name, color: 0x020304, roughness: 0.16, emissive: 0xffffff, emissiveMap: print, emissiveIntensity: 1 })
   const { face, glow = 0, thread, clear, swings, emissive = 0, ...look } = LOOKS[name] ?? LOOKS.white
-  const material = new THREE.MeshStandardMaterial({ ...look, emissive, emissiveIntensity: glow, transparent: Boolean(clear), opacity: clear ?? 1, depthWrite: !clear })
+  const fishy = face === 'fishy', laidUp = face === 'laidup'
+  const material = new THREE.MeshStandardMaterial({ ...look, side: fishy ? THREE.DoubleSide : THREE.FrontSide, emissive, emissiveIntensity: glow, transparent: Boolean(clear), opacity: clear ?? 1, depthWrite: !clear })
   material.name = name
   material.customProgramCacheKey = () => `trawler ${face ?? ''}${glow ? 'glow' : ''}${thread ? 'thread' : ''}${swings ? 'swings' : ''}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, worn)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip, uSwung;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}vLight = uv1;\nmat4 toShip = ${swings ? 'uSwung * ' : ''}uToShip * modelMatrix;\nvShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
+      .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nuniform mat4 uToShip, uSwung;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;' + (fishy ? `\n${FISH_GLSL.declared}` : laidUp ? '\nvarying vec2 vLay;' : ''))
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${thread ? THREAD : ''}${fishy ? FISH_GLSL.bent : laidUp ? 'vLay = uv;\n' : ''}vLight = uv1;\nmat4 toShip = ${swings ? 'uSwung * ' : ''}uToShip * modelMatrix;\n${fishy ? 'toShip *= instanceMatrix;\n' : ''}vShip = (toShip * vec4(position, 1.0)).xyz;\nvFace = mat3(toShip) * normal;\nvUpright = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}${NOISE}${face === 'plated' ? SOAKING_GLSL : ''}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDay, uLamps;\nuniform mat4 uToShip;\nuniform float uLit, uWet, uTime;\nvarying vec2 vLight;\nvarying vec3 vShip, vFace, vUpright;\n${FACES_GLSL.shared}${NOISE}${face === 'plated' ? SOAKING_GLSL : ''}${fishy ? FISH_GLSL.varied : laidUp ? 'varying vec2 vLay;\nfloat height_;' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 facing_ = normalize(vFace);\nfloat soaked_ = uWet * smoothstep(0.25, 0.75, pow(texture2D(uDay, vLight).r, 3.0)) * smoothstep(-0.2, 0.5, facing_.y), gloss_ = 1.0;\nvec3 bump_ = vec3(0.0);\n${FACES[face] ?? ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(roughness * gloss_, min(roughness, 0.30), 0.85 * soaked_), 0.04, 1.0);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * inverse(mat3(uToShip)) * bump_);' + (laidUp ? RAISED : ''))
       .replace('#include <aomap_fragment>', LIGHTING)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= ${glow ? 'uLit * uLit' : '0.0'};`)
   }

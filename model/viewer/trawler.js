@@ -16,7 +16,7 @@ import { WIND, createWash, seenHeight, squall, weather } from './sea.js'
 import { createSoaking } from './soaking.js'
 import { createSplashes } from './spectacle.js'
 import { Trawler } from './trawler-motion.js'
-import { gatherNeck, gathers } from './trawler-net.js'
+import { REPLACED, boxed, fillNet } from './trawler-net.js'
 import { BAG, BOX, CASING_TOP, EXHAUST, HELM, HUB, LINES, MAIN_DECK, PERCHES, ROOF, SCANNERS, STACKS, STERN, STOCK, WHEELHOUSE, WIPERS, breadth, deckHeights } from './trawler-plan.js'
 import { createScreens } from './trawler-screens.js'
 import { skin, unswing, worn } from './trawler-skin.js'
@@ -55,6 +55,7 @@ async function loadPicture(renderer, name) {
 
 /** shares the triangles of a mesh of stacked boxes out among the boxes they belong to */
 function unstacked(mesh, boxes) {
+  const caught = []
   const { index, attributes: { position } } = mesh.geometry, lists = new Map(), at = new THREE.Vector3(), corner = new THREE.Vector3()
   for (let i = 0; i < index.count; i += 3) {
     at.set(0, 0, 0)
@@ -74,8 +75,10 @@ function unstacked(mesh, boxes) {
     part.geometry.setIndex(list)
     mesh.parent.add(part)
     box.group.attach(part)
+    if (mesh.material.name === 'catch') caught.push([box, part])
   }
   mesh.removeFromParent()
+  return caught
 }
 
 export function createVessel({ renderer, scene, light, drift, spray, sound }) {
@@ -85,7 +88,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
   const boxes = STACKS.flatMap((stack, s) => Array.from({ length: stack.high }, (_, level) => ({ stack: { ...stack, own: s }, level, group: new THREE.Group(), at: new THREE.Vector3(stack.x, BOX.floor + BOX.pitch * level + 0.12, stack.z) }))), shoved = STACKS.map(() => 0), flotsam = createFlotsam(boxes, { root, model, ship, drift, breadth, long: 0.95, afloat: 0.10 })
   const middle = INSIDE.getCenter(new THREE.Vector3()), reach = INSIDE.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(middle.negate())
   const soaking = createSoaking(worn, { stern: STERN, length: LINES.length, breadth, low: -2.8, high: 3.4 })
-  let sounder, mirror, slam = 0, sinceSplash = 9, goneFor = 0, heard = 0, untilCry = 2, untilCreak = 4
+  let sounder, mirror, net, slam = 0, sinceSplash = 9, goneFor = 0, heard = 0, untilCry = 2, untilCreak = 4
   fromStern.position.x = STERN
   model.position.x = -STERN
   fromStern.add(model)
@@ -250,6 +253,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
         if (name === 'pane') panes.push(part)
       }
       const { roofs, glass } = createWalls(whole, panes, WIPERS, 0), wet = wetGlass(glass, worn.uWet, worn.uTime, { front: 1000, floor: 0, middle: 0 }, WIPERS)
+      net = fillNet(Object.fromEntries(parts.map(part => [part.material.name, part])), name => skin(name))
       const berth = new THREE.Group()
       for (const box of boxes) {
         berth.add(box.group)
@@ -260,12 +264,16 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       whole.updateMatrixWorld(true)
       for (const part of parts) {
         const { name } = part.material
-        if (name.startsWith('box') || name === 'void' || name === 'catch') unstacked(part, boxes)
-        else if (pivotOf(name)) {
-          if (gathers(name)) hung.bag.attach(gatherNeck(part))
-          hung[pivotOf(name)].attach(part)
-        }
+        if (name.startsWith('box') || name === 'void') unstacked(part, boxes)
+        else if (name === 'catch') unstacked(part, boxes).forEach(([box, plain], i) => {
+          box.group.add(boxed(plain, skins.icedfish ??= skin('icedfish'), 40 + i))
+          plain.removeFromParent()
+        })
+        else if (REPLACED.includes(name)) part.removeFromParent()
+        else if (pivotOf(name)) hung[pivotOf(name)].attach(part)
       }
+      for (const part of net.parts) hung.bag.attach(part)
+      net.fill(hung.bag)
       boxes.forEach(stow)
       cabin.glaze(glass)
       rained.add(wet, createSplashes(roofs, running, { count: 5000, above: MAIN_DECK - 0.1, dry: INSIDE, smallest: 0 }))
@@ -301,6 +309,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
       running.uHigh.value = renderer.domElement.height
       model.updateWorldMatrix(true, false)
       worn.uToShip.value.copy(model.matrixWorld).invert()
+      net.look(camera, hung.bag)
       sounder(camera)
       mirror(camera, 0)
       heard = clamp(18 / Math.max(camera.getWorldPosition(point).distanceTo(boat.position), 18), 0.12, 1)

@@ -1,6 +1,12 @@
-const STILL = { x: 0.08, y: 0.25 }
+const STILL = { aside: 0.08, far: 0.18 }, AHEAD_ABOVE = -0.15, ASTERN_BELOW = -0.6
 
 const beyond = (value, still) => Math.sign(value) * Math.max(0, Math.abs(value) - still) / (1 - still)
+
+/** How far the thumb is from the middle is the power, whichever way it points; only towards the bottom does that turn into going astern. */
+export function pushOf(aside, up) {
+  const far = Math.hypot(aside, up), way = far && Math.max(-1, Math.min(1, 2 * (up / far - ASTERN_BELOW) / (AHEAD_ABOVE - ASTERN_BELOW) - 1))
+  return { x: beyond(aside, STILL.aside), y: way * beyond(far, STILL.far) }
+}
 
 export function createPad(element) {
   const knob = element.querySelector('i'), push = { x: 0, y: 0 }
@@ -9,8 +15,7 @@ export function createPad(element) {
   function lean(x, y) {
     const reach = (element.clientWidth - knob.offsetWidth) / 2, length = Math.max(1, Math.hypot(x, y) / reach)
     knob.style.transform = `translate(${x / length}px, ${y / length}px)`
-    push.x = beyond(x / length / reach, STILL.x)
-    push.y = beyond(-y / length / reach, STILL.y)
+    Object.assign(push, pushOf(x / length / reach, -y / length / reach))
   }
   function follow(e) {
     if (e.pointerId !== finger) return

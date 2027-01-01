@@ -1,46 +1,14 @@
 import * as THREE from 'three'
 import { level } from './level.js'
+import { chance, layered, noise } from './land-noise.js'
 
-export { level }
+export { chance, layered, level, noise }
 export const TILE = 256
 const { smoothstep, lerp } = THREE.MathUtils
 const TAU = 2 * Math.PI, CELL = 0.5, SIZE = TILE / CELL
 const wrap = v => v - TILE * Math.floor(v / TILE)
 /** the shortest way from one place to another on land that repeats */
 export const nearest = d => d - TILE * Math.round(d / TILE)
-
-export function chance(seed) {
-  let s = seed | 0
-  return () => {
-    s = s + 0x6D2B79F5 | 0
-    let t = Math.imul(s ^ s >>> 15, 1 | s)
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-    return ((t ^ t >>> 14) >>> 0) / 4294967296
-  }
-}
-
-function hash(x, y, seed) {
-  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1274126177) | 0
-  h = Math.imul(h ^ h >>> 13, 1274126177)
-  return ((h ^ h >>> 16) >>> 0) / 4294967296
-}
-
-/** smooth noise which repeats after `px` by `py` cells */
-export function noise(x, y, px, py, seed) {
-  const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), at = (a, b) => hash(((i + a) % px + px) % px, ((j + b) % py + py) % py, seed)
-  return lerp(lerp(at(0, 0), at(1, 0), u), lerp(at(0, 1), at(1, 1), u), v)
-}
-
-export function layered(x, y, cells, octaves, seed) {
-  let sum = 0, share = 0.5, total = 0
-  for (let k = 0; k < octaves; k++) {
-    sum += share * noise(x * cells, y * cells, cells, cells, seed + k)
-    total += share
-    share *= 0.5
-    cells *= 2
-  }
-  return sum / total
-}
 
 const bayou = x => 34 * Math.sin(TAU * x / TILE) + 15 * Math.sin(2 * TAU * x / TILE + 1.1) + 2 * Math.sin(5 * TAU * x / TILE)
 const slough = z => 116 + 24 * Math.sin(TAU * z / TILE + 0.6) + 9 * Math.sin(3 * TAU * z / TILE)

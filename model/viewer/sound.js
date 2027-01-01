@@ -5,7 +5,7 @@ import { frost, rainfall } from './weather.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 const LOOPS = ['wind', 'rigging', 'sea', 'rain', 'downpour', 'flogging', 'underwater']
-const SHOTS = ['thunder-1', 'thunder-2', 'thunder-3', 'thunder-4', 'splash-1', 'splash-2']
+const SHOTS = ['thunder-1', 'thunder-2', 'thunder-3', 'thunder-4', 'splash-1', 'splash-2', 'ping']
 const LOOP_SECONDS = { wind: 30, rigging: 36, sea: 30, rain: 20, downpour: 20, flogging: 24, underwater: 24 }
 const SPEED_OF_SOUND = 343, HALVES_WITHIN = 12
 
@@ -202,6 +202,7 @@ export function createSound(button) {
     chime(name, render, level, cutoff) {
       if (audio?.context.state !== 'running') return
       const { context, master, shots } = audio, source = context.createBufferSource(), gain = context.createGain(), filter = context.createBiquadFilter()
+      if (!shots[name] && !render) return
       if (!shots[name]) keep(name, render(context.sampleRate))
       source.buffer = shots[name]
       gain.gain.value = level

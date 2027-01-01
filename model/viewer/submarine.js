@@ -17,7 +17,7 @@ import { DEEPEST, HATCH, HINGES, LID, LINES, MASTS, PERISCOPE, ROOM, SAIL_TOP, S
 import { mountScreens } from './submarine-screens.js'
 import { paintSigns } from './submarine-signs.js'
 import { indoors, skin, waySkin, wayLight, worn } from './submarine-skin.js'
-import { clang, footfall, hum, klaxon, ping, rung, rush, thrum } from './submarine-sounds.js'
+import { clang, footfall, hum, klaxon, rung, rush, thrum } from './submarine-sounds.js'
 import { createWay } from './submarine-way.js'
 import { rainfall } from './weather.js'
 
@@ -283,15 +283,14 @@ export function createVessel({ renderer, scene, light: sunward, drift, spray, so
   let heardFrom = 100
 
   function soundTheDeep(dt, inside) {
-    const pingReady = sound.prepared('ping', ping)
     if (!drowned) {
       soundedIn = LISTENS
       return
     }
     soundedIn -= dt
-    if (soundedIn > 0 || !pingReady) return
+    if (soundedIn > 0) return
     soundedIn = BETWEEN_PINGS
-    sound.chime('ping', ping, inside ? 0.30 : lerp(0.22, 0.60, clamp(90 / Math.max(heardFrom, 90), 0, 1)), inside ? 1500 : 3200)
+    sound.chime('ping', null, inside ? 0.30 : lerp(0.22, 0.60, clamp(90 / Math.max(heardFrom, 90), 0, 1)), inside ? 1500 : 3200)
   }
 
   return {

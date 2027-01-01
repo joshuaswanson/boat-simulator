@@ -1,4 +1,4 @@
-All recordings are from BigSoundBank (https://bigsoundbank.com) by Joseph Sardin, dedicated to the public domain under CC0 1.0. They are trimmed, levelled and looped.
+Recordings are from BigSoundBank (https://bigsoundbank.com) by Joseph Sardin, except the sonar ping from OpenGameArt, all dedicated to the public domain under CC0 1.0. They are trimmed, levelled and looped.
 
 | File | Recording |
 |---|---|
@@ -15,3 +15,4 @@ All recordings are from BigSoundBank (https://bigsoundbank.com) by Joseph Sardin
 | thunder-4.mp3 | https://bigsoundbank.com/thunder-10-s3183.html |
 | splash-1.mp3 | https://bigsoundbank.com/splash-big-1-s1519.html |
 | splash-2.mp3 | https://bigsoundbank.com/splash-big-3-s1521.html |
+| ping.mp3 | https://opengameart.org/content/sonar-ping |

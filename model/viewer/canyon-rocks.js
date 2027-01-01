@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import { FALLS, TILE, bedAt, centre, groundAt, halfWidth, nearest, rocks } from './canyon-land.js'
+import { FALLS, TILE, bankAt, bedAt, centre, groundAt, halfWidth, nearest, rocks } from './canyon-land.js'
 import { chance, noise } from './land-noise.js'
 
 const SHAPES = 4, NEAR = 46, FAR = 260, MOVED = 5
@@ -42,7 +42,18 @@ function strewn() {
     const size = 0.16 + 1.5 * random() ** 4, falls = overhang(x, z, size)
     if (falls < 0.5 * size) add(x, groundAt(x, z) - 0.5 * falls, z, size, 0.6 + 0.35 * random(), 0.25)
   }
+  for (let k = 0; k < 9000; k++) {
+    const x = TILE * random(), side = random() < 0.5 ? -1 : 1, heap = noise(x / 9, side * 5 + 20, 86, 64, 15), slope = (centre(x + 1) - centre(x - 1)) / 2
+    if (heap < 0.30 + 0.4 * random()) continue
+    const size = 0.14 + (0.25 + 1.1 * heap) * random() ** 3, z = reaching(x, side, 0.45 - 1.5 * random() - 0.3 * size, slope)
+    if (z) add(x, groundAt(x, z), z + side * 0.2 * size, size, 0.6 + 0.35 * random(), 0.44)
+  }
   return all
+}
+/** where the bank climbs to a height above the water at its usual level */
+function reaching(x, side, high, slope) {
+  for (let off = 9; off < 21; off += 0.25) { const z = centre(x) + side * off * Math.hypot(1, slope); if (bankAt(x, z) > high) return z }
+  return 0
 }
 
 /** the boulders in the rapids and the rubble along the banks */
@@ -63,7 +74,7 @@ export function createRocks(land, material) {
       last.set(x, z)
       for (const mesh of meshes.flat()) mesh.count = 0
       for (const one of all) {
-        const dx = nearest(one.x - x), far = Math.hypot(dx, one.z - z), close = far < NEAR + 12 * one.size
+        const dx = nearest(one.x - x), far = Math.hypot(dx, one.z - z), close = far < (one.tall ? NEAR + 12 * one.size : Math.min(8 + 26 * one.size, NEAR))
         if (far > FAR || far > 70 + 260 * one.size) continue
         const mesh = meshes[close ? 0 : 1][one.shape], drop = FALLS * (Math.round((x + dx - one.x) / TILE) - lap)
         if (mesh.count === mesh.instanceMatrix.count) continue

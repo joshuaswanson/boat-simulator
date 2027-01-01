@@ -4,6 +4,7 @@ import { createRocks } from './canyon-rocks.js'
 import { createPlants } from './canyon-plants.js'
 import { sandstone, sight } from './canyon-stone.js'
 import { createWalls } from './canyon-walls.js'
+import { surveyShore } from './canyon-shore.js'
 import { createWater } from './canyon-water.js'
 import { SUNWARD } from './canyon-scale.js'
 import { UNREFLECTED } from './ripples.js'
@@ -30,6 +31,7 @@ export function createCanyon({ renderer, scene, place }) {
   const land = new THREE.Group(), dome = sky(), sun = new THREE.DirectionalLight(0xffeccf, 4.6), river = createWater({ renderer, scene, land })
   const stone = sandstone(), rocks = createRocks(land, stone), plants = createPlants(land, sight)
   const walls = createWalls(land, stone)
+  surveyShore(renderer, walls, rocks, land)
   sun.castShadow = true
   sun.shadow.mapSize.setScalar(2048)
   Object.assign(sun.shadow.camera, { left: -130, right: 130, top: 130, bottom: -130, near: 10, far: 700 })

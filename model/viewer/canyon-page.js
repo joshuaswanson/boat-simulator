@@ -6,7 +6,7 @@ import { createCanyon, sight, SUNWARD } from './canyon.js'
 import { daylight } from './weather.js'
 import { createCrashes } from './canyon-crash.js'
 import { createRoar } from './canyon-sounds.js'
-import { createHullSpray, createSplashes, tumultAt } from './canyon-spray.js'
+import { createHullSpray, createSplashes, createSurges, tumultAt } from './canyon-spray.js'
 
 const { clamp, lerp } = THREE.MathUtils
 const FIRM = {}, place = new THREE.Vector2()
@@ -99,7 +99,7 @@ sail({
   worsen: (dt, name, vessel) => crashes?.worsen(dt, name, vessel),
   mended: shape => crashes?.mended(shape),
   async build({ renderer, scene, sound, spray, drift }) {
-    const canyon = createCanyon({ renderer, scene, place }), roar = createRoar(sound), splashes = createSplashes({ spray, drift }), thrown = createHullSpray({ spray, drift }), { fit, update } = canyon
+    const canyon = createCanyon({ renderer, scene, place }), roar = createRoar(sound), splashes = createSplashes({ spray, drift }), surges = createSurges({ spray, drift }), thrown = createHullSpray({ spray, drift }), { fit, update } = canyon
     crashes = createCrashes(sound)
     daylight.uDaylight.value = 1.75
     return Object.assign(canyon, {
@@ -108,6 +108,7 @@ sail({
       update(dt, here, ahead, boat, toBoat) { update(dt, here, ahead, boat, toBoat); thrown.update(dt, here, toBoat) },
       listen(dt, hush, here) {
         splashes.update(dt, here)
+        surges.update(dt, here)
         let about = 0
         for (let k = -6; k <= 6; k++) { const x = here.x + 9 * k; about += tumultAt(x, centre(x)) / (13 * (1 + 0.25 * Math.abs(k))) }
         roar(dt, hush, { near: clamp(tumultAt(here.x, here.y), 0, 1), about })

@@ -9,20 +9,26 @@ const STEP = 1 / 60, turn = 2 * Math.PI / TILE
 
 /** what the boat and the river are, to whatever draws or moves the water about her */
 export const boatWater = {
-  uRiver: { value: null }, uLean: { value: null }, uHere: { value: new THREE.Vector2() }, uDrop: { value: 0 },
+  uRiver: { value: null }, uGround: { value: null }, uLean: { value: null }, uHere: { value: new THREE.Vector2() }, uDrop: { value: 0 },
   uHull: { value: null }, uHullBox: { value: new THREE.Vector3(1, 0, 1) }, uApart: { value: 0 }, uToBoat: { value: new THREE.Matrix4() }, uStands: { value: 1 },
 }
+export const CENTRE_GLSL = `float centre_(float x) { float t = ${turn.toFixed(9)} * x; return 96.0 + 30.0 * sin(t) + 11.0 * sin(2.0 * t + 1.1) + 5.0 * sin(5.0 * t + 0.4); }`
 /** `land` is a place measured along the river from the start of the tile the boat is in */
 export const RIVER_GLSL = /* glsl */`
-  uniform sampler2D uRiver, uLean, uHull;
+  uniform sampler2D uRiver, uLean, uHull, uGround;
   uniform vec2 uHere;
   uniform float uDrop, uApart, uStands;
   uniform vec3 uHullBox;
   uniform mat4 uToBoat;
-  float centre_(float x) { float t = ${turn.toFixed(9)} * x; return 96.0 + 30.0 * sin(t) + 11.0 * sin(2.0 * t + 1.1) + 5.0 * sin(5.0 * t + 0.4); }
+  ${CENTRE_GLSL}
   vec2 onRiver_(vec2 land) { return vec2((land.x * 2.0 + 0.5) / 1536.0, ((land.y - centre_(land.x)) * 2.0 + 48.5) / 97.0); }
   /** the current both ways, the height of the surface in the scene, and its depth */
   vec4 river_(vec2 land) { vec2 at = onRiver_(land); vec4 r = texture2D(uRiver, at); r.z += texture2D(uLean, at).w + uDrop - ${(FALLS / TILE).toFixed(8)} * land.x; return r; }
+  /** how high the stone stands, and the surface at a height of the scene, both measured from the river's even fall */
+  float ground_(vec2 land) { return texture2D(uGround, vec2(land.x / ${TILE.toFixed(1)}, (land.y - centre_(land.x)) / 48.0 + 0.5)).r; }
+  float stands_(vec2 land, float y) { return y - uDrop + ${(FALLS / TILE).toFixed(8)} * land.x; }
+  /** the river a little way out from its bank, where it runs freely */
+  vec2 outFrom_(vec2 land, float by) { float aside = land.y - centre_(land.x); return vec2(land.x, land.y - sign(aside) * min(by, abs(aside))); }
   vec3 aboard_(vec2 land, float y) { return (uToBoat * vec4(land.x - uHere.x, y, land.y - uHere.y, 1.0)).xyz; }
   /** how far outside her planking a place lies, at its own height on her side */
   float offHull_(vec3 b) {
@@ -52,12 +58,15 @@ export function createWash(renderer) {
       vec4 was_(vec2 at) { vec2 p = at + uShift; return p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0 ? vec4(0.0) : texture2D(uWas, p); }
       float speck_(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
-        const float e = 1.0 / ${ACROSS}.0;
+        const float e = 1.0 / ${ACROSS}.0, CELL_ = ${CELL.toFixed(4)};
         vec2 land = uCorner + vUv * ${SPAN.toFixed(4)}, off = land - uHere;
         vec4 r = river_(land);
         vec2 from = vUv - (r.xy - uBulk) * ${(STEP / SPAN).toFixed(9)};
         vec4 c = was_(from), w = was_(from - vec2(e, 0.0)), a = was_(from + vec2(e, 0.0)), n = was_(from - vec2(0.0, e)), s = was_(from + vec2(0.0, e));
-        float h = c.r, v = c.g, around = w.r + a.r + n.r + s.r - 4.0 * h;
+        float h = c.r, v = c.g, still = stands_(land, r.z), deep = still + h - ground_(land);
+        vec4 dry = step(vec4(still), vec4(ground_(land - vec2(CELL_, 0.0)), ground_(land + vec2(CELL_, 0.0)), ground_(land - vec2(0.0, CELL_)), ground_(land + vec2(0.0, CELL_))));
+        w.r = mix(w.r, h, dry.x); a.r = mix(a.r, h, dry.y); n.r = mix(n.r, h, dry.z); s.r = mix(s.r, h, dry.w);
+        float around = w.r + a.r + n.r + s.r - 4.0 * h;
         v += around * ${(1.9 ** 2 / CELL ** 2 * STEP).toFixed(4)};
         v = v * 0.994 + (w.g + a.g + n.g + s.g - 4.0 * c.g) * 0.030;
         h = (h + v * ${STEP.toFixed(6)}) * 0.9985;
@@ -85,7 +94,9 @@ export function createWash(renderer) {
         beaten += 0.06 * jet;
         churned += 0.05 * smoothstep(0.55, 1.5, abs(v));
 
-        float open = smoothstep(0.02, 0.10, r.w);
+        churned += 0.07 * max(max(dry.x, dry.y), max(dry.z, dry.w)) * smoothstep(0.06, 0.45, abs(v));
+
+        float open = smoothstep(-0.04, 0.03, deep);
         vec2 rim = min(vUv, 1.0 - vUv);
         float edge = mix(0.93, 1.0, smoothstep(0.0, 0.05, min(rim.x, rim.y)));
         float foam = mix(c.b, 0.25 * (w.b + a.b + n.b + s.b), 0.06) * mix(0.984, 0.9915, smoothstep(0.1, 0.7, c.b)) + churned * (1.0 - smoothstep(0.7, 1.0, c.b));

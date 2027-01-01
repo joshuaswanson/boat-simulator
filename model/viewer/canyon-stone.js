@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { FALLS, TILE } from './canyon-land.js'
 import { SHADED, shades } from './canyon-beds.js'
 import { NOISE, ROCK_GLSL } from './canyon-noise.js'
+import { RIVER_GLSL, boatWater } from './canyon-wash.js'
 
 /** walls nearer than `uNearer` are lowered to the height of the bank as far as `uOpened` says, where they would hide the boat */
 export const sight = { uOpened: { value: 0 }, uNearer: { value: 0 } }
@@ -14,7 +15,7 @@ const DROP = (FALLS / TILE).toFixed(6), NEAR = 3.4, FAR = 14
 export function sandstone() {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.95 })
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, NOISE, sight, scans, { uShades: shades })
+    Object.assign(shader.uniforms, NOISE, boatWater, sight, scans, { uShades: shades })
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
       varying vec3 vRock; varying vec2 vStrata; varying float vStands;
       uniform float uOpened, uNearer;
@@ -45,6 +46,7 @@ export function sandstone() {
       varying vec3 vRock; varying vec2 vStrata; varying float vStands;
       uniform sampler2D uNearHue, uNearForm, uFarHue, uFarForm, uShades;
       ${ROCK_GLSL}
+      ${RIVER_GLSL}
       vec3 lean_; float wet_;
       float toss_(float k) { return fract(sin(k * 91.17) * 4375.85); }
       /** each course of the scan is shifted along the one below, so that it never stacks up in a pattern */
@@ -55,6 +57,10 @@ export function sandstone() {
         form = textureGrad(forms, q, dx, dy).rgb;
       }`).replace('#include <color_fragment>', `
       if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vStands) discard;
+      vec2 off_ = onRiver_(outFrom_(vRock.xz, 1.3));
+      vec4 runs_ = texture2D(uRiver, off_), leans_ = texture2D(uLean, off_);
+      float over_ = vRock.y - runs_.z - leans_.w;
+      if (over_ < -1.5) { gl_FragColor = vec4(0.055, 0.040, 0.022, 1.0); return; }
       vec3 N = inverseTransformDirection(normalize(vNormal), viewMatrix);
       float away = length(vViewPosition), turned = smoothstep(0.35, 0.65, abs(N.x) / (abs(N.x) + abs(N.z) + 1e-4)), level_ = smoothstep(0.62, 0.86, N.y), wobble = n_(vRock * 0.23) - 0.5;
       #ifdef USE_INSTANCING
@@ -70,7 +76,10 @@ export function sandstone() {
       vec3 hf, ff;
       he = texture2D(uFarHue, flat_ / 4.3).rgb; fe = texture2D(uFarForm, flat_ / 4.3).rgb;
       hf = texture2D(uFarHue, other_ / 9.7).rgb; ff = texture2D(uFarForm, other_ / 9.7).rgb;
-      float which = smoothstep(0.35, 0.65, n_(vRock * 0.19 + 4.0)) * 0.7;
+      float washed = 1.0 - smoothstep(3.6, 5.2, vRock.y);
+      level_ *= 1.0 - 0.72 * washed;
+      he = mix(he, texture2D(uNearHue, other_ / 2.9).rgb, washed); fe = mix(fe, texture2D(uNearForm, other_ / 2.9).rgb, washed);
+      float which = (1.0 - washed) * smoothstep(0.35, 0.65, n_(vRock * 0.19 + 4.0)) * 0.7;
       he = mix(he, hf, which); fe = mix(fe, ff, which);
       vec3 closeHue = mix(ha, hb, turned), closeForm = mix(fa, fb, turned), farHue = mix(hc, hd, turned), farForm = mix(fc, fd, turned);
       float grit = closeForm.b, hollow = clamp(vStrata.y, -1.0, 1.0);
@@ -84,16 +93,20 @@ export function sandstone() {
       float streaks = 0.55 * n_(vec3(along * 1.1, run * 0.030, 3.0)) + 0.30 * n_(vec3(along * 3.7, run * 0.05, 9.0)) + 0.15 * n_(vec3(along * 9.1, run * 0.09, 14.0)), varnish = smoothstep(0.50, 0.70, streaks + 0.62 * (n_(vec3(along * 0.055, run * 0.045, 21.0)) - 0.56) + 0.14 * (farForm.b - 0.5)) * (1.0 - smoothstep(0.15, 0.55, N.y));
       hue = mix(hue, vec3(0.060, 0.042, 0.038) * (0.6 + 0.9 * closeHue.g), 0.62 * varnish);
       vec3 dust = mix(vec3(0.36, 0.175, 0.095), vec3(0.45, 0.27, 0.17), n_(vRock * 0.6)) * (0.45 + 1.1 * he.g) * mix(0.72, 1.06, smoothstep(0.1, 0.6, fe.b)) * mix(0.75, 1.15, n_(vRock * 1.7)) * (0.82 + 0.36 * n_(vRock * 31.0));
+      dust = mix(dust, mix(vec3(0.15, 0.108, 0.08), vec3(0.34, 0.245, 0.18), fe.b) * (0.25 + 1.5 * he.g), washed);
       hue = mix(hue, dust, level_ * 0.85);
       hue = mix(hue, mix(vec3(0.16, 0.115, 0.085), vec3(0.31, 0.235, 0.175), grit) * (0.5 + closeHue.g), 0.62 * (1.0 - smoothstep(1.8, 4.6, vRock.y + 0.8 * wobble)));
-      wet_ = 1.0 - smoothstep(0.35, 1.5, vRock.y + 0.7 * grit);
-      hue *= 1.0 - 0.52 * wet_;
+      float throws_ = (0.10 + 0.09 * min(length(runs_.xy), 5.0) + 0.85 * leans_.z) * (0.35 + 1.3 * n_(vec3(vRock.x * 0.8, vRock.z * 0.8, 40.0))), ragged = over_ + 0.22 * (grit - 0.5) + 0.16 * (n_(vRock * 5.0) - 0.5);
+      wet_ = 1.0 - smoothstep(0.75 * throws_, 1.15 * throws_ + 0.05, ragged);
+      float damp_ = 1.0 - smoothstep(throws_, 2.2 * throws_ + 0.35, ragged), slime = (1.0 - smoothstep(0.0, 0.16 + 0.35 * throws_, ragged)) * smoothstep(0.25, 0.6, n_(vRock * 1.3));
+      hue = mix(hue, vec3(0.050, 0.052, 0.026) * (0.5 + closeHue.g), 0.5 * slime);
+      hue *= (1.0 - 0.50 * wet_) * (1.0 - 0.22 * damp_);
       hue *= mix(1.0, smoothstep(0.05, 0.55, grit), 0.55 * flatness) * mix(1.0, smoothstep(0.02, 0.45, farForm.b), 0.55 * flatness);
       hue *= 1.0 - 0.42 * max(hollow, 0.0) + 0.14 * max(-hollow, 0.0);
       hue *= 1.0 - 0.40 * smoothstep(0.05, 0.7, -N.y);
       diffuseColor.rgb = mix(vec3(dot(hue, vec3(0.3, 0.5, 0.2))), hue, 0.90);
       vec3 across_ = mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), turned);
-      vec2 small = (closeForm.rg * 2.0 - 1.0) * mix(1.25, 0.8, smoothstep(10.0, 80.0, away)), big = farForm.rg * 2.0 - 1.0, top = (fe.rg * 2.0 - 1.0) * 0.5 * (1.0 - smoothstep(25.0, 90.0, away));
+      vec2 small = (closeForm.rg * 2.0 - 1.0) * mix(1.25, 0.8, smoothstep(10.0, 80.0, away)), big = farForm.rg * 2.0 - 1.0, top = (fe.rg * 2.0 - 1.0) * mix(0.5, 1.2, washed) * (1.0 - smoothstep(25.0, 90.0, away));
       lean_ = mix(across_ * (small.x + 1.0 * big.x) + vec3(0.0, 1.0, 0.0) * (small.y + 1.0 * big.y), vec3(top.x, 0.0, top.y), level_);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, 0.8 * wet_);')
       .replace('#include <normal_fragment_maps>', `

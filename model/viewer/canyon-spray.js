@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { bedAt, centre, currentAt, datum, surfaceAt } from './canyon-land.js'
+import { TILE, bankAt, bedAt, centre, currentAt, datum, level, surfaceAt } from './canyon-land.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils, flow = new THREE.Vector2(), at = new THREE.Vector3(), goes = new THREE.Vector3()
 /** how violently the water is thrown about at a place, from 0 in a pool to 1 in a hole */
@@ -10,6 +10,37 @@ export function tumultAt(x, z) {
 }
 
 const TRIES = 2600, REACH = 42
+const shores = new Map()
+/** how far from the middle of the river its bank comes out of the water */
+function shoreAt(x, side) {
+  const k = Math.round(x), key = `${Math.round(8 * level.value)} ${side} ${k - TILE * Math.floor(k / TILE)}`
+  if (!shores.has(key)) { let off = 5; while (off < 22 && bankAt(k, centre(k) + side * off) < 0) off += 0.2; shores.set(key, off) }
+  return shores.get(key)
+}
+const SURGES = 9
+/** the river heaves itself against its banks, and each surge bursts where it meets the stone */
+export function createSurges({ spray, drift }) {
+  const surges = []
+  return {
+    update(dt, here) {
+      for (let owed = SURGES * dt * 4; owed > Math.random(); owed--) {
+        const x = here.x + REACH * (2 * Math.random() - 1), side = Math.random() < 0.5 ? -1 : 1, z = centre(x) + side * (shoreAt(x, side) - 1.2), wild = Math.max(tumultAt(x, z), 0.20 * flow.length() - 0.2)
+        if (wild > 0.25 && Math.random() < wild) surges.push({ x, side, wild: Math.min(wild, 1), left: 0.18 + 0.25 * Math.random(), runs: 0.5 * flow.x, wide: 0.5 + 1.2 * Math.random() })
+      }
+      for (let k = surges.length; k--;) {
+        const surge = surges[k], { side, wild } = surge
+        for (let owed = 190 * wild * dt; owed > Math.random(); owed--) {
+          const x = surge.x + surge.wide * (Math.random() - 0.5), z = centre(x) + side * (shoreAt(x, side) - 0.12), kind = Math.random(), strong = wild * (0.4 + 0.8 * Math.random())
+          at.set(x - here.x, surfaceAt(x, z - side) - datum(here.x) + 0.04, z - here.y)
+          goes.set(surge.runs + 0.9 * (Math.random() - 0.5) - drift.x, 0.8 + 2.3 * strong, -side * (0.2 + 1.1 * Math.random() * strong) - drift.y)
+          spray.emit(at, goes, 0.45, kind < 0.68 ? 'drop' : kind < 0.92 ? 'sheet' : 'spatter', kind < 0.68 ? 0.4 + 0.5 * Math.random() : 0.4 + 0.5 * wild * Math.random())
+        }
+        surge.x += surge.runs * dt
+        if ((surge.left -= dt) < 0) surges.splice(k, 1)
+      }
+    },
+  }
+}
 /** the water throws itself up where it breaks */
 export function createSplashes({ spray, drift }) {
   let owed = 0

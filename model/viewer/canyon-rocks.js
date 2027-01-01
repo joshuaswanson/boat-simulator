@@ -56,6 +56,7 @@ export function createRocks(land, material) {
   }))
   const matrix = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), tip = new THREE.Euler(), last = new THREE.Vector2(Infinity, Infinity)
   return {
+    meshes: meshes.flat(),
     /** (x, z) is where they are seen from, and `lap` the tile the land is drawn from */
     settle(x, z, lap) {
       if (Math.hypot(x - last.x, z - last.y) < MOVED) return

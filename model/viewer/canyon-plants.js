@@ -79,7 +79,7 @@ export function createPlants(land, sight) {
   }
   const last = new THREE.Vector2(Infinity, Infinity), matrix = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   return {
-    many: all.length,
+    meshes, many: all.length,
     settle(x, z, lap, dt) {
       time.value += dt
       if (Math.hypot(x - last.x, z - last.y) < MOVED) return

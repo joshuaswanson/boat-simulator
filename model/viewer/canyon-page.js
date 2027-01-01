@@ -3,9 +3,10 @@ import { sail } from './inland.js'
 import { river } from './sea.js'
 import { TILE, bankAt, bedAt, centre, currentAt, datum, groundAt, level, nearest, rocks, surfaceAt } from './canyon-land.js'
 import { createCanyon, sight, SUNWARD } from './canyon.js'
+import { daylight } from './weather.js'
 import { createCrashes } from './canyon-crash.js'
 import { createRoar } from './canyon-sounds.js'
-import { createSplashes, tumultAt } from './canyon-spray.js'
+import { createHullSpray, createSplashes, tumultAt } from './canyon-spray.js'
 
 const { clamp, lerp } = THREE.MathUtils
 const FIRM = {}, place = new THREE.Vector2()
@@ -98,10 +99,13 @@ sail({
   worsen: (dt, name, vessel) => crashes?.worsen(dt, name, vessel),
   mended: shape => crashes?.mended(shape),
   async build({ renderer, scene, sound, spray, drift }) {
-    const canyon = createCanyon({ renderer, scene, place }), roar = createRoar(sound), splashes = createSplashes({ spray, drift })
+    const canyon = createCanyon({ renderer, scene, place }), roar = createRoar(sound), splashes = createSplashes({ spray, drift }), thrown = createHullSpray({ spray, drift }), { fit, update } = canyon
     crashes = createCrashes(sound)
+    daylight.uDaylight.value = 1.75
     return Object.assign(canyon, {
       crashes, splashes,
+      fit(hull, shape) { fit(hull, shape); thrown.fit(hull, shape) },
+      update(dt, here, ahead, boat, toBoat) { update(dt, here, ahead, boat, toBoat); thrown.update(dt, here, toBoat) },
       listen(dt, hush, here) {
         splashes.update(dt, here)
         let about = 0

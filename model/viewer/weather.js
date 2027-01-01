@@ -45,6 +45,8 @@ const KINDS = {
 
 /** 1 where spray settles softly onto smooth water instead of being cut off by it */
 export const settling = { uSettling: { value: 0 } }
+/** how brightly the day lights the spray, 1 being under storm cloud */
+export const daylight = { uDaylight: { value: 1 } }
 export const shelter = { uToShelter: { value: new THREE.Matrix4() }, uShelter: { value: new THREE.Vector4() } }
 export const INDOORS = {
   vertex: 'uniform mat4 uToShelter; varying vec3 vSheltered;',
@@ -88,7 +90,7 @@ export function createSpray(drift, capacity = 22000) {
     geometry.setAttribute(name, a)
     return a
   })
-  const uniforms = { uTorn: { value: tornWater() }, uPixel: { value: 0.001 }, ...settling, ...shelter, ...bulwarks }
+  const uniforms = { uTorn: { value: tornWater() }, uPixel: { value: 0.001 }, ...settling, ...daylight, ...shelter, ...bulwarks }
   const mesh = new THREE.Mesh(geometry, hazed(new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
@@ -130,7 +132,7 @@ export function createSpray(drift, capacity = 22000) {
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D uTorn;
-      uniform float uSettling;
+      uniform float uSettling, uDaylight;
       varying vec2 vUv, vAbove;
       varying vec3 vLook;
       varying float vFade;
@@ -185,7 +187,7 @@ export function createSpray(drift, capacity = 22000) {
         alpha *= vFade * mix(1.0, smoothstep(0.0, vAbove.y, vAbove.x), uSettling);
         if (alpha < 0.003) discard;
         if (kind > 0.5) { water *= mix(vec3(1.0), vec3(0.62, 0.55, 0.43), uSettling); alpha *= 1.0 - 0.35 * uSettling; }
-        gl_FragColor = vec4(water, alpha);
+        gl_FragColor = vec4(water * uDaylight, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

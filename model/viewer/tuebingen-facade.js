@@ -5,6 +5,11 @@ import { DAYLIGHT } from './tuebingen-land.js'
 
 /** how a wall is made, and what else a face may be; `face` is [how long the wall is or what fills an opening, how high its eaves stand, style + a share of its own, kind] */
 export const STYLE = { PLAIN: 0, SHUTTERED: 1, TIMBERED: 2, ASHLAR: 3 }, KIND = { WALL: 0, TILES: 1, FLAT: 2, JOINERY: 3, MASONRY: 4, CONCRETE: 5, ASPHALT: 6 }, WINDOW = -1, DOOR = -2
+/** the colours of shutters; which one a house has lies in the share of its mark that `keyed` gives */
+export const LEAVES = [[0.050, 0.092, 0.060], [0.155, 0.075, 0.050], [0.17, 0.185, 0.185], [0.015, 0.20, 0.17], [0.33, 0.022, 0.025], [0.25, 0.28, 0.18], [0.58, 0.55, 0.48], [0.20, 0.235, 0.25]]
+const KEYS = 31
+export const keyed = (leaf, share) => (Math.floor(share * KEYS) + (leaf + 0.5) / LEAVES.length) / KEYS
+export const leafOf = mark => LEAVES[Math.floor((mark % 1) * KEYS % 1 * LEAVES.length)]
 export const STOREY = { old: 2.7, young: 2.95 }, PITCH = { old: 1.9, young: 2.6 }, SILL = 0.95, GLASS = { half: 0.5, tall: 1.4 }, STAIN = 0.75
 
 const SURFACES = /* glsl */`
@@ -25,6 +30,7 @@ const SURFACES = /* glsl */`
     gloss_ = mix(gloss_, s.b, share);
   }
   /** flat tiles with rounded ends, hung in overlapping rows; each lies a little out of true and was fired its own shade */
+  const vec3 LEAVES[${LEAVES.length}] = vec3[](${LEAVES.map(leaf => `vec3(${leaf.map(v => v.toFixed(3)).join(', ')})`).join(', ')});
   vec3 tiles_(vec3 c, float wide) {
     vec2 tile = vec2(vOn.x / 0.18, vOn.y / 0.155 + 0.10 * (smooth_(vec2(vOn.x * 0.7, vOn.y * 0.3)) - 0.5));
     tile.x += 0.5 * mod(floor(tile.y), 2.0);
@@ -124,7 +130,7 @@ const PAINTED = /* glsl */`
         vec2 d = vec2(abs(in_.x) - ${GLASS.half.toFixed(2)}, abs(in_.y - 0.7) - 0.7);
         float edge = max(d.x, d.y), inside = 1.0 - smoothstep(0.0, soft, edge), frame = 1.0 - smoothstep(0.13, 0.13 + soft, edge), shuttered = step(0.5, style) * step(style, 1.5);
         float shutter = shuttered * (1.0 - smoothstep(0.24, 0.24 + soft, abs(abs(in_.x) - 0.84))) * (1.0 - smoothstep(0.0, soft, d.y)), shade = shuttered * (1.0 - smoothstep(0.24, 0.32, abs(abs(in_.x) - 0.86))) * (1.0 - smoothstep(0.0, 0.10, abs(in_.y - 0.64) - 0.7));
-        vec3 wood = look_(${SCAN.PLANKS}, vec2(in_.y, in_.x) * 0.55 + seed) * 2.0, leaf = fract(seed * 31.0) < 0.5 ? vec3(0.050, 0.092, 0.060) : fract(seed * 31.0) < 0.8 ? vec3(0.155, 0.075, 0.050) : vec3(0.17, 0.185, 0.185);
+        vec3 wood = look_(${SCAN.PLANKS}, vec2(in_.y, in_.x) * 0.55 + seed) * 2.0, leaf = LEAVES[int(fract(seed * ${KEYS}.0) * ${LEAVES.length}.0)];
         float slat = fract(in_.y * 17.0), rail = step(0.19, abs(abs(in_.x) - 0.84)), clear_ = 1.0 - smoothstep(0.02, 0.05, wide_);
         c *= 1.0 - 0.35 * shade * (1.0 - shutter);
         c = mix(c, leaf * mix(vec3(1.0), wood, 0.6) * mix(0.8, mix(0.38 + 0.75 * slat, 1.0, rail), clear_), shutter);

@@ -1,16 +1,14 @@
 import * as THREE from 'three'
 import { chance } from './chance.js'
-import { DOOR, GLASS, KIND, PITCH, SILL, STAIN, STOREY, STYLE, WINDOW, shadowOfFacade } from './tuebingen-facade.js'
+import { DOOR, GLASS, KIND, PITCH, SILL, STAIN, STOREY, STYLE, WINDOW, keyed, leafOf, shadowOfFacade } from './tuebingen-facade.js'
 import { buildings, fromLand, heightAt } from './tuebingen-land.js'
 
-const { hypot, floor, max, min, cos, sin, PI, round, abs } = Math
+const { hypot, floor, max, min, cos, sin, PI, round, abs, atan2 } = Math
 const PLASTERS = [[0.72, 0.66, 0.50], [0.76, 0.73, 0.64], [0.70, 0.59, 0.40], [0.66, 0.50, 0.37], [0.74, 0.69, 0.60], [0.61, 0.63, 0.57], [0.72, 0.57, 0.46], [0.78, 0.75, 0.69], [0.64, 0.57, 0.45], [0.57, 0.44, 0.36]]
-const FRONT = [[0.74, 0.70, 0.60], [0.73, 0.52, 0.25], [0.77, 0.75, 0.69], [0.55, 0.62, 0.67], [0.77, 0.64, 0.32], [0.68, 0.43, 0.33], [0.76, 0.73, 0.65], [0.60, 0.66, 0.56], [0.74, 0.58, 0.49], [0.79, 0.69, 0.44]]
-const YELLOW = [0.77, 0.58, 0.27], SANDSTONE = [0.47, 0.39, 0.28], SLATE = [0.085, 0.09, 0.105], BRICK = [0.30, 0.15, 0.10], STONE = [0.56, 0.52, 0.45], ZINC = [0.20, 0.21, 0.21]
-const LEAVES = [[0.05, 0.095, 0.06], [0.16, 0.08, 0.055], [0.17, 0.19, 0.19]]
+const YELLOW = [0.78, 0.61, 0.17], SANDSTONE = [0.47, 0.39, 0.28], SLATE = [0.085, 0.09, 0.105], BRICK = [0.30, 0.15, 0.10], STONE = [0.56, 0.52, 0.45], ZINC = [0.20, 0.21, 0.21]
 const PLOT = 100, FLAT = 0.985, CLOSE = 75, EAVES = 0.45, VERGE = 0.14, THICK = 0.13
 const TOWER = { x: 1113.7, z: 378.7, r: 2.95, eaves: 12.9, tip: 19.6, foot: 1.5 }
-const CHURCH = [1105, 255, 1185, 312], CASTLE = [660, 315, 775, 410], ON_THE_FRONT = [1118, 350, 1262, 372], THE_TOWER = [1100, 366, 1121, 383]
+const CHURCH = [1105, 255, 1185, 312], CASTLE = [660, 315, 775, 410], THE_TOWER = [1100, 366, 1121, 383]
 const within = (x, z, [x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1
 const oldTown = (x, z) => z < 400 && z > 120 && x > 690 && x < 1320
 const normalOf = corners => {
@@ -41,9 +39,16 @@ const ownAxes = (corners, n) => { const [right, up] = axes(n); return { right, u
 export const groundUnder = position => Array.from({ length: position.length / 3 }, (_, k) => heightAt(position[3 * k], position[3 * k + 2]))
 class Shell {
   position = []; normal = []; uv = []; face = []; paint = []; index = []
-  add(corners, n, { face, paint, from }) {
+  add(corners, n, { face, paint, from, about }) {
     const { on } = ownAxes(corners, n), left = min(...on.map(p => p.x)), low = from ?? min(...on.map(p => p.y)), first = this.position.length / 3
-    corners.forEach((p, k) => { this.position.push(...p); this.normal.push(...n); this.uv.push(on[k].x - left, on[k].y - low); this.face.push(...face); this.paint.push(...paint) })
+    corners.forEach((p, k) => { 
+      const turned = about && atan2(p[2] - about.z, p[0] - about.x), facing = about && atan2(n[2], n[0])
+      this.position.push(...p)
+      this.normal.push(...about ? [cos(turned), 0, sin(turned)] : n)
+      this.uv.push(about ? -about.r * (facing + atan2(sin(turned - facing), cos(turned - facing))) : on[k].x - left, on[k].y - low)
+      this.face.push(...face)
+      this.paint.push(...paint)
+    })
     const turning = THREE.ShapeUtils.area(on) < 0
     for (const one of THREE.ShapeUtils.triangulateShape(turning ? on.slice().reverse() : on, [])) for (const k of one) this.index.push(first + (turning ? corners.length - 1 - k : k))
   }
@@ -78,7 +83,7 @@ function opening(shell, at, right, n, { z: mark, paint, shuttered, close, staine
   const { half, tall } = GLASS, edge = half + 0.13
   for (const side of [[-edge, 0, -half, tall], [half, 0, edge, tall], [-edge, tall, edge, tall + 0.13]]) shell.slab(at, right, n, side, 0.085, STONE)
   shell.slab(at, right, n, [-edge - 0.05, -0.11, edge + 0.05, 0], 0.15, STONE)
-  const share = (mark % 1) * 31 % 1, leaf = LEAVES[share < 0.5 ? 0 : share < 0.8 ? 1 : 2]
+  const leaf = leafOf(mark)
   if (shuttered) for (const side of [-1, 1]) for (const [y0, y1] of [[0.02, 0.1], [0.66, 0.74], [1.3, 1.38]]) shell.slab(at, right, n, [side * 0.84 - 0.22, y0, side * 0.84 + 0.22, y1], 0.07, leaf)
 }
 
@@ -129,14 +134,26 @@ function breadthAt(on, x) {
   return high
 }
 
+/** the longest stretch of a roof's edge that no neighbour's roof covers */
+function bare(a, b, n, goesOn) {
+  const along = plus(b, a, -1), long = hypot(...along), out = crossed(along.map(v => v / long), n), many = Math.ceil(long / 0.3)
+  let best = [0, 0], since = 0
+  for (let k = 0; k < many; k++) {
+    const at = plus(a, along, (k + 0.5) / many)
+    if ([0.25, 0.8, 1.6].some(back => goesOn(plus(at, out, -back), true))) since = k + 1
+    else if (k + 1 - since > best[1] - best[0]) best = [since, k + 1]
+  }
+  return best.map(k => plus(a, along, k / many))
+}
+
 /** tiles that reach out over the walls, with their edge and underside */
 function overhang(shell, corners, n, walls, look, goesOn) {
-  corners.forEach((a, k) => {
-    const b = corners[(k + 1) % corners.length], along = plus(b, a, -1), long = hypot(...along)
+  corners.forEach((from, k) => {
+    const [a, b] = bare(from, corners[(k + 1) % corners.length], n, goesOn), along = plus(b, a, -1), long = hypot(...along)
     if (long < 0.6) return
     const way = along.map(v => v / long), out = crossed(way, n), middle = plus(a, along, 0.5)
     const over = walls.some(({ n: m, corners: on, low, high }) => dot(out, m) > 0.25 && abs(dot(plus(middle, on[0], -1), m)) < 0.12 && middle[0] > low[0] - 0.1 && middle[0] < high[0] + 0.1 && middle[2] > low[2] - 0.1 && middle[2] < high[2] + 0.1 && middle[1] > high[1] - (abs(way[1]) > 0.1 ? 30 : 0.6))
-    if (!over || goesOn(plus(middle, out, 0.35)) || [0.25, 0.8, 1.6].some(back => goesOn(plus(middle, out, -back), true))) return
+    if (!over || goesOn(plus(middle, out, 0.35))) return
     const far = abs(way[1]) < 0.1 ? EAVES : VERGE, c = plus(b, out, far), d = plus(a, out, far), under = p => [p[0], p[1] - THICK, p[2]], wood = { face: [0, 0, 0, KIND.JOINERY], paint: [0.34, 0.27, 0.19] }, level = hypot(out[0], out[2]) || 1, side = [out[0] / level, 0, out[2] / level]
     shell.add([a, d, c, b], n, look)
     shell.add([under(d), under(c), c, d], side, { ...wood, paint: far === EAVES ? ZINC : [0.30, 0.23, 0.16] })
@@ -226,6 +243,50 @@ function roofsAbove(houses) {
   })
 }
 
+const GREEN = 0, BROWN = 1, GREY = 2, TEAL = 3, RED = 4, SAGE = 5, PALE = 6, SLATY = 7, SPIRE = 50, SAME = 1.2
+/** the houses anyone knows from photographs of the river front, from the Neckarbrücke to the tower, then those behind and those to the east: the middle of each, how it is built, its plaster and its shutters */
+const KNOWN = [
+  [1270.2, 357.4, STYLE.PLAIN, [0.72, 0.72, 0.690]], [1257.2, 358.1, STYLE.PLAIN, [0.58, 0.54, 0.430]], [1264.0, 351.4, STYLE.PLAIN, [0.72, 0.70, 0.640]],
+  [1257.2, 349.0, STYLE.TIMBERED, [0.74, 0.67, 0.500], BROWN], [1249.3, 348.4, STYLE.SHUTTERED, [0.42, 0.61, 0.470], TEAL], [1241.8, 347.0, STYLE.SHUTTERED, [0.78, 0.55, 0.095], RED],
+  [1234.3, 346.6, STYLE.SHUTTERED, [0.74, 0.41, 0.280], SLATY], [1228.3, 345.9, STYLE.SHUTTERED, [0.78, 0.75, 0.660], RED], [1218.3, 345.0, STYLE.SHUTTERED, [0.69, 0.63, 0.430], SAGE],
+  [1207.2, 341.4, STYLE.SHUTTERED, [0.47, 0.30, 0.105], BROWN], [1200.1, 339.4, STYLE.SHUTTERED, [0.47, 0.30, 0.105], BROWN], [1193.1, 343.8, STYLE.SHUTTERED, [0.62, 0.60, 0.530], BROWN],
+  [1189.4, 347.2, STYLE.PLAIN, [0.62, 0.60, 0.530]], [1179.4, 342.5, STYLE.SHUTTERED, [0.74, 0.33, 0.045], GREEN], [1174.0, 346.6, STYLE.SHUTTERED, [0.77, 0.63, 0.270], GREEN],
+  [1161.7, 347.6, STYLE.SHUTTERED, [0.60, 0.57, 0.490], GREY], [1150.3, 351.6, STYLE.SHUTTERED, [0.77, 0.73, 0.610], RED], [1137.9, 354.0, STYLE.PLAIN, [0.74, 0.69, 0.550]],
+  [1129.8, 356.1, STYLE.SHUTTERED, [0.74, 0.65, 0.410], PALE], [1132.3, 363.9, STYLE.PLAIN, [0.62, 0.58, 0.480]], [1118.4, 362.2, STYLE.SHUTTERED, [0.70, 0.71, 0.360], GREEN],
+  [1109.3, 364.6, STYLE.PLAIN, [0.74, 0.55, 0.490]], [1111.3, 374.4, STYLE.SHUTTERED, [0.78, 0.61, 0.170], PALE], [1097.8, 370.4, STYLE.SHUTTERED, [0.76, 0.71, 0.560], GREY],
+  [1090.0, 349.0, STYLE.SHUTTERED, [0.76, 0.71, 0.560], GREY], [1054.0, 360.5, STYLE.SHUTTERED, [0.40, 0.15, 0.120], PALE], [1112.8, 330.2, STYLE.PLAIN, [0.76, 0.59, 0.220]],
+  [1340.0, 376.2, STYLE.PLAIN, [0.56, 0.60, 0.570]], [1333.2, 344.1, STYLE.PLAIN, [0.77, 0.65, 0.380]], [1360.0, 345.9, STYLE.PLAIN, [0.76, 0.75, 0.710]],
+  [1382.6, 357.6, STYLE.PLAIN, [0.76, 0.75, 0.710]], [1403.5, 365.3, STYLE.PLAIN, [0.76, 0.75, 0.710]], [1426.5, 363.0, STYLE.PLAIN, [0.76, 0.75, 0.710]],
+]
+function known(faces) {
+  const reach = k => { const all = faces.flatMap(([, corners]) => corners.map(p => p[k])); return (min(...all) + max(...all)) / 2 }, x = reach(0), z = reach(2), found = KNOWN.find(([u, v]) => hypot(u - x, v - z) < SAME)
+  return found && { style: found[2], paint: found[3], leaf: found[4] }
+}
+
+/** the strips that a round tower's wall was surveyed as, if the house has one, and the circle they stand on */
+function roundPart(walls) {
+  const strips = walls.filter(({ low, high, n }) => abs(n[1]) < 0.1 && hypot(high[0] - low[0], high[2] - low[2]) < 1.3), at = ({ corners }) => [0, 2].map(k => corners.reduce((sum, p) => sum + p[k] / corners.length, 0)), part = { strips: [] }
+  for (const first of strips) for (const other of strips) {
+    const turn = first.n[0] * other.n[2] - first.n[2] * other.n[0], [a, b] = [at(first), at(other)], r = ((a[0] - b[0]) * other.n[2] - (a[1] - b[1]) * other.n[0]) / turn
+    if (abs(turn) < 0.4 || !(r > 1.5 && r < 8)) continue
+    const x = a[0] - first.n[0] * r, z = a[1] - first.n[2] * r, around = strips.filter(strip => { const [u, v] = at(strip); const out = hypot(u - x, v - z); return abs(out - r) < 0.25 && (u - x) * strip.n[0] + (v - z) * strip.n[2] > 0.8 * out })
+      .map(strip => { const [u, v] = at(strip); return { ...strip, one: strip, turn: atan2(v - z, u - x) } })
+    if (around.length > part.strips.length) Object.assign(part, { strips: around, x, z, r })
+  }
+  return part.strips.length < 8 ? null : part
+}
+function roundTower(shell, { strips, x, z, r }, { paint, storey, mark }) {
+  const tops = strips.map(({ high }) => high[1]).sort((a, b) => a - b), top = tops[floor(tops.length / 2)], soil = max(...strips.map(({ low, turn }) => max(low[1], heightAt(x + (r + 0.5) * cos(turn), z + (r + 0.5) * sin(turn)))))
+  let last = null
+  for (const { corners, n, high, turn } of strips.sort((p, q) => p.turn - q.turn)) {
+    shell.add(corners, n, { face: [0.5, top - soil, STYLE.PLAIN + mark % 1, KIND.WALL], paint, from: soil, about: { x, z, r } })
+    const u = cos(turn), v = sin(turn)
+    if (last !== null && (turn - last) * r < 2.5) continue
+    last = turn
+    for (let y = soil + SILL; y + GLASS.tall < min(high[1], top) - 0.3; y += storey) opening(shell, [x + (r + 0.01) * u, y, z + (r + 0.01) * v], [v, 0, -u], [u, 0, v], { z: 0.5, paint, shuttered: false, close: true, stained: false })
+  }
+}
+
 /** builds them all and tells what each was made of, in the order of the survey */
 export function createHouses(land, material) {
   const plots = new Map([['the tower', tower()]]), random = chance(1477), looks = [], shadow = shadowOfFacade()
@@ -233,17 +294,19 @@ export function createHouses(land, material) {
   for (const { foot, clay, faces } of houses) {
     const [x, , z] = faces[0][1][0], key = `${floor(x / PLOT)} ${floor(z / PLOT)}`
     if (!plots.has(key)) plots.set(key, new Shell())
-    const shell = plots.get(key), old = oldTown(x, z), front = within(x, z, ON_THE_FRONT), holy = within(x, z, CHURCH) || within(x, z, CASTLE), poets = within(x, z, THE_TOWER), share = 0.999 * random()
-    const style = holy ? STYLE.ASHLAR : poets || !old ? STYLE.PLAIN : !front && random() < 0.3 ? STYLE.TIMBERED : STYLE.SHUTTERED
-    const paint = holy ? SANDSTONE : poets ? YELLOW : front ? FRONT[floor(x / 9.5) % FRONT.length] : PLASTERS[floor(random() * PLASTERS.length)].map(c => c * (0.92 + 0.12 * random()))
+    const shell = plots.get(key), old = oldTown(x, z), holy = within(x, z, CHURCH) || within(x, z, CASTLE), poets = within(x, z, THE_TOWER), one = known(faces), share = keyed(one ? one.leaf ?? GREY : [GREEN, GREEN, GREEN, GREEN, GREEN, BROWN, BROWN, BROWN, GREY, GREY][floor(10 * random())], one ? 0.35 + 0.6 * random() : 0.999 * random())
+    const style = one ? one.style : holy ? STYLE.ASHLAR : poets || !old ? STYLE.PLAIN : random() < 0.3 ? STYLE.TIMBERED : STYLE.SHUTTERED
+    const paint = one ? one.paint : holy ? SANDSTONE : poets ? YELLOW : PLASTERS[floor(random() * PLASTERS.length)].map(c => c * (0.92 + 0.12 * random()))
     const all = faces.map(([roof, corners]) => ({ roof, corners, n: normalOf(corners) })), walls = all.filter(({ roof }) => !roof).map(one => ({ ...one, low: [0, 1, 2].map(k => min(...one.corners.map(p => p[k]))), high: [0, 1, 2].map(k => max(...one.corners.map(p => p[k]))) }))
     const roofs = all.filter(({ roof }) => roof), eaves = min(...roofs.flatMap(({ corners }) => corners.map(p => p[1]))), house = { style, mark: style + share, paint, old, eaves, random, poets, storey: old ? STOREY.old : STOREY.young, soil: foot, walls }
-    for (const { corners, n } of walls.sort((a, b) => a.low[1] - b.low[1])) if (!poets || !corners.every(rounds)) wall(shell, corners, n, house)
-    looks.push({ hue: paint, bare: false, paint: LEAVES[floor(3 * share)], seed: share, decay: 0.4, stone: holy })
+    const round = holy || poets ? null : roundPart(walls)
+    for (const { corners, n } of walls.filter(one => !round?.strips.some(strip => strip.one === one)).sort((a, b) => a.low[1] - b.low[1])) if (!poets || !corners.every(rounds)) wall(shell, corners, n, house)
+    looks.push({ hue: paint, bare: false, paint: leafOf(share), seed: share, decay: 0.4, stone: holy })
+    if (round) roundTower(shell, round, house)
     let smokes = old && !holy ? 2 : 1
     for (const { corners, n } of roofs) {
       if (poets && corners.every(rounds)) continue
-      const flat = n[1] > FLAT, look = { face: [0, 0, share, flat ? KIND.FLAT : KIND.TILES], paint: flat ? clay.map(c => c * 0.6) : fired(clay) }
+      const flat = n[1] > FLAT, look = { face: [0, 0, share, flat ? KIND.FLAT : KIND.TILES], paint: flat ? clay.map(c => c * 0.6) : within(x, z, CHURCH) && corners.every(p => p[1] > SPIRE) ? SLATE : fired(clay) }
       shell.add(corners, n, look)
       if (flat) continue
       overhang(shell, corners, n, walls, look, goesOn)

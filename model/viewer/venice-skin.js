@@ -128,6 +128,24 @@ export async function createSkin(renderer, ground) {
           float pleat = 1.0 - abs(2.0 * smooth_(vec2(lean * 3.1, at.y * 0.30 + 7.0)) - 1.0), crease = 1.0 - abs(2.0 * smooth_(vec2(lean * 8.3 + 0.5 * at.y, at.y * 0.45 + 31.0)) - 1.0), across = 1.0 - abs(2.0 * smooth_(vec2(at.x * 0.55 + 9.0, at.y * 5.5)) - 1.0);
           return 0.013 * pleat * pleat * pleat * (0.35 + 0.65 * side_) + 0.0048 * pow(crease, 5.0) + 0.0030 * pow(across, 6.0) * (1.0 - side_) + 0.0015 * smooth_(at * vec2(19.0, 13.0)) + 0.0045 * smooth_(vec2(at.x * 23.0, at.y * 1.5)) * smoothstep(0.24, 0.05, hem);
         }
+        /** what lies behind a wall is seen only through a hole that was broken in it, never through the doors and windows beside that */
+        bool seenThrough_(vec3 toEye) {
+          for (int i = 0; i < uBitten; i++) {
+            vec4 o_ = uDrawnOut[i];
+            vec3 d_ = vLand - uBites[i].xyz;
+            d_.xz -= ${TILE}.0 * floor(d_.xz / ${TILE}.0 + 0.5);
+            float behind_ = -dot(d_.xz, o_.xy), nears_ = dot(toEye.xz, o_.xy), round_ = uBites[i].w;
+            if (round_ <= 0.0 || behind_ > 7.0) continue;
+            for (int k = -1; k <= 1; k++) {
+              float far_ = nears_ > 1e-4 ? max(behind_ + 0.22 * float(k), 0.0) / nears_ : 0.0;
+              if (far_ > 1.0) far_ = 0.0;
+              vec3 land_ = vLand + toEye * far_, q_ = d_ + toEye * far_;
+              q_ = vec3((q_.x * o_.y - q_.z * o_.x) / o_.z, q_.y / o_.w, 0.0);
+              if (length(q_) / round_ + mix(0.20, 0.62, min(round_, 1.0)) * (smooth_(vec2(land_.x + land_.z, land_.y) * 1.9 / sqrt(round_) + 17.0) - 0.42) < 1.10) return true;
+            }
+          }
+          return false;
+        }
         void feel_(float layer, vec2 at, float strength, float share) {
           vec3 s = texture(uSlopes, vec3(at, layer)).rgb;
           slope_ = mix(slope_, vec3((s.xy * 2.0 - 1.0) * strength, 0.0), share);
@@ -135,14 +153,14 @@ export async function createSkin(renderer, ground) {
         }`)
       .replace('#include <color_fragment>', /* glsl */`
         int kind = int(vMade.x + 0.5), mark = int(vMade.w + 0.5);
-        bool afloat = kind != 9 && (mark == 1 || mark == 9 || mark >= 11);
+        bool afloat = kind != 9 && (mark == 1 || mark == 9 || mark == 11 || mark == 12);
         float scar_ = 9.0, bared_ = 9.0, chipped_ = 9.0, loose_ = 0.5;
         float seed = vMade.y, high = vLand.y, over = afloat ? high : high - uLevel, far = length(vViewPosition);
         vec2 at = vUv_ + vec2(seed * 97.0, 0.0), place = mod(vLand.xz, ${TILE}.0);
         vec3 out_ = normalize(vOut);
         vec2 where_ = vec2(abs(out_.x) > abs(out_.z) ? place.y : place.x, high);
         if (vGone > 0.0 && high > ${QUAY.toFixed(1)} + 0.001 && vGone * 1.01 > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
-        if (uBitten + uFell > 0 && !afloat && mark != 10) {
+        if (uBitten + uFell > 0 && !afloat && mark != 10 && mark != 13) {
           vec2 course_ = at / vec2(0.27, 0.075);
           course_.x += 0.5 * mod(floor(course_.y), 2.0);
           loose_ = kind <= 1 ? 0.65 * hash_(floor(course_)) + 0.35 * smooth_(vLand.xy * 1.7 + vLand.z * 1.7) : 0.6 * smooth_(vLand.xz * 3.1 + vLand.y * 2.3) + 0.4 * smooth_(vLand.xy * 9.0 + vLand.z * 9.0);
@@ -163,6 +181,7 @@ export async function createSkin(renderer, ground) {
             if (abs(dot(d_, n_)) < uFallenSize[i].x + 0.5 * (loose_ - 0.5) && abs(d_.y * n_.x - d_.x * n_.y) < uFallenSize[i].y && high > uFallenSize[i].z) discard;
           }
         }
+        if (mark == 13 && !seenThrough_((vec4(vViewPosition, 0.0) * viewMatrix).xyz)) discard;
         slope_ = vec3(0.0); gloss_ = 0.9; metal_ = 0.0; bump_ = 0.0; glass_ = 0.0; back_ = vec3(0.0);
         vec3 c = vTint.rgb;
         float grime = cloudy_(where_ * vec2(0.55, 0.38) + seed * 31.0);
@@ -321,7 +340,7 @@ export async function createSkin(renderer, ground) {
         }
         if (chipped_ < 1.0) c = loose_ < 0.34 ? c * 0.20 : mix(c, vec3(0.60, 0.33, 0.22), 0.45) * (0.55 + 0.75 * smooth_(where_ * 23.0));
         if (scar_ < 1.5) c *= mix(0.62, 1.0, smoothstep(1.0, 1.10, scar_)) * mix(1.0, 0.80, step(abs(smooth_(where_ * 2.3 + 5.0) - 0.5), 0.012) * step(1.1, scar_));
-        if (kind <= 5 && high < 1.4 && !afloat && mark != 10) {
+        if (kind <= 5 && high < 1.4 && !afloat && mark != 10 && mark != 13) {
           float ragged = 0.42 * cloudy_(where_ * vec2(1.7, 2.4) + 15.0) + 0.16 * smooth_(where_ * 11.0), tide = smoothstep(0.66, 0.50, high - ragged + 0.18), slime = smoothstep(0.50, 0.12, high - ragged + 0.18), weedy = smooth_(where_ * vec2(26.0, 7.0));
           c = mix(c, c * 0.30 + vec3(0.016, 0.019, 0.010), 0.85 * tide);
           c = mix(c, mix(vec3(0.030, 0.046, 0.012), vec3(0.085, 0.125, 0.026), weedy * smoothstep(-0.7, 0.35, high)), slime * (0.62 + 0.38 * weedy));

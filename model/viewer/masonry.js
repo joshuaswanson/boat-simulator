@@ -17,7 +17,7 @@ export function plots(tile) {
 }
 
 /** what else the shader is told of a piece */
-export const AFLOAT = 1, SPIRAL_WHITE = 2, SPIRAL_GOLD = 3, IVY = 4, BROADLEAF = 5, PETALS = 6, COURSED = 7, STACKED = 8, COVER = 9, EXPOSED = 10, HUED = 11, VARNISHED = 12
+export const AFLOAT = 1, SPIRAL_WHITE = 2, SPIRAL_GOLD = 3, IVY = 4, BROADLEAF = 5, PETALS = 6, COURSED = 7, STACKED = 8, COVER = 9, EXPOSED = 10, HUED = 11, VARNISHED = 12, WITHIN = 13
 const { cos, sin, PI, hypot } = Math
 
 /** graphics hardware reads vertices in steps of four bytes */

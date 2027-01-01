@@ -17,6 +17,9 @@ export const SUNWARD = new THREE.Vector3(-0.42, 0.62, 0.66).normalize()
 const LOWEST = -4, STEP = 0.002, WALLED_IN = 30
 const high = Float32Array.from({ length: WIDE * DEEP }, (_, o) => (sheet.data[4 * o] * 256 + sheet.data[4 * o + 1]) * STEP + LOWEST), shore = Float32Array.from({ length: WIDE * DEEP }, (_, o) => sheet.data[4 * o + 2] / 4 - 32)
 const { floor, hypot, max, min } = Math
+/** the street lies open in front of the white house at the end of Mühlstraße's arcaded wall, where the survey lets the hill run down over it: [x, z, x, z, height] */
+const CLEARED = [1293, 329, 1303, 344, 8.5]
+for (let j = CLEARED[1]; j < CLEARED[3]; j++) for (let i = CLEARED[0]; i < CLEARED[2]; i++) high[j * WIDE + i] = min(high[j * WIDE + i], CLEARED[4])
 
 function between(field, x, z) {
   const u = min(max(x - 0.5, 0), WIDE - 1.001), v = min(max(z - 0.5, 0), DEEP - 1.001), i = floor(u), j = floor(v), f = u - i, g = v - j, o = j * WIDE + i

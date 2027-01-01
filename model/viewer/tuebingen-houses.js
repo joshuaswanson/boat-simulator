@@ -8,7 +8,7 @@ const PLASTERS = [[0.72, 0.66, 0.50], [0.76, 0.73, 0.64], [0.70, 0.59, 0.40], [0
 const YELLOW = [0.78, 0.61, 0.17], SANDSTONE = [0.47, 0.39, 0.28], SLATE = [0.085, 0.09, 0.105], BRICK = [0.30, 0.15, 0.10], STONE = [0.56, 0.52, 0.45], ZINC = [0.20, 0.21, 0.21], FRAME = [0.70, 0.68, 0.62], SPANDREL = [0.30, 0.29, 0.31], WHITE = [0.70, 0.69, 0.64], UNLIT = [0.03, 0.028, 0.025]
 const PLOT = 100, FLAT = 0.985, CLOSE = 75, EAVES = 0.45, VERGE = 0.14, THICK = 0.13
 const TOWER = { x: 1113.7, z: 378.7, r: 2.95, eaves: 12.9, tip: 19.6, foot: 1.5 }
-const CHURCH = [1105, 255, 1185, 312], CASTLE = [660, 315, 775, 410], THE_TOWER = [1100, 366, 1121, 383]
+const CASTLE_WALLS = [0.62, 0.56, 0.45], CHURCH = [1105, 255, 1185, 312], CASTLE = [660, 315, 775, 410], THE_TOWER = [1100, 366, 1121, 383]
 const within = (x, z, [x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1
 const oldTown = (x, z) => z < 400 && z > 120 && x > 690 && x < 1320
 const normalOf = corners => {
@@ -136,6 +136,38 @@ function breadthOf(on, low, high) {
 const rounds = ([x, , z]) => hypot(x - TOWER.x, z - TOWER.z) < TOWER.r + 0.25
 const besideTheTower = ([x, , z]) => hypot(x - TOWER.x, z - TOWER.z) < TOWER.r + 1.1
 
+/** the low block beside the tower carries a terrace instead of a roof and has dark windows without shutters */
+const TERRACED = { at: [1257.2, 358.1], top: 13 }, TERRACED_ROWS = [{ y: 5.45, wide: 0.85, tall: 1.25 }, { y: 7.95, wide: 0.85, tall: 1.3 }, { y: 10.85, wide: 0.95, tall: 1.6 }]
+/** the houses with shops at street level: where each stands and which way the shops look */
+const SHOPPING = [[1262.5, 328, 1, 0], [1262.5, 328, 0, 1], [1275.5, 328.5, 1, 0], [1275.5, 328.5, 0, 1], [1292, 286, -1, 0], [1288, 265.5, -1, 0], [1285, 248, -1, 0], [1309, 342.5, 0, 1], [1299.0, 330.8, -1, 0], [1299.0, 330.8, 0, 1]], SHOP = { bay: 3.4, pier: 0.55, sill: 0.4, tall: 2.15 }, LINTEL = [0.10, 0.10, 0.105]
+function shopfront(shell, place, right, n, from, to, soil) {
+  const many = max(round((to - from) / SHOP.bay), 1), bay = (to - from) / many, glass = bay - SHOP.pier
+  for (let k = 0; k < many; k++) {
+    const middle = from + (k + 0.5) * bay, door = k === floor(many / 2)
+    glazing(shell, place(middle, soil + (door ? 0.04 : SHOP.sill)), right, n, glass, SHOP.tall + (door ? SHOP.sill - 0.04 : 0), 0.05)
+    shell.slab(place(middle, soil + SHOP.sill + SHOP.tall), right, n, [-glass / 2 - 0.06, 0, glass / 2 + 0.06, 0.34], 0.14, LINTEL)
+    if (!door) shell.slab(place(middle, soil + SHOP.sill), right, n, [-glass / 2 - 0.06, -0.07, glass / 2 + 0.06, 0], 0.12, STONE)
+  }
+}
+/** the white house where the arcaded wall ends: the survey holds only its lowest floor */
+const PAVILION = { at: [1299.0, 330.8], surveyed: 11.5, top: 13.6, glass: 17.4, back: 1301.8, front: 1296.2, from: 331.7, to: 337.5 }
+function glassStorey(shell) {
+  const { top, glass, back, front, from, to } = PAVILION, deep = back - front, half = (to - from) / 2, middle = (from + to) / 2, tall = glass - top
+  const west = [[0, 0, 1], [-1, 0, 0]], south = [[1, 0, 0], [0, 0, 1]]
+  shell.slab([back, top, middle], ...west, [-half, 0, half, tall], deep, UNLIT)
+  for (let k = 0; k < 3; k++) glazing(shell, [front, top + 0.1, from + (k + 0.5) * 2 * half / 3], ...west, 2 * half / 3 - 0.08, tall - 0.2)
+  for (let k = 0; k < 3; k++) glazing(shell, [front + (k + 0.5) * deep / 3, top + 0.1, to], ...south, deep / 3 - 0.08, tall - 0.2)
+  shell.slab([back + 0.3, glass, middle], ...west, [-half - 0.6, 0, half + 0.6, 0.28], deep + 1.1, WHITE)
+  shell.slab([back + 0.1, top, middle], ...west, [-half - 0.5, -0.02, half + 0.55, 0.1], deep + 0.65, WHITE)
+}
+/** the way out onto the roof terrace beside the white tower, from the timbered house behind it */
+const WAY_OUT = { x: 1257.2, z: 355.5, y: TERRACED.top + 0.05, half: [4.8, 1.1], wide: 1.5, tall: 2.15 }
+const behindTheTerrace = ([x, , z], n) => n[2] > 0.9 && abs(x - WAY_OUT.x) < WAY_OUT.half[0] && abs(z - WAY_OUT.z) < WAY_OUT.half[1]
+function wayOut(shell, place, right, n) {
+  const at = [place[0] + right[0] * (WAY_OUT.x - place[0]) / right[0], WAY_OUT.y, place[2] + right[2] * (WAY_OUT.x - place[0]) / right[0]], half = WAY_OUT.wide / 2
+  glazing(shell, at, right, n, WAY_OUT.wide, WAY_OUT.tall, 0.05)
+  for (const side of [[-half - 0.12, 0, -half, WAY_OUT.tall + 0.12], [half, 0, half + 0.12, WAY_OUT.tall + 0.12], [-half, WAY_OUT.tall, half, WAY_OUT.tall + 0.12], [-half - 0.12, -0.08, half + 0.12, 0]]) shell.slab(at, right, n, side, 0.1, FRAME)
+}
 function wall(shell, corners, n, house) {
   const { right, on } = ownAxes(corners, n), left = min(...on.map(p => p.x)), long = max(...on.map(p => p.x)) - left, low = min(...on.map(p => p.y)), top = max(...on.map(p => p.y))
   const feet = corners.filter((_, k) => on[k].y < low + 0.5), ground = max(...feet.map(([x, , z]) => heightAt(x + n[0], z + n[2]))), aloft = low > ground + 1.5, soil = aloft ? house.soil + Math.ceil((low - house.soil - 0.4) / house.storey) * house.storey - SILL + 0.45 : max(low, ground)
@@ -147,11 +179,17 @@ function wall(shell, corners, n, house) {
   if (style === STYLE.ASHLAR || long < 1.7) return
   if (house.modern) return void modernFront(shell, on, plus(corners[0], right, left - on[0].x), right, n, left, soil)
   const pitch = old ? PITCH.old : PITCH.young, origin = plus(corners[0], right, left - on[0].x), close = fromLand(middle[0], middle[2]) > -CLOSE, doorAt = !aloft && !house.entered && long > 5 ? random() : -1
-  for (let row = 0; soil + SILL + row * storey + GLASS.tall < top; row++) {
+  const shop = !aloft && long > 3 && top - soil > SHOP.sill + SHOP.tall + 0.4 && SHOPPING.some(([x, z, u, v]) => x === house.x && z === house.z && u * n[0] + v * n[2] > 0.7)
+  if (shop) shopfront(shell, (x, y) => [origin[0] + right[0] * x, y, origin[2] + right[2] * x], right, n, 0.3, long - 0.3, soil)
+  for (let row = shop ? 1 : 0; soil + SILL + row * storey + GLASS.tall < top; row++) {
     const y = soil + SILL + row * storey, [from, to] = breadthOf(on, max(y - 0.2, low + 0.02), y + GLASS.tall + 0.25), free = to - from, across = max(floor((free - 0.5) / pitch), free > 1.7 ? 1 : 0), apart = free > long - 0.3 ? free / max(across, 1) : pitch * 1.06, shuttered = style === STYLE.SHUTTERED && apart > 2.24 && mark % 1 > 0.3
     for (let k = 0; k < across; k++) {
       const x = (from + to) / 2 - left + (k - (across - 1) / 2) * apart, place = [origin[0] + right[0] * x, y, origin[2] + right[2] * x]
       if (house.poets && besideTheTower(place)) continue
+      if (behindTheTerrace(place, n)) {
+        if (!house.leadsOut && y > WAY_OUT.y - storey) { house.leadsOut = true; wayOut(shell, place, right, n) }
+        if (y < WAY_OUT.y + 0.1 || y < WAY_OUT.y + WAY_OUT.tall + 0.3 && abs(place[0] - WAY_OUT.x) < WAY_OUT.wide / 2 + 1.2) continue
+      }
       if (!row && k === floor(doorAt * across)) {
         house.entered = true
         shell.sheet([place[0], soil, place[2]], right, n, [-0.66, 0, 0.66, 2.2], 0.035, { face: [DOOR, 0, mark, KIND.WALL], paint })
@@ -323,6 +361,11 @@ const KNOWN = [
   [1309.0, 342.5, STYLE.PLAIN, [0.66, 0.54, 0.45]], [1262.5, 328.0, STYLE.SHUTTERED, [0.78, 0.76, 0.72], RUST], [1275.5, 328.5, STYLE.SHUTTERED, [0.78, 0.76, 0.72], RUST],
   [1292.0, 286.0, STYLE.PLAIN, [0.62, 0.46, 0.36]], [1288.0, 265.5, STYLE.PLAIN, [0.56, 0.17, 0.10]], [1285.0, 248.0, STYLE.PLAIN, [0.62, 0.53, 0.36]],
   [1282.5, 239.5, STYLE.PLAIN, [0.60, 0.51, 0.35]], [1280.5, 228.0, STYLE.PLAIN, [0.60, 0.38, 0.31]], [1278.5, 213.0, STYLE.PLAIN, [0.64, 0.55, 0.42]],
+  [1299.0, 330.8, STYLE.PLAIN, [0.74, 0.73, 0.69]], [785.7, 620.9, STYLE.PLAIN, [0.53, 0.47, 0.28]], [977.5, 556.5, STYLE.PLAIN, [0.74, 0.65, 0.40]], [678.8, 654.0, STYLE.PLAIN, [0.58, 0.52, 0.52]],
+  [1054.3, 518.6, STYLE.PLAIN, [0.78, 0.74, 0.48]], [1033.5, 542.3, STYLE.PLAIN, [0.49, 0.25, 0.19]], [928.6, 364.8, STYLE.SHUTTERED, [0.78, 0.77, 0.73], GREEN],
+  [748.1, 462.0, STYLE.SHUTTERED, [0.76, 0.73, 0.65], GREY], [727.0, 446.5, STYLE.SHUTTERED, [0.76, 0.72, 0.56], RED], [702.9, 488.2, STYLE.PLAIN, [0.78, 0.60, 0.62]],
+  [820.7, 406.1, STYLE.SHUTTERED, [0.72, 0.49, 0.45], RED], [812.8, 410.9, STYLE.SHUTTERED, [0.74, 0.70, 0.58], BROWN], [805.5, 415.9, STYLE.SHUTTERED, [0.74, 0.70, 0.58], BROWN],
+  [795.3, 422.7, STYLE.TIMBERED, [0.74, 0.69, 0.56], BROWN], [1470.2, 415.4, STYLE.PLAIN, [0.68, 0.64, 0.55]], [1618.6, 474.6, STYLE.PLAIN, [0.74, 0.69, 0.48]],
 ]
 function known(faces) {
   const reach = k => { const all = faces.flatMap(([, corners]) => corners.map(p => p[k])); return (min(...all) + max(...all)) / 2 }, x = reach(0), z = reach(2), found = KNOWN.find(([u, v]) => hypot(u - x, v - z) < SAME)
@@ -367,8 +410,6 @@ shell.add(corners, n, { face: [0.5, top - soil, STYLE.PLAIN + mark % 1, KIND.WAL
     for (const y of [0.2, 0.8]) shell.slab(foot, right, n, [-barred.wide / 2 - 0.06, y * barred.tall, barred.wide / 2 + 0.06, y * barred.tall + 0.03], 0.11, UNLIT)
   }
 }
-/** the low block beside the tower carries a terrace instead of a roof and has dark windows without shutters */
-const TERRACED = { at: [1257.2, 358.1], top: 13 }, TERRACED_ROWS = [{ y: 5.45, wide: 0.85, tall: 1.25 }, { y: 7.95, wide: 0.85, tall: 1.3 }, { y: 10.85, wide: 0.95, tall: 1.6 }]
 function terracedWall(shell, corners, n, { paint, mark }) {
   const at = [0, 2].map(k => [min(...corners.map(p => p[k])), max(...corners.map(p => p[k]))]), long = hypot(at[0][1] - at[0][0], at[1][1] - at[1][0]), middle = at.map(([low, high]) => (low + high) / 2), right = [n[2], 0, -n[0]], soil = heightAt(middle[0] + n[0], middle[1] + n[2])
   shell.add(corners, n, { face: [0.5, TERRACED.top - soil, STYLE.PLAIN + mark % 1, KIND.WALL], paint, from: soil })
@@ -434,15 +475,16 @@ export function createHouses(land, material) {
   for (const { foot, clay, faces } of houses) {
     const [x, , z] = faces[0][1][0], key = `${floor(x / PLOT)} ${floor(z / PLOT)}`
     if (!plots.has(key)) plots.set(key, new Shell(windows))
-    const shell = plots.get(key), old = oldTown(x, z), holy = within(x, z, CHURCH) || within(x, z, CASTLE), poets = within(x, z, THE_TOWER), one = known(faces), share = keyed(one ? max(one.leaf ?? GREY, 0) : [GREEN, GREEN, GREEN, GREEN, GREEN, BROWN, BROWN, BROWN, GREY, GREY][floor(10 * random())], one ? 0.35 + 0.6 * random() : 0.999 * random())
-    const style = one ? one.style : holy ? STYLE.ASHLAR : poets || !old ? STYLE.PLAIN : random() < 0.3 ? STYLE.TIMBERED : STYLE.SHUTTERED
-    const paint = one ? one.paint : holy ? SANDSTONE : poets ? YELLOW : PLASTERS[floor(random() * PLASTERS.length)].map(c => c * (0.92 + 0.12 * random()))
-    const terraced = Boolean(one) && one.x === TERRACED.at[0] && one.z === TERRACED.at[1], all = faces.map(([roof, outline]) => { const corners = terraced ? outline.map(([x, y, z]) => [x, min(y, TERRACED.top), z]) : outline; return { roof, corners, n: normalOf(corners) } }), walls = all.filter(({ roof }) => !roof).map(one => ({ ...one, low: [0, 1, 2].map(k => min(...one.corners.map(p => p[k]))), high: [0, 1, 2].map(k => max(...one.corners.map(p => p[k]))) }))
-    const roofs = all.filter(({ roof }) => roof), eaves = min(...roofs.flatMap(({ corners }) => corners.map(p => p[1]))), house = { style, mark: style + share, paint, old, eaves, random, poets, modern: one?.leaf === MODERN, storey: old ? STOREY.old : STOREY.young, soil: foot, walls }
+    const shell = plots.get(key), old = oldTown(x, z), castle = within(x, z, CASTLE), holy = within(x, z, CHURCH) || castle, poets = within(x, z, THE_TOWER), one = known(faces), share = keyed(one ? max(one.leaf ?? GREY, 0) : [GREEN, GREEN, GREEN, GREEN, GREEN, BROWN, BROWN, BROWN, GREY, GREY][floor(10 * random())], one ? 0.35 + 0.6 * random() : 0.999 * random())
+    const style = one ? one.style : castle ? STYLE.PLAIN : holy ? STYLE.ASHLAR : poets || !old ? STYLE.PLAIN : random() < 0.3 ? STYLE.TIMBERED : STYLE.SHUTTERED
+    const paint = one ? one.paint : castle ? CASTLE_WALLS : holy ? SANDSTONE : poets ? YELLOW : PLASTERS[floor(random() * PLASTERS.length)].map(c => c * (0.92 + 0.12 * random()))
+    const raised = one?.x === PAVILION.at[0] && one.z === PAVILION.at[1], terraced = Boolean(one) && one.x === TERRACED.at[0] && one.z === TERRACED.at[1], all = faces.map(([roof, outline]) => { const corners = terraced ? outline.map(([x, y, z]) => [x, min(y, TERRACED.top), z]) : raised ? outline.map(([x, y, z]) => [x, y > PAVILION.surveyed ? PAVILION.top : y, z]) : outline; return { roof, corners, n: normalOf(corners) } }), walls = all.filter(({ roof }) => !roof).map(one => ({ ...one, low: [0, 1, 2].map(k => min(...one.corners.map(p => p[k]))), high: [0, 1, 2].map(k => max(...one.corners.map(p => p[k]))) }))
+    const roofs = all.filter(({ roof }) => roof), eaves = min(...roofs.flatMap(({ corners }) => corners.map(p => p[1]))), house = { x: one?.x, z: one?.z, style, mark: style + share, paint, old, eaves, random, poets, modern: one?.leaf === MODERN, storey: old ? STOREY.old : STOREY.young, soil: foot, walls }
     const round = holy || poets ? null : roundPart(walls)
     for (const { corners, n } of walls.filter(one => !round?.strips.some(strip => strip.one === one) && !(holy && one.low[1] > ABOVE_THE_BELLS)).sort((a, b) => a.low[1] - b.low[1])) if (terraced) terracedWall(shell, corners, n, house); else if (!poets || !corners.every(rounds)) wall(shell, corners, n, house)
     looks.push({ hue: paint, bare: false, paint: leafOf(share), seed: share, decay: 0.4, stone: holy })
     if (round) roundTower(shell, round, house)
+    if (raised) glassStorey(shell)
     let smokes = old && !holy ? 2 : 1
     for (const { corners, n } of roofs) {
       if (holy && corners.every(p => p[1] > ABOVE_THE_BELLS)) continue

@@ -1,4 +1,4 @@
-"""Writes the logo into viewer/index.html, and the ring and icons beside it from life_ring.py's render. Run: uv run --no-project --with fonttools --with pillow python logo.py /System/Library/Fonts/Supplemental/Cochin.ttc RING.png"""
+"""Writes the logo into viewer/index.html and, given life_ring.py's render, the ring and icons beside it. Run: uv run --no-project --with fonttools --with pillow python logo.py /System/Library/Fonts/Supplemental/Cochin.ttc [RING.png]"""
 import re
 import sys
 from pathlib import Path
@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 
 VIEWER = Path(__file__).parent / "viewer"
 SEA, WHITE, CORAL = "#0b3a49", "#ffffff", "#ff7f63"
-SIZE, SMALL, RING_IN_FRAME = 100, 44, 2.6 / 3.1
+SIZE, SMALL, RING_IN_FRAME = 100, 38, 2.6 / 3.1
 
 def life_ring(x, y, across):
     return f'<image href="ring.webp" x="{x - across / 2:.1f}" y="{y - across / 2:.1f}" width="{across:.1f}" height="{across:.1f}"/>'
@@ -48,17 +48,17 @@ def in_a_row(font, text, size, x=0, gap=0):
 
 def logo(font):
     caps = ink(font, "I", SIZE)[2]
-    before, end = in_a_row(font, "SAILB", SIZE)
+    before, end = in_a_row(font, "B", SIZE)
     across = 1.14 * caps
-    ring = life_ring(end + 0.07 * caps + across / 2, -caps / 2, across / RING_IN_FRAME)
-    after, width = in_a_row(font, "AT", SIZE, end + 0.14 * caps + across)
+    ring = life_ring(end + 0.12 * caps + across / 2, -caps / 2, across / RING_IN_FRAME)
+    after, width = in_a_row(font, "AT", SIZE, end + 0.19 * caps + across)
     below = 0.36 * caps + ink(font, "I", SMALL)[2]
-    left, right = ink(font, "S", SIZE)[0] - ink(font, "S", SMALL)[0], width - 2
+    left, right = ink(font, "B", SIZE)[0] - ink(font, "S", SMALL)[0], width - 2
     _, tight = in_a_row(font, "SIMULATOR", SMALL)
     small, _ = in_a_row(font, "SIMULATOR", SMALL, left, (right - left - tight) / 8)
     top = -caps / 2 - across / RING_IN_FRAME / 2
-    big = lettering(font, "SAILB", SIZE, before, 0) + lettering(font, "AT", SIZE, after, 0)
-    return f'<svg id="name" viewBox="0 {top:.0f} {width:.0f} {below - top + 2:.0f}" role="img" aria-label="Sailboat Simulator"><path fill="{WHITE}" d="{big}"/><path fill="{CORAL}" d="{lettering(font, "SIMULATOR", SMALL, small, below)}"/>{ring}</svg>'
+    big = lettering(font, "B", SIZE, before, 0) + lettering(font, "AT", SIZE, after, 0)
+    return f'<svg id="name" viewBox="0 {top:.0f} {width:.0f} {below - top + 2:.0f}" role="img" aria-label="Boat Simulator"><path fill="{WHITE}" d="{big}"/><path fill="{CORAL}" d="{lettering(font, "SIMULATOR", SMALL, small, below)}"/>{ring}</svg>'
 
 def bold(collection):
     return next(font for font in TTCollection(collection).fonts if font["name"].getDebugName(2) == "Bold")
@@ -66,6 +66,8 @@ def bold(collection):
 def main():
     page = VIEWER / "index.html"
     page.write_text(re.sub(r'<svg id="name".*?</svg>', lambda _: logo(bold(sys.argv[1])), page.read_text(), flags=re.S))
+    if len(sys.argv) < 3:
+        return
     ring = Image.open(sys.argv[2]).convert("RGBA")
     ring.resize((320, 320), Image.LANCZOS).save(VIEWER / "ring.webp", quality=90, method=6)
     icon(ring, 180, 0).convert("RGB").save(VIEWER / "icon.png", optimize=True)

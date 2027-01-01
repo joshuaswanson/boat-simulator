@@ -15,7 +15,7 @@ body.stranded #title > :not(#error) { display: none; }
 canvas.ready { opacity: 1; }
 canvas:active { cursor: grabbing; }
 #title { position: fixed; inset: 0; box-sizing: border-box; display: grid; grid-template-rows: auto 104px; place-content: center start; justify-items: center; align-items: end; padding: 0 0 0 9vw; pointer-events: none; transition: opacity .7s; }
-#name { display: block; width: min(35vw, 80vh); }
+#name { display: block; width: min(25vw, 57vh); }
 #title > * { grid-column: 1; }
 #go { grid-row: 2; border: 0; padding: 14px 38px; border-radius: 99px; font: 600 19px system-ui; color: #0b3a49; background: #ffffff; box-shadow: 0 6px 24px #04182440; cursor: pointer; pointer-events: auto; touch-action: manipulation; opacity: 0; visibility: hidden; transition: opacity .8s .4s, visibility .8s .4s, background .2s, transform .2s; }
 .ready ~ #title #go { opacity: 1; visibility: visible; }
@@ -26,7 +26,7 @@ canvas:active { cursor: grabbing; }
 .sailing .ready ~ #title #go { visibility: hidden; }
 @media (max-aspect-ratio: 1/1) {
   #title { grid-template-rows: auto 1fr; place-content: stretch center; padding: calc(19vh + env(safe-area-inset-top)) 0 calc(8vh + env(safe-area-inset-bottom)); }
-  #name { width: min(76vw, 50vh); }
+  #name { width: min(58vw, 38vh); }
   #loading { margin-bottom: calc(25px + 26vh); }
 }
 #under { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(120% 90% at 50% -10%, #2f7f78f2, #0d3f46fa 45%, #041a20 90%); }

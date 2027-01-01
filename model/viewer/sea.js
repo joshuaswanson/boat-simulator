@@ -33,6 +33,8 @@ export function swellAt(x, z) {
 }
 
 export const origin = new THREE.Vector2()
+/** `at` tells the height of the water where it is a river that boats sail on and not the sea */
+export const river = { at: null }
 /** `sheltered` water has no wind to sail by and no sea to mirror */
 export const weather = { sheltered: false, force: 7, gale: 1, fair: 0, hurricane: 0, farSight: 1, wind: 15.5, steepness: 0.82, uniforms: { uGale: { value: 1 }, uFair: { value: 0 }, uHurricane: { value: 0 }, uFarSight: { value: 1 }, uStill: { value: 0 }, uCalm: { value: 0 } } }
 
@@ -78,6 +80,7 @@ export function advanceSea(dx, dz, dt) {
 }
 
 export function waterHeight(x, z, shortest = 5) {
+  if (river.at) return river.at(x, z)
   const thrown = thrownForward(x, z)
   x -= breaker.dx * thrown
   z -= breaker.dz * thrown
@@ -102,6 +105,7 @@ const FINELY_MESHED = 135
 const meshSpacing = away => swell.runs ? Math.max(2, (away - FINELY_MESHED) * 0.03) : Math.max(away * 0.03, 1e-3)
 
 export function seenHeight(x, z, secondsAhead = 0) {
+  if (river.at) return river.at(x, z)
   const thrown = thrownForward(x, z)
   x -= breaker.dx * thrown
   z -= breaker.dz * thrown

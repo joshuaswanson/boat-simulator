@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { clearAway } from './ashore.js'
-import { advanceSea, origin, setForce, weather } from './sea.js'
+import { advanceSea, origin, river, setForce, waterHeight, weather } from './sea.js'
 import { createSpray, settling } from './weather.js'
 import { createHelmView } from './helm.js'
 import { createPad } from './pad.js'
@@ -78,7 +78,7 @@ export async function sail(place) {
   let auto = true, aboard = false
   function setAuto(on) {
     if (on) {
-      onward = towardLane() >= 0 ? 1 : -1
+      onward = place.swift || towardLane() >= 0 ? 1 : -1
       forget()
     }
     auto = on
@@ -167,8 +167,9 @@ export async function sail(place) {
     level.value += clamp((wanted - before) * 2, -RISES, RISES) * dt
     if (Math.abs(wanted - level.value) > 0.005) return
     level.value = wanted
+    if (place.swift) lane = createLane(lanesFor(shape), land.tile)
     fitDepthDial()
-    ways = findWays(shape, land, lane)
+    ways = chart()
     forget()
   }
 
@@ -222,6 +223,8 @@ export async function sail(place) {
   }
 
   const BACK_ON_COURSE = 5.5, ASTRAY = 8, STALLED = 3, ADRIFT = 0.9, FRUITLESS = 9
+  /** no boat can be worked back against a river, so none is charted there */
+  const chart = () => place.swift ? null : findWays(shape, land, lane)
   let ways = null, astray = false, course = [], waited = 0, least = Infinity, fruitless = 0, ended = null
   function forget() {
     astray = false
@@ -232,14 +235,15 @@ export async function sail(place) {
 
   /** off her lane she is handled back to it, ahead or astern, coming about wherever there is room */
   function findOut(dt) {
+    if (place.swift) return null
     if (place.hasChanged?.()) {
-      ways = findWays(shape, land, lane)
+      ways = chart()
       forget()
     }
     const { near } = lane.nearest(here)
     if (near < BACK_ON_COURSE) {
       if (astray) {
-        onward = towardLane() >= 0 ? 1 : -1
+        onward = place.swift || towardLane() >= 0 ? 1 : -1
         forget()
       }
       return null
@@ -357,13 +361,32 @@ export async function sail(place) {
   }
 
   /** a flood takes the boat along with it, all but what the mud holds */
+  const PINNED = 3, HEAVES_FOR = 4, pinned = { x: Infinity, y: Infinity, for: 0, heaving: 0, side: 1 }
+  /** pinned against a rock by the river, the autopilot heaves her off to one side and then, if that fails, to the other */
+  function workLoose(dt) {
+    if (Math.hypot(here.x - pinned.x, here.y - pinned.y) > 0.8) Object.assign(pinned, { x: here.x, y: here.y, for: 0 })
+    pinned.for = auto ? pinned.for + dt : 0
+    if (pinned.for > PINNED && pinned.heaving <= 0) Object.assign(pinned, { heaving: HEAVES_FOR, side: -pinned.side, for: 0 })
+    if (pinned.heaving <= 0) return
+    pinned.heaving -= dt
+    const course = lane.course(lane.nearest(here).k), x = Math.cos(course), z = -Math.sin(course), { side } = pinned
+    way.haul(-flow.x - 0.7 * x - 1.4 * side * z, -flow.y - 0.7 * z + 1.4 * side * x, 1 - Math.exp(-3 * dt), dt)
+    way.turn(way.turning + (0.5 * side - way.turning) * (1 - Math.exp(-2 * dt)))
+  }
   function goWithTheFlow(dt) {
     if (!place.flowAt) return
     place.flowAt(here.x, here.y, flow).multiplyScalar(1 - aground)
     advanceSea(flow.x * dt, flow.y * dt, 0)
+    if (!place.swift) return
+    workLoose(dt)
+    const c = Math.cos(ship.heading), s = Math.sin(ship.heading), arm = 0.35 * shape.length, [bow, stern] = [arm, -arm].map(along => {
+      place.flowAt(here.x + along * c, here.y - along * s, drives)
+      return -drives.x * s - drives.y * c
+    })
+    way.turn(way.turning + clamp(0.5 * (bow - stern) / arm, -SPINS, SPINS) * (1 - aground) * dt * 2)
   }
 
-  const PASSES_BENEATH = 0.9, HOLDS_FAST = 9, WORKS_FREE = 0.5
+  const SPINS = 1.6, PASSES_BENEATH = 0.9, HOLDS_FAST = 9, WORKS_FREE = 0.5
   /** shoal water holds her keel, and lets go only the way she came; only what slides on its belly can cross a bank */
   function takeTheGround(dt, backing) {
     const c = Math.cos(ship.heading), s = -Math.sin(ship.heading), { length, draught, slides } = shape
@@ -472,9 +495,9 @@ export async function sail(place) {
     vessel.embark(heading)
     vessel.settle?.()
     Object.assign(ship, { byHand: !auto, aboard })
-    ways = findWays(shape, land, lane)
+    ways = chart()
     forget()
-    onward = towardLane() >= 0 ? 1 : -1
+    onward = place.swift || towardLane() >= 0 ? 1 : -1
     halted = backing = 0
     driven = shape.effort ?? 0.25
     depthDial.value = 0
@@ -603,14 +626,14 @@ export async function sail(place) {
       controls.maxPolarAngle = framing.depths ? Math.max(LEVEL, Math.acos(clamp((bedUnder(camera.position) - controls.target.y) / camera.position.distanceTo(controls.target), -0.95, 0))) : LEVEL
       controls.update()
       clearView.after(dt || 0.016, controls.target, shape, ship.heading)
-      camera.position.y = Math.max(camera.position.y, framing.depths ? -Infinity : 0.3, bedUnder(camera.position))
+      camera.position.y = Math.max(camera.position.y, framing.depths ? -Infinity : 0.3 + (river.at ? waterHeight(camera.position.x, camera.position.z) : 0), place.swift ? -Infinity : bedUnder(camera.position))
       camera.lookAt(controls.target)
       camera.updateMatrixWorld()
       if (aboard) helm.update(dt, dt > 0)
       const eye = aboard ? helm.camera : camera
       eye.getWorldDirection(speck)
       ahead.set(speck.x, speck.z).setLength(Math.max(20 - 0.5 * Math.hypot(eye.position.x, eye.position.z), 4))
-      goUnder(eye.position.y)
+      goUnder(eye.position.y - (river.at ? waterHeight(eye.position.x, eye.position.z) : 0))
       vessel.sound(eye)
       toBoat.copy(vessel.model.matrixWorld).invert()
       renderer.toneMappingExposure = EXPOSURE * (vessel.exposure ?? 1)

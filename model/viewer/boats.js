@@ -33,8 +33,10 @@ export const BOATS = {
 }
 export const FIRST = 'sailboat'
 const names = Object.keys(BOATS), upTo = last => Object.fromEntries(names.slice(0, names.indexOf(last) + 1).map(name => [name, BOATS[name]]))
+const shallow = ({ submersible, yellowsub, ...boats }) => boats
 export const PLACES = {
   ocean: { title: 'Open ocean', page: './', boats: BOATS, first: FIRST },
   swamp: { title: 'Swamp', page: 'swamp.html', boats: upTo('longship'), first: 'airboat' },
   venice: { title: 'Venice', page: 'venice.html', boats: upTo('motoryacht'), first: 'gondola' },
+  canyon: { title: 'Whitewater canyon', page: 'canyon.html', boats: shallow(upTo('longship')), first: 'raft' },
 }

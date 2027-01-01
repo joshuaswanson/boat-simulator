@@ -24,7 +24,7 @@ export const GUNS = [1, -1].flatMap(side => PORTS.map(x => gunAt(x, side)))
 
 const BROADSIDE = 3, GAP = { least: 0.14, most: 0.9 }, RELOADING = 7, RUNS_BACK = 1.02, RUN_OUT = [3.4, 5.8]
 const MUZZLE_SPEED = 235, AIR_HOLDS = 0.22, GRAVITY = 9.8, SPEED_OF_SOUND = 343, BALL = 0.13, SEEN_FROM_AFAR = 0.0019, SMOULDERS = 4, STRIKES = [65, 140]
-const SKIPS_BELOW = 0.17, SKIPS_ABOVE = 55, MOST_SKIPS = 4, THICKEST_CREST = 11, LOST_AT = 850
+const LAID_AT = [-0.005, 0.13], STOPPED_BELOW = 30, PASSES_BY = 0.4, MOST_BLOWS = 6, SKIPS_BELOW = 0.17, SKIPS_ABOVE = 55, MOST_SKIPS = 4, THICKEST_CREST = 11, LOST_AT = 850
 
 /** how far each gun has run back through its port, for the ironwork to follow */
 export const ran = { uRan: { value: new Float32Array(GUNS.length) }, uPort: { value: GUNS.map(g => g.port) }, uAimed: { value: GUNS.map(g => g.way) } }
@@ -48,9 +48,9 @@ const pick = (from, count) => {
 export function createBroadside({ ship, model, drift, sound }) {
   const group = new THREE.Group(), smoke = createGunSmoke(drift, { count: 2400, pale: 1 }), splashes = createShotSplashes(drift), glare = new THREE.PointLight(0xffa04a, 0, 90, 1.7)
   const iron = new THREE.MeshStandardMaterial({ color: 0x1c1b1a, roughness: 0.55, metalness: 0.5 }), round = new THREE.SphereGeometry(BALL, 24, 16)
-  const balls = Array.from({ length: 2 * BROADSIDE }, () => ({ body: new THREE.Mesh(round, iron), speed: new THREE.Vector3(), flying: false, skips: 0, inside: 0 }))
+  const balls = Array.from({ length: 2 * BROADSIDE }, () => ({ body: new THREE.Mesh(round, iron), speed: new THREE.Vector3(), flying: false, skips: 0, blows: 0, inside: 0 }))
   const recoils = GUNS.map(() => ({ since: 99, smoulders: 0 }))
-  const at = new THREE.Vector3(), way = new THREE.Vector3(), across = new THREE.Vector3(), over = new THREE.Vector3(), speed = new THREE.Vector3(), spot = new THREE.Vector3(), facing = new THREE.Vector3(), heading = new THREE.Vector3(), probe = new THREE.Vector3(), eye = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
+  const at = new THREE.Vector3(), way = new THREE.Vector3(), across = new THREE.Vector3(), over = new THREE.Vector3(), speed = new THREE.Vector3(), spot = new THREE.Vector3(), facing = new THREE.Vector3(), heading = new THREE.Vector3(), probe = new THREE.Vector3(), before = new THREE.Vector3(), eye = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   let waiting = [], sinceFired = RELOADING, burning = 0, tremor = 0, nextBall = 0, ready = false
   for (const { body } of balls) {
     body.visible = false
@@ -82,13 +82,13 @@ export function createBroadside({ ship, model, drift, sound }) {
 
   function loose() {
     const ball = balls[nextBall = (nextBall + 1) % balls.length]
-    Object.assign(ball, { flying: true, skips: 0, inside: 0 })
+    Object.assign(ball, { flying: true, skips: 0, blows: 0, inside: 0 })
     ball.body.visible = true
     ball.body.position.copy(at)
     const far = between(...STRIKES), pace = MUZZLE_SPEED * between(0.92, 1.06)
     ball.speed.copy(way).setY(0).normalize()
     spot.copy(at).addScaledVector(ball.speed, far)
-    ball.speed.setY((level(spot) - at.y) / far + GRAVITY * far / (2 * pace * pace)).multiplyScalar(pace).addScaledVector(across, between(-5, 5))
+    ball.speed.setY(ship.shotMeets ? between(...LAID_AT) : (level(spot) - at.y) / far + GRAVITY * far / (2 * pace * pace)).multiplyScalar(pace).addScaledVector(across, between(-5, 5))
     ball.speed.x += drift.x
     ball.speed.z += drift.y
   }
@@ -164,16 +164,32 @@ export function createBroadside({ ship, model, drift, sound }) {
     ball.body.visible = false
   }
 
+  /** a shot that has met something ashore flies on through it, glances off, or is done for */
+  function strike(ball, { at: met, kept, glances }) {
+    const { position } = ball.body
+    heading.copy(ball.speed).normalize()
+    position.copy(met)
+    ball.speed.multiplyScalar(kept)
+    if (glances) {
+      ball.speed.addScaledVector(glances, -1.5 * ball.speed.dot(glances))
+      position.addScaledVector(glances, 0.15)
+    } else position.addScaledVector(heading, PASSES_BY)
+    if (++ball.blows >= MOST_BLOWS || ball.speed.length() < STOPPED_BELOW) ball.flying = ball.body.visible = false
+  }
+
   function fly(dt) {
     for (const ball of balls) if (ball.flying) {
       const { position } = ball.body, steps = Math.ceil(ball.speed.length() * dt / 2)
       for (let k = 0; k < steps && ball.flying; k++) {
         const part = dt / steps
         if (!ball.inside) ball.speed.multiplyScalar(Math.exp(-AIR_HOLDS * part)).y -= GRAVITY * part
+        before.copy(position)
         position.addScaledVector(ball.speed, part)
         position.x -= drift.x * part
         position.z -= drift.y * part
-        if (ball.inside) {
+        const met = ball.inside ? null : ship.shotMeets?.(before, position, ball.speed)
+        if (met) strike(ball, met)
+        else if (ball.inside) {
           ball.inside = Math.max(ball.inside - part, 0)
           if (ball.inside) continue
           position.y = Math.max(position.y, level(position) + 0.15)

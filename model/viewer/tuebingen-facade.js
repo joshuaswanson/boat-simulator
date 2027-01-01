@@ -164,12 +164,46 @@ const PAINTED = /* glsl */`
   bool upright = vFace.w < 0.5 || vFace.w > 2.5;
   float up_ = vFace.w < 0.5 && vFace.x > -0.5 && vFace.y > 0.0 ? vOn.y : upright ? max(vAt.y - vGround, 0.5) : 12.0;
   sky_ = seenSky_(vAt.xz + normalize(vOut + 1e-4).xz * 1.6, up_);
-  sky_ *= 1.0 - 0.45 * clamp(-vOut.y, 0.0, 1.0);
-  diffuseColor.rgb = c;`
+  sky_ *= 1.0 - 0.45 * clamp(-vOut.y, 0.0, 1.0);`
 
 /** how far great weights have pressed down what stood on each spot; the corner of that map, how wide its cells are, and whether there is anything to see of it */
 export const PRESSED = { uPressed: { value: new THREE.DataTexture(new Uint16Array(1), 1, 1, THREE.RedFormat, THREE.HalfFloatType) }, uPressedCorner: { value: new THREE.Vector4(0, 0, 1, 0) } }
 PRESSED.uPressed.value.needsUpdate = true
+/** where shot has gone through a wall or a roof, or with a radius below 0 only chipped the stone, and which way each of those faces looks */
+export const HOLES = 24, holes = { uHoles: { value: Array.from({ length: HOLES }, () => new THREE.Vector4()) }, uHoleWays: { value: Array.from({ length: HOLES }, () => new THREE.Vector3()) }, uHoled: { value: 0 } }
+const SHOT_THROUGH = {
+  common: `uniform vec4 uHoles[${HOLES}];
+  uniform vec3 uHoleWays[${HOLES}];
+  uniform int uHoled;
+  float torn_, chipped_;
+  void shotAt_(vec3 at) {
+    torn_ = chipped_ = 9.0;
+    for (int i = 0; i < uHoled; i++) {
+      vec3 off = at - uHoles[i].xyz;
+      float r = abs(uHoles[i].w), deep = dot(off, uHoleWays[i]);
+      if (abs(deep) > 0.9 || dot(off, off) > 9.0 * r * r + 1.0 || vFace.w < 1.5 && dot(vOut, uHoleWays[i]) < 0.4) continue;
+      off -= deep * uHoleWays[i];
+      vec2 along = vec2(at.x + at.z, at.y + 0.3 * at.x);
+      float edge = length(off) - r * (1.0 + 0.55 * rolling_(along * 2.6 / sqrt(r) + float(i) * 7.0)) - 0.11 * (shaken_(floor(along / vec2(0.25, 0.075))) - 0.5);
+      if (uHoles[i].w > 0.0) torn_ = min(torn_, edge);
+      else chipped_ = min(chipped_, edge);
+    }
+  }`,
+  test: 'shotAt_(vAt); if (torn_ < 0.0) discard;',
+  scarred: `
+  if (torn_ < 0.6 && vFace.w < 0.5) {
+    float bare_ = 1.0 - smoothstep(0.17, 0.20, torn_ + 0.30 * rolling_(at * 3.7));
+    c = mix(c, look_(${SCAN.BRICK}, at / 2.5) * vec3(0.66, 0.64, 0.62), bare_);
+    c = mix(c, vec3(0.42, 0.37, 0.31), 0.35 * (1.0 - smoothstep(0.15, 0.60, torn_ + 0.5 * rolling_(at * 1.9))) * (1.0 - bare_));
+    glass_ *= 1.0 - bare_;
+  }
+  if (chipped_ < 0.3) {
+    float fresh_ = 1.0 - smoothstep(-0.04, 0.05, chipped_), splits_ = smoothstep(0.03, 0.0, abs(rolling_(at * 4.3) + 0.15 * rolling_(at * 17.0))) * (1.0 - smoothstep(0.0, 0.3, chipped_));
+    c = mix(c, vec3(0.62, 0.56, 0.46) * (0.62 + 0.75 * cloudy_(at * 8.0)), 0.92 * fresh_);
+    c *= (1.0 - 0.80 * smoothstep(-0.06, -0.26, chipped_ + 0.16 * rolling_(at * 9.0))) * (1.0 - 0.6 * splits_);
+    slope_ += fresh_ * 1.6 * vec2(rolling_(at * 11.0), rolling_(at * 11.0 + 30.0));
+  }`,
+}
 const BROKEN_OFF = {
   common: `uniform sampler2D uPressed;
   uniform vec4 uPressedCorner;
@@ -206,12 +240,12 @@ export function shadowOfFacade() {
 /** the one skin of everything that was built here */
 export async function facade(renderer, daylight) {
   const [colour, slopes] = await Promise.all([layers(renderer, 'colour.webp', THREE.SRGBColorSpace), layers(renderer, 'slope.webp', THREE.NoColorSpace)]), material = new THREE.MeshStandardMaterial({ roughness: 0.9 })
-  const uniforms = { uNoise: { value: noiseMap() }, uColour: { value: colour }, uSlopes: { value: slopes }, uEye: { value: new THREE.Vector3() }, uDaylight: { value: daylight }, ...PRESSED }
+  const uniforms = { uNoise: { value: noiseMap() }, uColour: { value: colour }, uSlopes: { value: slopes }, uEye: { value: new THREE.Vector3() }, uDaylight: { value: daylight }, ...PRESSED, ...holes }
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 face;\nattribute vec3 paint;\nvarying vec4 vFace;\nvarying vec3 vPaint, vAt, vOut;\nvarying vec2 vOn;\nvarying float vGround;\nattribute float ground;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace = face; vPaint = paint; vOn = uv; vOut = normal; vGround = ground;\n' + PLACED + `\n  #ifdef USE_INSTANCING\n    vOut = mat3(instanceMatrix) * normal;\n  #endif`)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uEye;\n${BROKEN_OFF.common}\n${SURFACES}`).replace('#include <color_fragment>', `${BROKEN_OFF.test}\n${PAINTED}`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uEye;\n${BROKEN_OFF.common}\n${SURFACES}\n${SHOT_THROUGH.common}`).replace('#include <color_fragment>', `${BROKEN_OFF.test}\n${SHOT_THROUGH.test}\n${PAINTED}\n${SHOT_THROUGH.scarred}\n  diffuseColor.rgb = c;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(gloss_, 0.05, glass_);')
       .replace('#include <lights_fragment_maps>', DAYLIGHT.lights.replace('radiance *= sky_ * sky_', 'radiance *= mix(sky_ * sky_, sky_, glass_)'))
       .replace('#include <normal_fragment_maps>', /* glsl */`

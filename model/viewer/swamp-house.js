@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createWounds } from './wounds.js'
 import { HOUSE, aboutHouse, chance, inHouse, level } from './swamp-land.js'
 import { Shape } from './swamp-plants.js'
 import { dressed } from './swamp-skin.js'
@@ -349,7 +350,8 @@ export function createHouse(land) {
   })
   land.add(smokes.mesh)
   const ROOF_HIGH = 5.4, FLATTEST = 0.14, squash = new THREE.Vector3()
-  let stands = 1, lastSettled = [0, 0, 0, 0]
+  const ray = new THREE.Raycaster()
+  let boards = null, wounds = null, stands = 1, lastSettled = [0, 0, 0, 0]
   const chimney = v3(1.75, roofAt(1.75) + 1.24, 1.75), eye = [0, 0, 0], boat = [0, 0, 0]
 
   /** whether the house stands between the camera and the boat, or about the camera itself */
@@ -372,6 +374,26 @@ export function createHouse(land) {
   }
 
   return {
+    /** Where a shot from `from` on its way `toward`, no further than `far`, goes through the boards, all in the scene; it leaves a hole there. */
+    shotThrough(from, toward, far, size) {
+      if (stands < 1 || !parts[0].visible) return null
+      if (!boards) {
+        boards = new THREE.Mesh(parts[0].geometry, looks.wood)
+        boards.matrixAutoUpdate = false
+        boards.layers.mask = 0
+        land.add(boards)
+        wounds = createWounds()
+      }
+      parts[0].getMatrixAt(0, boards.matrix)
+      boards.updateMatrixWorld(true)
+      boards.layers.mask = 1
+      ray.set(from, toward)
+      ray.far = far
+      const [met] = ray.intersectObject(boards, false)
+      if (met) wounds.open(boards, from, toward, { severity: 1, size, raked: 0, of: 'wood', most: 0 })
+      boards.layers.mask = 0
+      return met?.point ?? null
+    },
     /** Presses the house down under something `over` the water. Returns whether that changed it. */
     crush(over) {
       const to = clamp(over / ROOF_HIGH, FLATTEST, 1)
@@ -387,6 +409,7 @@ export function createHouse(land) {
       place.copy(turn).scale(squash.set(1 + 0.25 * (1 - stands), stands, 1 + 0.35 * (1 - stands)))
       place.elements[4] += 0.9 * (1 - stands)
       place.setPosition(HOUSE.x - baseX, 0, HOUSE.z - baseZ)
+      if (boards) { boards.matrix.copy(place); boards.visible = near && stands === 1 }
       for (const mesh of parts) {
         mesh.visible = near
         mesh.setMatrixAt(0, place)

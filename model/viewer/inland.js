@@ -38,10 +38,20 @@ export async function sail(place) {
   scene.fog = new THREE.FogExp2(0, 0)
   const drift = new THREE.Vector2(), spray = createSpray(drift), sound = createSound(document.getElementById('sound'))
   const { boats: BOATS, first: FIRST } = PLACES[PLACE], arrival = arrivalAt(PLACE), here = new THREE.Vector2()
+  const flewFrom = new THREE.Vector3(), flewTo = new THREE.Vector3()
+  /** what a shot meets ashore on its way between two places of the scene, and what becomes of it there */
+  function shotMeets(from, to, speed, big = false) {
+    if (!world?.gunnery) return null
+    const high = place.zero?.(here.x) ?? level.value, ashore = ({ x, y, z }, out) => out.set(x + here.x, y + high, z + here.y)
+    const met = world.gunnery.meets(ashore(from, flewFrom), ashore(to, flewTo), speed, { here, big })
+    if (met) met.at.set(met.at.x - here.x, met.at.y - high, met.at.z - here.y)
+    return met
+  }
   async function hire(name) {
     const { createVessel, framing } = await BOATS[name].fetch(), vessel = createVessel({ renderer, scene, light: place.sunward, drift, spray, sound }), { ship } = vessel
     ship.bed = (x, z) => bankAt(here.x + x, here.y + z)
     if (place.roomBeside) ship.room = (x, z) => place.roomBeside(here.x + x, here.y + z)
+    ship.shotMeets = shotMeets
     const helm = createHelmView(renderer.domElement, ship, framing.seat), { hull: bare } = await vessel.load(() => {}), hull = bare.legs ? { ...bare, length: 92, bottom: -21, top: 20 } : bare
     helm.camera.layers.enable(UNREFLECTED)
     place.boarded?.(vessel)
@@ -742,6 +752,7 @@ export async function sail(place) {
       renderer.toneMappingExposure = EXPOSURE * (vessel.exposure ?? 1)
       const blown = shape.fan && ship.running ? ship.revs ** 1.5 : 0
       world.update(dt, here, ahead, { heading: ship.heading, pace: way.way.length(), wash: shape.motor ? 1 : 0.3, blown, aboard, spread: 0.45 * lerp(shape.length, 2 * shape.hullWide, Math.abs(Math.cos(Math.atan2(-eye.position.z, eye.position.x) - ship.heading))) }, toBoat, eye)
+      world.gunnery?.update(dt, here)
       if (!drowned) world.water.reflect(eye, touchFirst ? 0.4 : 0.6)
       world.draw(eye, here, t, drowned)
       world.listen(paused ? 0 : dt, (shape.fan ? lerp(1, 0.25, smoothstep(blown, 0.03, 0.46)) : shape.motor ? 0.6 : 1) * (aboard ? 1 - 0.75 * (vessel.enclosed ?? 0) : drowned ? 0.2 : 1), here)

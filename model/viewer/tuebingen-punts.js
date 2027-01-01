@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { KIND } from './tuebingen-facade.js'
 import { level } from './level.js'
 import { UNREFLECTED } from './ripples.js'
-import { awayFrom, fromLand } from './tuebingen-land.js'
+import { awayFrom, fromLand, heightAt } from './tuebingen-land.js'
 
 const PROVISIONS = /^loose2[789]/, WOODS = { iron: null, caulk: null, paint: null, plate: null, pole: [0.30, 0.22, 0.12], slat: [0.22, 0.13, 0.07], deck: [0.20, 0.11, 0.055] }, BOARD = [0.135, 0.068, 0.034]
 /** about where each punt lies, and which way her bank is */
@@ -75,13 +75,15 @@ export async function createPunts(land, material) {
     punts,
     /** what is left of them where something heavy has come down */
     crush(pressedAt) { for (const punt of punts) { const left = pressedAt(punt.x, punt.z); if (left && left < 1.2) punt.gone = true } },
-    near(here, reach, feel) { for (const punt of punts) if (!punt.gone && Math.hypot(punt.x - here.x, punt.z - here.y) < reach + HALF) feel(punt) },
+    near(here, reach, feel) { for (const punt of punts) if (!punt.gone && !(punt.fills > 0.5) && Math.hypot(punt.x - here.x, punt.z - here.y) < reach + HALF) feel(punt) },
     shove(punt, hit, tonnes) {
       const share = Math.min(hit * tonnes / (tonnes + 0.6), 5)
       punt.going -= YIELDS * share
       punt.rolling += 0.35 * share
       return Math.max(1 - 0.6 / (tonnes + 0.6), 0.1)
     },
+    /** lets the water in, until it lies on the bed */
+    hole(punt) { punt.fills = 1e-3; punt.rolling += Math.random() < 0.5 ? 1 : -1 },
     update(dt) {
       t += dt
       punts.forEach((punt, k) => {
@@ -89,10 +91,12 @@ export async function createPunts(land, material) {
         punt.off = Math.max(Math.min(punt.off + punt.going * dt, 1.2), -OFF_THE_BANK + BEAM + 0.1)
         punt.rolling = (punt.rolling - 9 * punt.heel * dt) * Math.exp(-0.8 * dt)
         punt.heel = THREE.MathUtils.clamp(punt.heel + punt.rolling * dt, -0.35, 0.35)
+        if (punt.fills) punt.fills = Math.min(punt.fills + dt * (0.03 + 0.16 * punt.fills), 1)
+        const sinks = THREE.MathUtils.smoothstep(punt.fills ?? 0, 0, 1), down = sinks * Math.max(level.value - heightAt(punt.x + punt.off * punt.outX, punt.z + punt.off * punt.outZ) - 0.1, 0.5)
         const { x, z, outX, outZ, phase, off, heading } = punt
         lies.scale.setScalar(punt.gone ? 0 : 1)
-        lies.position.set(x + off * outX, level.value + 0.012 * Math.sin(1.1 * t + phase), z + off * outZ)
-        lies.rotation.set(punt.heel + 0.012 * Math.sin(1.3 * t + 2 * phase), heading + 0.012 * Math.sin(0.4 * t + phase), 0.004 * Math.sin(0.9 * t + phase), 'YXZ')
+        lies.position.set(x + off * outX, level.value - down + 0.012 * (1 - sinks) * Math.sin(1.1 * t + phase), z + off * outZ)
+        lies.rotation.set(punt.heel + 0.3 * sinks * Math.sin(5 * phase) + 0.012 * Math.sin(1.3 * t + 2 * phase), heading + 0.012 * Math.sin(0.4 * t + phase), 0.004 * Math.sin(0.9 * t + phase), 'YXZ')
         lies.updateMatrix()
         mesh.setMatrixAt(k, lies.matrix)
       })

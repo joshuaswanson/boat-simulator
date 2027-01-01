@@ -5,6 +5,7 @@ import { TILE, bankAt, bedAt, centre, currentAt, datum, groundAt, level, nearest
 import { createCanyon, sight, SUNWARD } from './canyon.js'
 import { daylight, settling } from './weather.js'
 import { createCrashes } from './canyon-crash.js'
+import { createGunnery } from './canyon-shot.js'
 import { createRoar } from './canyon-sounds.js'
 import { createHullSpray, createSplashes, createSurges, tumultAt } from './canyon-spray.js'
 
@@ -83,7 +84,7 @@ sail({
   lanesFor: lineNow, begins: () => ({ x: 20, y: centre(20) }),
   prepare(renderer) { renderer.shadowMap.type = THREE.PCFSoftShadowMap },
   clearAt: () => true,
-  flowAt: currentAt, obstruct,
+  flowAt: currentAt, zero: datum, obstruct,
   clearView: (camera, here) => ({
     before() {},
     after(dt, target, { length }) {
@@ -118,7 +119,7 @@ sail({
     daylight.uDaylight.value = 1.75
     settling.uSettling.value = 0
     return Object.assign(canyon, {
-      crashes, splashes,
+      crashes, splashes, gunnery: createGunnery({ scene, spray, drift, walls: canyon.walls, sound }),
       fit(hull, shape) { fit(hull, shape); thrown.fit(hull, shape) },
       update(dt, here, ahead, boat, toBoat) { update(dt, here, ahead, boat, toBoat); thrown.update(dt, here, toBoat) },
       listen(dt, hush, here) {

@@ -11,7 +11,7 @@ const standing = [], numbered = (things, outline) => things.map(thing => standin
 const { church, tower } = plan
 export const HOUSES = numbered(plan.houses, ({ r, h, e }) => {
   const points = paired(r), x = points.reduce((s, p) => s + p[0], 0) / points.length, z = points.reduce((s, p) => s + p[1], 0) / points.length
-  return { points, low: QUAY, high: h + 0.4 * min(...points.map((p, i) => abs((p[0] - x) * e[i][2] + (p[1] - z) * e[i][3]))) + CHIMNEYS }
+  return { points, eaves: h, low: QUAY, high: h + 0.4 * min(...points.map((p, i) => abs((p[0] - x) * e[i][2] + (p[1] - z) * e[i][3]))) + CHIMNEYS }
 })
 export const BRIDGES = numbered(plan.bridges, bridge => bridge).map((id, k) => {
   const { x, z, nx, nz, span, wide } = plan.bridges[k]
@@ -54,6 +54,25 @@ function holds(points, x, z) {
   })
   return within
 }
+const PITCH = 0.4, KINDS = [[HOUSES, 'house'], [BRIDGES, 'bridge'], [WALLS, 'wall'], [TREES, 'tree'], [[CHURCH, TOWER], 'house']].flatMap(([ids, kind]) => ids.map(id => [id, kind]))
+/** What stands at a height over a place: its kind, its number, and the side of it nearest to there with the way that looks. */
+export function standingAt(x, y, z) {
+  for (const [id, kind] of KINDS) {
+    const one = standing[id - 1]
+    if (one.fallen || y < one.low || y > one.high || hypot(nearest(x - one.x), nearest(z - one.z)) > one.round) continue
+    const px = one.x + nearest(x - one.x), pz = one.z + nearest(z - one.z)
+    if (!holds(one.points, px, pz)) continue
+    let side = null
+    one.points.forEach(([ax, az], i) => {
+      const [bx, bz] = one.points[(i + 1) % one.points.length], dx = bx - ax, dz = bz - az, t = min(max(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz), 0), 1), ox = ax + t * dx - px, oz = az + t * dz - pz, far = hypot(ox, oz)
+      if (!side || far < side.far) { const turned = (one.x - ax) * dz - (one.z - az) * dx > 0 ? -1 : 1, long = hypot(dx, dz); side = { far, x: x + ox, z: z + oz, nx: turned * dz / long, nz: -turned * dx / long } }
+    })
+    if (one.eaves && y > one.eaves + PITCH * side.far) continue
+    return { id, kind, onRoof: Boolean(one.eaves) && y > one.eaves - 0.1, which: kind === 'bridge' ? BRIDGES.indexOf(id) : 0, ...side }
+  }
+  return null
+}
+
 /** whether something stands across the line from (x0, y0, z0) to (x1, y1, z1); what the line ends in does not count */
 function crosses({ points, low, high }, x0, y0, z0, x1, y1, z1) {
   if (y1 > low && y1 < high && holds(points, x1, z1)) return false

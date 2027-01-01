@@ -137,9 +137,9 @@ export function createSound(button) {
         pan: 0.7 * sideOf(camera, Math.cos(bearing), Math.sin(bearing)), cutoff: lerp(700, 5000, near),
       })
     },
-    crack(strength) {
+    crack(strength, later = 0) {
       if (audio?.context.state !== 'running') return
-      const { context, air } = audio, now = context.currentTime
+      const { context, air } = audio, now = context.currentTime + later
       for (const [after, frequency, level, lasts] of [[0, 2600, 1, 0.05], [0.03, 900, 0.9, 0.22], [0.09, 1700, 0.5, 0.06], [0.16, 420, 0.8, 0.4]]) {
         const source = context.createBufferSource(), band = context.createBiquadFilter(), gain = context.createGain(), buffer = context.createBuffer(1, Math.ceil(context.sampleRate * lasts * 4), context.sampleRate), noise = buffer.getChannelData(0)
         for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() * 2 - 1) * Math.exp(-i / (context.sampleRate * lasts))

@@ -6,6 +6,7 @@ import { HOUSE, TILE, TRUNK, bankAt, channelAt, drawnBankAt, groundAt, nearest, 
 import { flowAt } from './swamp-flow.js'
 import { downedNear, hasChanged, kneeGirth, postsOf, roomEverywhere, trunkGirth } from './swamp-solid.js'
 import { createCrashes } from './swamp-crash.js'
+import { createGunnery } from './swamp-shot.js'
 import { createSwamp } from './swamp.js'
 import { createChorus } from './swamp-sounds.js'
 import { shadeByCanopy, softenShadows } from './swamp-shade.js'
@@ -131,7 +132,7 @@ sail({
     const swamp = createSwamp({ renderer, scene, spray, drift }), air = createAir(renderer, swamp.sun, swamp.shade.canopy), glow = createGlow(renderer, { above: 2.2, strength: 0.16 }), chorus = createChorus(sound)
     crashes = createCrashes({ felling: swamp.felling, sound })
     return Object.assign(swamp, {
-      crashes,
+      crashes, gunnery: createGunnery({ scene, spray, drift, water: swamp.water, felling: swamp.felling, house: swamp.house, sound }),
       draw(eye, here, time) {
         air.draw(scene, eye, { here, time })
         glow()

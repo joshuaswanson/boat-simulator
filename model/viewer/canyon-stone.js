@@ -10,6 +10,9 @@ export const sight = { uOpened: { value: new THREE.Vector2() }, uNearer: { value
 export const OPENED_GLSL = `uniform vec2 uOpened; uniform float uNearer, uPast;
   float opened_(vec3 at, float away, float until) { return (at.z > centre_(at.x) ? uOpened.y : uOpened.x) * (1.0 - smoothstep(until - 2.5, until, away)); }`
 
+/** where shot has burst on the rock, as a place on one tile and how wide */
+export const scars = { uScars: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) }, uScarred: { value: 0 } }
+
 const loader = new THREE.TextureLoader(), scans = Object.fromEntries(await Promise.all([['uNearHue', 'near-hue'], ['uNearForm', 'near-form'], ['uFarHue', 'far-hue'], ['uFarForm', 'far-form']].map(async ([name, file]) =>
   [name, { value: Object.assign(await loader.loadAsync(`canyon/${file}.webp`), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 }) }])))
 const SHARPER = '0.62', DEPTH = '0.10', GRAIN = '0.71', MEAN = '0.5'
@@ -19,7 +22,7 @@ const DROP = (FALLS / TILE).toFixed(6), NEAR = 3.4, FAR = 14
 export function sandstone() {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.95 })
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, NOISE, boatWater, sight, scans, { uShades: shades, uSunward: { value: SUNWARD } })
+    Object.assign(shader.uniforms, NOISE, boatWater, sight, scans, scars, { uShades: shades, uSunward: { value: SUNWARD } })
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
       varying vec3 vRock; varying vec2 vStrata; varying float vStands, vLowered;
       ${RIVER_GLSL}
@@ -57,7 +60,7 @@ export function sandstone() {
       }`)
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vRock; varying vec2 vStrata; varying float vStands, vLowered;
-      uniform sampler2D uNearHue, uNearForm, uFarHue, uFarForm, uShades; uniform vec3 uSunward;
+      uniform sampler2D uNearHue, uNearForm, uFarHue, uFarForm, uShades; uniform vec3 uSunward; uniform vec4 uScars[24]; uniform int uScarred;
       ${ROCK_GLSL}
       ${RIVER_GLSL}
       vec3 lean_; float wet_;
@@ -163,6 +166,14 @@ export function sandstone() {
       hue *= mix(1.0, smoothstep(0.05, 0.55, grit), 0.55 * flatness) * mix(1.0, smoothstep(0.02, 0.45, farForm.b), 0.55 * flatness);
       hue *= 1.0 - 0.42 * max(hollow, 0.0) + 0.14 * max(-hollow, 0.0);
       hue *= 1.0 - 0.40 * smoothstep(0.05, 0.7, -N.y);
+      float burst_ = 9.0;
+      for (int i = 0; i < uScarred; i++) burst_ = min(burst_, distance(vRock, uScars[i].xyz) / uScars[i].w);
+      if (burst_ < 2.2) {
+        float ragged_ = burst_ + 0.55 * (n_(vRock * 4.1) - 0.5) + 0.35 * (n_(vRock * 11.0) - 0.5), fresh_ = 1.0 - smoothstep(0.86, 0.98, ragged_), dusted_ = 1.0 - smoothstep(0.9, 2.0, ragged_);
+        hue = mix(hue, vec3(0.52, 0.31, 0.20), 0.30 * dusted_);
+        hue = mix(hue, vec3(0.60, 0.33, 0.20) * (0.55 + 0.8 * n_(vRock * 17.0)) * (1.0 - 0.62 * smoothstep(0.62, 0.05, ragged_)), fresh_);
+        wet_ *= 1.0 - fresh_;
+      }
       diffuseColor.rgb = mix(vec3(dot(hue, vec3(0.3, 0.5, 0.2))), hue, 0.90);
       vec3 acrossA = vec3(sideA.x, 0.0, sideA.y), acrossB = vec3(sideB.x, 0.0, sideB.y);
       vec2 small = (closeForm.rg * 2.0 - 1.0) * mix(1.25, 0.8, smoothstep(10.0, 80.0, away)), big = farForm.rg * 2.0 - 1.0, top = (fe.rg * 2.0 - 1.0) * mix(0.5, 1.2, washed) * (1.0 - smoothstep(25.0, 90.0, away));

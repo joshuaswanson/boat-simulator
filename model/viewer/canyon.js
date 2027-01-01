@@ -47,7 +47,7 @@ export function createCanyon({ renderer, scene, place }) {
   haze.hazeSun.value.set([SUNWARD.x / Math.hypot(SUNWARD.x, SUNWARD.z), SUNWARD.z / Math.hypot(SUNWARD.x, SUNWARD.z), 0.2])
   for (const mesh of [rocks, plants].flatMap(({ meshes }) => meshes)) mesh.layers.set(UNREFLECTED)
   return {
-    sun, land, plants, sight, stone,
+    sun, land, plants, sight, stone, walls,
     water: river,
     fit(hull, shape) { river.fit(hull, shape) }, draw(eye) { renderer.render(scene, eye) }, listen() {},
     update(dt, here, ahead, boat, toBoat) {

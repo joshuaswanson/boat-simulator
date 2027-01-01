@@ -8,6 +8,9 @@ import { DAYLIGHT, SUNWARD, TILE, daylightMap, fromLand, groundMap, heightAt } f
 import { createGround } from './tuebingen-ground.js'
 import { facade } from './tuebingen-facade.js'
 import { createTownCrush } from './tuebingen-crush.js'
+import { createGunnery } from './tuebingen-shot.js'
+import { createHoles } from './tuebingen-holes.js'
+import { createClods } from './round-shot.js'
 import { createGrass } from './tuebingen-grass.js'
 import { createPunts } from './tuebingen-punts.js'
 import { createRubbleSkin } from './rubble-skin.js'
@@ -17,7 +20,7 @@ import { createTrees } from './tuebingen-trees.js'
 
 const OPEN = { below: [0.17, 0.165, 0.11], about: [0.19, 0.18, 0.125], hides: 0.12 }
 const even = (...values) => Object.assign(new THREE.DataTexture(new Uint8Array(values), 1, 1), { needsUpdate: true }), SEES = 160
-export async function createTuebingen({ renderer, scene, fine, spray, drift }) {
+export async function createTuebingen({ renderer, scene, fine, spray, drift, sound }) {
   const land = new THREE.Group(), sky = createSky(SUNWARD), sun = new THREE.DirectionalLight(0xffecd0, 5.2)
   const daylight = daylightMap()
   await createGround(land, daylight)
@@ -38,8 +41,11 @@ export async function createTuebingen({ renderer, scene, fine, spray, drift }) {
   const grass = createGrass(land)
   const punts = await createPunts(land, built), rubble = createRubbleSkin(built.shared, DAYLIGHT), ruins = createFlying({ land, material: rubble, spray, drift, water, restsAt: (x, z) => fromLand(x, z) < 0 ? heightAt(x, z) : null, tile: TILE }), ORIGIN = new THREE.Vector2()
   let crush = null
+  const pressedAt = (x, z) => crush?.pressedAt(x, z) ?? 0, clods = createClods({ scene, spray, drift, water, restsAt: (x, z) => fromLand(x, z) < 0 ? heightAt(x, z) : null, tile: TILE, zero: () => level.value, hue: [0.085, 0.060, 0.036], dust: [[0.16, 0.12, 0.08], [0.34, 0.27, 0.19]] })
   return {
     land, water, sun, ruins, punts,
+    trees,
+    gunnery: createGunnery({ ruins, punts, trees, holes: createHoles({ land, material: rubble }), clods, sound, pressedAt }),
     /** surveyed only once something too big for the river comes */
     get crush() {
       if (!crush) built.side = THREE.DoubleSide
@@ -55,6 +61,7 @@ export async function createTuebingen({ renderer, scene, fine, spray, drift }) {
       trees.settle(here.x + camera.position.x, here.y + camera.position.z, camera)
       water.update(dt, here, boat, toBoat)
       punts.update(dt)
+      trees.topple(dt)
       grass(dt, here.x + camera.position.x, here.y + camera.position.z)
       ruins.fly(dt, here, ORIGIN)
       if (crush) {

@@ -16,7 +16,7 @@ export function lump(pile, kind, colour, [w, h, d], place, turn, seed) {
   pour(pile, own, p => at.set(...p).applyEuler(turn).toArray().map((v, i) => v + place[i]))
 }
 /** What flies about while masonry breaks. `restsAt(x, z)` is how high the ground is where a piece can come to lie, or null over water. */
-export function createFlying({ land, material, spray, drift, water, restsAt, tile }) {
+export function createFlying({ land, material, spray, drift, water, restsAt, tile, surface = () => level.value, dust: [shadowed, sunlit] = [[0.30, 0.25, 0.20], [0.54, 0.48, 0.40]] }) {
   const point = new THREE.Vector3(), velocity = new THREE.Vector3(), matrix = new THREE.Matrix4(), spun = new THREE.Quaternion(), flat = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), nothing = new THREE.Matrix4().makeScale(0, 0, 0), euler = new THREE.Euler()
   const shapes = [
     { kind: BRICK, colour: [0.90, 0.78, 0.70], size: [0.46, 0.20, 0.24] }, { kind: BRICK, colour: [0.86, 0.74, 0.68], size: [0.25, 0.07, 0.12] }, { kind: STONE, colour: [0.72, 0.70, 0.64], size: [0.62, 0.34, 0.40] }, { kind: WOOD, colour: [0.22, 0.14, 0.08], size: [1.1, 0.07, 0.10] },
@@ -36,12 +36,13 @@ export function createFlying({ land, material, spray, drift, water, restsAt, til
   cloud.instanceCount = PUFFS
   cloud.setAttribute('at', at).setAttribute('look', look)
   const dust = new THREE.Mesh(cloud, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { uLevel: level },
+    transparent: true, depthWrite: false, uniforms: { uLevel: level, uShadowed: { value: new THREE.Vector3(...shadowed) }, uSunlit: { value: new THREE.Vector3(...sunlit) } },
     vertexShader: 'attribute vec4 at, look;\nvarying vec2 vAt;\nvarying vec4 vLook;\nuniform float uLevel;\nvarying float vAbove;\nvoid main() { vAbove = (at.y + position.y * at.w - uLevel) / at.w; vAt = position.xy; vLook = look; vec4 p = modelViewMatrix * vec4(at.xyz, 1.0); p.xy += position.xy * at.w; gl_Position = projectionMatrix * p; p.z += min(at.w, -0.5 * p.z); vec4 front = projectionMatrix * p; gl_Position.z = front.z / front.w * gl_Position.w; if (look.x >= 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }',
     fragmentShader: /* glsl */`
       varying vec2 vAt;
       varying vec4 vLook;
       varying float vAbove;
+      uniform vec3 uShadowed, uSunlit;
       float hash_(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float soft_(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash_(i), hash_(i + vec2(1, 0)), f.x), mix(hash_(i + vec2(0, 1)), hash_(i + 1.0), f.x), f.y); }
       void main() {
@@ -49,7 +50,7 @@ export function createFlying({ land, material, spray, drift, water, restsAt, til
         vec2 q = vAt * 1.6 + vLook.y * 40.0 + age * 0.4;
         float body = soft_(q) * 0.5 + soft_(q * 2.1 + 7.0) * 0.3 + soft_(q * 4.7 + 3.0) * 0.2, alpha = smoothstep(0.25, 0.75, body + 0.35 * (1.0 - r)) * (1.0 - smoothstep(0.35, 1.0, r)) * vLook.z * smoothstep(0.0, 0.6, vAbove) * smoothstep(0.0, 0.04, age) * pow(1.0 - age, 1.6);
         if (alpha < 0.004) discard;
-        gl_FragColor = vec4(mix(vec3(0.30, 0.25, 0.20), vec3(0.54, 0.48, 0.40), smoothstep(-0.7, 0.8, vAt.y + 0.8 * (body - 0.5))), alpha);
+        gl_FragColor = vec4(mix(uShadowed, uSunlit, smoothstep(-0.7, 0.8, vAt.y + 0.8 * (body - 0.5))), alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -103,7 +104,7 @@ export function createFlying({ land, material, spray, drift, water, restsAt, til
             const drag = Math.exp(-5 * dt)
             one_.vx *= drag
             one_.vz *= drag
-            one_.vy = floats ? (level.value - one_.y) * 3 : max(one_.vy * drag, -SINKS_AT)
+            one_.vy = floats ? (surface(one_.x, one_.z) - one_.y) * 3 : max(one_.vy * drag, -SINKS_AT)
             one_.down += dt
           }
           const x = one_.x + one_.vx * dt, z = one_.z + one_.vz * dt, floor = restsAt(x, z), high = floor === null ? -Infinity : floor + 0.06
@@ -114,7 +115,7 @@ export function createFlying({ land, material, spray, drift, water, restsAt, til
             Object.assign(one_, { y: under + 0.06, vy: -0.25 * one_.vy, vx: 0.55 * one_.vx, vz: 0.55 * one_.vz, rate: 0.5 * one_.rate })
             if (one_.vy < 0.5) one_.rests = true
           }
-          if (!wet && one_.y < level.value) {
+          if (!wet && one_.y < surface(one_.x, one_.z)) {
             one_.wet = true
             one_.rate *= 0.25
             splash(one_.x, one_.z, here, shape === BLOCK ? 0.9 : shape === CLUMP ? 0.5 : 0.15)

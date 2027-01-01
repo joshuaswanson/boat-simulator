@@ -8,6 +8,8 @@ import { walledUp } from './tuebingen-stonework.js'
 
 /** the weeping willows that hang over the water by the tower, as [x, z, height, radius] */
 const WILLOWS = [[1096, 390.5, 11, 6.2], [1127.5, 381.5, 10, 6], [1143, 375.5, 8, 4.6]], CLEARED = 7
+/** how many shots a trunk bears for every metre of its radius, and how far over a fallen tree lies */
+const HOLDS = 7, LIES = 1.47
 const { cos, sin, PI, hypot } = Math, KINDS = 4, SMALL = matchMedia('(pointer: coarse)').matches ? 0.55 : 1
 /** how far off each likeness of a tree serves, how many sprays of leaves it has and how big those are */
 const LIKENESSES = [[65 * SMALL, 1500, 0.13], [190 * SMALL, 430, 0.22], [Infinity, 110, 0.44]], SHRUBS = [[55 * SMALL, 420, 0.15], [170 * SMALL, 130, 0.27], [Infinity, 40, 0.48]], SHADOWS_TO = 165, TURNS = Math.cos(0.10)
@@ -148,7 +150,7 @@ export function createTrees(land) {
     const wide = Math.min(Math.max(1.2 * tree.wide + 0.4, 0.31 * tree.tall), 0.56 * tree.tall)
     dummy.scale.set(wide, tree.tall, wide)
     dummy.updateMatrix()
-    return { ...tree, kind: k % KINDS, matrix: dummy.matrix.clone(), tint: tint.setHSL(0.20 + 0.07 * random(), 0.16, 0.80 + 0.18 * random()).clone() }
+    return { ...tree, stout: Math.min(Math.max(0.035 * wide + 0.008 * tree.tall, 0.12), 0.5), kind: k % KINDS, matrix: dummy.matrix.clone(), tint: tint.setHSL(0.20 + 0.07 * random(), 0.16, 0.80 + 0.18 * random()).clone() }
   })
   const sets = Array.from({ length: KINDS }, (_, kind) => LIKENESSES.map(([to, cards, size], rough) => {
     const mine = own.filter(tree => tree.kind === kind), meshes = grow(40 + kind, cards, size).map((geometry, leafy) => Object.assign(new THREE.InstancedMesh(geometry, leafy ? foliage : bark, mine.length), { castShadow: rough < 2, receiveShadow: true, frustumCulled: false }))
@@ -203,8 +205,28 @@ export function createTrees(land) {
   Object.assign(blooms, { castShadow: true, receiveShadow: true })
   land.add(blooms)
   const last = new THREE.Vector2(Infinity, Infinity), looked = new THREE.Vector2(), ahead = new THREE.Vector3()
-  const laid = new THREE.Quaternion(), falls = new THREE.Vector3(), about = new THREE.Vector3(), spun = new THREE.Matrix4(), none = new THREE.Matrix4().makeScale(0, 0, 0)
+  const laid = new THREE.Quaternion(), falls = new THREE.Vector3(), about = new THREE.Vector3(), spun = new THREE.Matrix4(), none = new THREE.Matrix4().makeScale(0, 0, 0), toppling = []
   return {
+    standing: own,
+    /** a shot has gone into the trunk; enough of them, and the tree goes over the way they flew */
+    struck(tree, { x, z }) {
+      tree.borne = (tree.borne ?? 0) + 1
+      if (tree.borne < HOLDS * tree.stout) return
+      const off = Math.atan2(z, x) + 0.5 * (Math.random() - 0.5)
+      tree.down = true
+      toppling.push({ tree, stood: tree.matrix.clone(), axis: new THREE.Vector3(Math.sin(off), 0, -cos(off)), leans: 0.02, swings: 0.12 })
+    },
+    topple(dt) {
+      for (const one of toppling) {
+        const { tree: { x, y, z, tall, matrix }, stood, axis } = one
+        one.swings += (1.5 * 9.81 / tall * Math.sin(one.leans) - 0.05 * one.swings * Math.abs(one.swings) * tall) * dt
+        one.leans = Math.min(one.leans + one.swings * dt, LIES)
+        matrix.makeTranslation(x, y, z).multiply(spun.makeRotationFromQuaternion(laid.setFromAxisAngle(axis, one.leans))).multiply(spun.makeTranslation(-x, -y, -z)).multiply(stood)
+      }
+      if (!toppling.length) return
+      last.set(Infinity, Infinity)
+      toppling.splice(0, Infinity, ...toppling.filter(({ leans }) => leans < LIES))
+    },
     /** lays down, away from `middle`, every tree that something heavy has come down on, and breaks the flowers off a fallen bridge */
     fell(pressedAt, middle) {
       let fallen = false

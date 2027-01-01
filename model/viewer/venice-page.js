@@ -9,6 +9,7 @@ import { createSight } from './venice-sight.js'
 import { createVenice } from './venice.js'
 import { createStreets } from './venice-sounds.js'
 import { createCrashes } from './venice-crash.js'
+import { createGunnery } from './venice-shot.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils, FINE = matchMedia('(pointer: coarse)').matches ? 2048 : 4096
 const away = new THREE.Vector2()
@@ -133,7 +134,7 @@ sail({
     const venice = await createVenice({ renderer, scene, fine: FINE, spray, drift }), glow = createGlow(renderer, { above: 1.25, strength: 0.22 }), streets = createStreets(sound), { tower } = plan
     crashes = createCrashes({ ruins: venice.ruins, adrift: venice.adrift, sound })
     return Object.assign(venice, {
-      crashes,
+      crashes, gunnery: createGunnery({ ruins: venice.ruins, adrift: venice.adrift, crush: venice.crush, sound, shaken: crashes.shaken }),
       draw(eye) {
         sight.shown = eye === followed
         renderer.render(scene, eye)

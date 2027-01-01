@@ -96,7 +96,7 @@ sail({
   },
   mended: shape => crashes?.mended(shape),
   async build({ renderer, scene, sound, spray, drift }) {
-    const town = await createTuebingen({ renderer, scene, fine: FINE, spray, drift }), riverside = createRiverside(sound)
+    const town = await createTuebingen({ renderer, scene, fine: FINE, spray, drift, sound }), riverside = createRiverside(sound)
     crashes = createCrashes({ sound, ruins: town.ruins, punts: town.punts })
     return Object.assign(town, {
       crashes,

@@ -79,6 +79,12 @@ export function createCrashes({ ruins, adrift, sound }) {
       if (volume > 1) sound.splash(clamp(0.2 * volume, 0.2, 0.8))
       return r > 0.45 ? { kept: PLOUGHS_ON, deep: 0.8 * r } : null
     },
+    /** a shot has gone into a bridge, which bears only so many */
+    shaken(bridge, blow, energy) {
+      const borne = (weakened.get(bridge) ?? 0) + energy
+      weakened.set(bridge, borne)
+      return borne > FELLS_BRIDGE && ruins.collapse(bridge, blow)
+    },
     wounds, leaks, worsen, mended,
   }
 }

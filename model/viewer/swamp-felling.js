@@ -376,7 +376,7 @@ export function createFelling({ land, kinds, looks, forest, ripples, spray, drif
   }
 
   return {
-    fallen, wounds, gap: false,
+    fallen, wounds, chips, gap: false,
     onFall(heard) { heardFall = heard },
     /** Returns the kilojoules the tree took, and whether it broke. `high` is where on it she struck. */
     struck(tree, blow, { whole, tonnes, high }) {

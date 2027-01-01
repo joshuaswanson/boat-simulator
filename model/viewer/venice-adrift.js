@@ -78,8 +78,8 @@ export function createAdrift({ boats, posts, ruins }) {
   }
   return {
     /** What a blow to something moored does to it, and to her; nothing if it is not moored there. */
-    struck({ x, z, nx, nz, hit, slide }, tonnes, whole) {
-      const boat = boats.find(one => !one.adrift && alongside(one, x, z) < 0.55), post = !boat && posts.find(one => !one.falls && Math.hypot(nearest(one.x - x), nearest(one.z - z)) < 0.6)
+    struck({ x, z, nx, nz, hit, slide }, tonnes, whole, over = false) {
+      const boat = !over && boats.find(one => !one.adrift && alongside(one, x, z) < 0.55), post = !boat && posts.find(one => !one.falls && Math.hypot(nearest(one.x - x), nearest(one.z - z)) < 0.6)
       if (post) {
         if (whole < PILE_HOLDS) return { met: Math.min(whole, PILE_HOLDS), kept: null }
         topple(post, Math.atan2(-nz, -nx) + 0.5 * Math.atan2(slide, hit))

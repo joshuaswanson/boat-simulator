@@ -52,7 +52,7 @@ export function createGuns(ship, drift, spray, sound) {
     body.scale.setScalar(1.3)
     return { body, tail, speed: new THREE.Vector3(), flying: false, age: 0, trailed: 0 }
   })
-  const recoils = GUNS.map(() => ({ since: 99, smoulders: 0 })), at = new THREE.Vector3(), way = new THREE.Vector3(), across = new THREE.Vector3(), over = new THREE.Vector3(), speed = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
+  const recoils = GUNS.map(() => ({ since: 99, smoulders: 0 })), at = new THREE.Vector3(), way = new THREE.Vector3(), across = new THREE.Vector3(), over = new THREE.Vector3(), speed = new THREE.Vector3(), before = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
   let waiting = [], sinceFired = RELOADING, burning = 0, tremor = 0, ear = 60, nextShell = 0, ready = false
   for (const { body } of shells) {
     body.visible = false
@@ -118,6 +118,13 @@ export function createGuns(ship, drift, spray, sound) {
     sound.boom('gunfire', { level: 2.9 * clamp(75 / ear, 0.35, 1), rate: between(0.78, 0.96), delay: ear / SPEED_OF_SOUND * 0.35, cutoff: 15000 })
   }
 
+  function explode(met) {
+    smoke.emit(met, speed.set(0, 2, 0), { lasts: 0.22, size: 9, grows: 30, dense: 1, heat: FLASH, drag: 0, spin: 0 })
+    for (let i = 0; i < 60; i++) smoke.emit(met, speed.randomDirection().multiplyScalar(between(4, 34)), { lasts: between(4, 9), size: between(1.2, 2.6), grows: between(3, 7), dense: between(0.6, 0.95), heat: between(0.5, 1.3), cools: between(3, 6), drag: between(2.5, 4) })
+    const far = met.length()
+    sound.boom('gunfire', { level: 1.6 * clamp(160 / far, 0.2, 1), rate: 0.75, delay: far / SPEED_OF_SOUND, cutoff: 3000 })
+  }
+
   function strikeTheSea({ x, z }) {
     const far = Math.hypot(x, z)
     over.set(x, seenHeight(x, z), z)
@@ -133,6 +140,7 @@ export function createGuns(ship, drift, spray, sound) {
     for (const shell of shells) if (shell.flying) {
       shell.speed.multiplyScalar(Math.exp(-AIR_HOLDS * dt)).y -= GRAVITY * dt
       const { position } = shell.body
+      before.copy(position)
       position.addScaledVector(shell.speed, dt)
       shell.age += dt
       const heat = Math.exp(-shell.age / GLOWS_FOR * 2.2)
@@ -143,9 +151,11 @@ export function createGuns(ship, drift, spray, sound) {
       position.x -= drift.x * dt
       position.z -= drift.y * dt
       shell.body.quaternion.setFromUnitVectors(up, way.copy(shell.speed).normalize())
-      if (position.y > seenHeight(position.x, position.z)) continue
+      const met = ship.shotMeets?.(before, position, shell.speed, true)
+      if (!met && position.y > seenHeight(position.x, position.z)) continue
       shell.flying = shell.body.visible = false
-      strikeTheSea(position)
+      if (met) explode(met.at)
+      else strikeTheSea(position)
     }
   }
 

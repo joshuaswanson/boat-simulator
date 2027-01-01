@@ -9,8 +9,8 @@ import { walledUp } from './tuebingen-stonework.js'
 /** the weeping willows that hang over the water by the tower, as [x, z, height, radius] */
 const WILLOWS = [[1096, 390.5, 11, 6.2], [1127.5, 381.5, 10, 6], [1143, 375.5, 8, 4.6]], CLEARED = 7
 /** how many shots a trunk bears for every metre of its radius, and how far over a fallen tree lies */
-const HOLDS = 7, LIES = 1.47
-const { cos, sin, PI, hypot } = Math, KINDS = 4, SMALL = matchMedia('(pointer: coarse)').matches ? 0.55 : 1
+const HOLDS = 7, LIES = 1.47, FURTHEST = 1.44, TRODDEN = 2.2, AROUND = Array.from({ length: 8 }, (_, k) => [Math.cos(Math.PI * k / 4), Math.sin(Math.PI * k / 4)])
+const { cos, sin, PI, hypot, max } = Math, KINDS = 4, SMALL = matchMedia('(pointer: coarse)').matches ? 0.55 : 1
 /** how far off each likeness of a tree serves, how many sprays of leaves it has and how big those are */
 const LIKENESSES = [[65 * SMALL, 1500, 0.13], [190 * SMALL, 430, 0.22], [Infinity, 110, 0.44]], SHRUBS = [[55 * SMALL, 420, 0.15], [170 * SMALL, 130, 0.27], [Infinity, 40, 0.48]], SHADOWS_TO = 165, TURNS = Math.cos(0.10)
 /** sprays of leaves on a clear ground, four to a sheet */
@@ -150,7 +150,7 @@ export function createTrees(land) {
     const wide = Math.min(Math.max(1.2 * tree.wide + 0.4, 0.31 * tree.tall), 0.56 * tree.tall)
     dummy.scale.set(wide, tree.tall, wide)
     dummy.updateMatrix()
-    return { ...tree, stout: Math.min(Math.max(0.035 * wide + 0.008 * tree.tall, 0.12), 0.5), kind: k % KINDS, matrix: dummy.matrix.clone(), tint: tint.setHSL(0.20 + 0.07 * random(), 0.16, 0.80 + 0.18 * random()).clone() }
+    return { ...tree, crown: 0.8 * wide, stout: Math.min(Math.max(0.035 * wide + 0.008 * tree.tall, 0.12), 0.5), kind: k % KINDS, matrix: dummy.matrix.clone(), tint: tint.setHSL(0.20 + 0.07 * random(), 0.16, 0.80 + 0.18 * random()).clone() }
   })
   const sets = Array.from({ length: KINDS }, (_, kind) => LIKENESSES.map(([to, cards, size], rough) => {
     const mine = own.filter(tree => tree.kind === kind), meshes = grow(40 + kind, cards, size).map((geometry, leafy) => Object.assign(new THREE.InstancedMesh(geometry, leafy ? foliage : bark, mine.length), { castShadow: rough < 2, receiveShadow: true, frustumCulled: false }))
@@ -160,7 +160,7 @@ export function createTrees(land) {
   })).flat()
   const hanging = new THREE.MeshStandardMaterial({ map: strands(), vertexColors: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.7 })
   hanging.onBeforeCompile = foliage.onBeforeCompile
-  WILLOWS.forEach(([x, z, tall, wide], k) => {
+  const willows = WILLOWS.map(([x, z, tall, wide], k) => {
     const mesh = new THREE.Mesh(willow(60 + k), hanging), trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, 0.75 * tall, 10).translate(0, 0.36 * tall, 0), bark)
     const crown = new THREE.Mesh(grow(90 + k, 1100, 0.10)[1], foliage)
     crown.position.set(x, 0.30 * tall, z)
@@ -170,6 +170,8 @@ export function createTrees(land) {
     trunk.position.set(x, heightAt(x, z), z)
     for (const one of [mesh, trunk, crown]) Object.assign(one, { castShadow: true, receiveShadow: true })
     land.add(mesh, trunk, crown)
+    const meshes = [mesh, trunk, crown].map(one => { one.updateMatrix(); one.matrixAutoUpdate = false; return [one, one.matrix.clone()] }), matrix = new THREE.Matrix4()
+    return { x, y: heightAt(x, z), z, tall, crown: 0.8 * wide, matrix, follow() { for (const [one, stood] of meshes) one.matrix.multiplyMatrices(matrix, stood) } }
   })
   /** what grows wild between the water and the land */
   const places = []
@@ -204,6 +206,13 @@ export function createTrees(land) {
   })
   Object.assign(blooms, { castShadow: true, receiveShadow: true })
   land.add(blooms)
+  /** whether a tree leaning so far is clear of the plates: its trunk, and a round crown at two thirds of its height */
+  function clears({ x, y, z, tall, leant }, outX, outZ, wide, overhead) {
+    const s = sin(leant), c = cos(leant), under = (along, aside, high) => y + high < overhead(x + outX * along - outZ * aside, z + outZ * along + outX * aside)
+    for (const share of [0.15, 0.35, 0.55]) if (!under(share * tall * s, 0, share * tall * c)) return false
+    for (const [u, v] of AROUND) for (const [far, high] of [[1, 0], [0.7, 0.24]]) if (!under(0.66 * tall * s + far * wide * u, far * wide * v, max(0.66 * tall * c + high * tall * c, 0.4))) return false
+    return under(0.66 * tall * s, 0, 0.66 * tall * c + 0.3 * tall * max(c, 0.3))
+  }
   const last = new THREE.Vector2(Infinity, Infinity), looked = new THREE.Vector2(), ahead = new THREE.Vector3()
   const laid = new THREE.Quaternion(), falls = new THREE.Vector3(), about = new THREE.Vector3(), spun = new THREE.Matrix4(), none = new THREE.Matrix4().makeScale(0, 0, 0), toppling = []
   return {
@@ -227,19 +236,35 @@ export function createTrees(land) {
       last.set(Infinity, Infinity)
       toppling.splice(0, Infinity, ...toppling.filter(({ leans }) => leans < LIES))
     },
-    /** lays down, away from `middle`, every tree that something heavy has come down on, and breaks the flowers off a fallen bridge */
-    fell(pressedAt, middle) {
-      let fallen = false
-      for (const tree of [...own, ...shrubs]) {
-        if (tree.down) continue
-        const left = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].reduce((least, [u, v]) => Math.min(least, pressedAt(tree.x + u, tree.z + v) || Infinity), Infinity)
-        if (left > tree.y + 0.7 * tree.tall) continue
-        tree.down = fallen = true
-        falls.set(tree.x - middle.x, 0, tree.z - middle.z).normalize()
-        laid.setFromAxisAngle(about.set(falls.z, 0, -falls.x), 1.48)
-        tree.matrix.premultiply(spun.makeTranslation(-tree.x, -tree.y, -tree.z)).premultiply(spun.makeRotationFromQuaternion(laid)).premultiply(spun.makeTranslation(tree.x, tree.y + 0.4, tree.z))
+    /** Every tree that something heavy has come down beside leans out from it as far as it must to clear the plates, `pressedAt` telling how high they are over each spot; what has no way out is crushed, and the flowers come off a fallen bridge. */
+    fell(pressedAt) {
+      let moved = false
+      for (const tree of [...own, ...shrubs, ...willows]) {
+        if (tree.crushed) continue
+        const wide = tree.crown ?? 1, overhead = (x, z) => pressedAt(x, z) || Infinity
+        if (AROUND.every(([u, v]) => overhead(tree.x + u * wide, tree.z + v * wide) > tree.y + tree.tall + 1)) continue
+        if (!tree.stood) {
+          tree.stood = tree.matrix.clone()
+          tree.leant = 0
+        }
+        if (overhead(tree.x, tree.z) < tree.y + TRODDEN) tree.crushed = true
+        else {
+          let x = 0, z = 0
+          for (const [u, v] of AROUND) { const open = overhead(tree.x + 1.6 * u * wide, tree.z + 1.6 * v * wide) > tree.y + 0.5 * tree.tall ? 1 : -1; x += u * open; z += v * open }
+          const long = hypot(x, z)
+          if (long > 0.3 && !tree.outward) tree.outward = [x / long, z / long]
+          const [outX, outZ] = tree.outward ?? [1, 0]
+          while (tree.leant <= FURTHEST && !clears(tree, outX, outZ, wide, overhead)) tree.leant += 0.04
+          tree.crushed = tree.leant > FURTHEST
+          laid.setFromAxisAngle(about.set(outZ, 0, -outX), tree.leant)
+          tree.matrix.makeTranslation(tree.x, tree.y, tree.z).multiply(spun.makeRotationFromQuaternion(laid)).multiply(spun.makeTranslation(-tree.x, -tree.y, -tree.z)).multiply(tree.stood)
+        }
+        if (tree.crushed) tree.matrix.copy(none)
+        tree.down = tree.crushed || tree.leant > 0.5
+        tree.follow?.()
+        moved = true
       }
-      if (fallen) last.set(Infinity, Infinity)
+      if (moved) last.set(Infinity, Infinity)
       let bare = false
       pots.forEach((pot, k) => { const left = pot && pressedAt(pot[0], pot[2]); if (left && left < pot[1]) { blooms.setMatrixAt(k, none); pots[k] = null; bare = true } })
       if (bare) blooms.instanceMatrix.needsUpdate = true

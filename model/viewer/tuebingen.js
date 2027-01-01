@@ -49,7 +49,7 @@ export async function createTuebingen({ renderer, scene, fine, spray, drift, sou
     /** surveyed only once something too big for the river comes */
     get crush() {
       if (!crush) built.side = THREE.DoubleSide
-      return crush ??= createTownCrush({ renderer, land, material: rubble, ruins, looks, flattened(pressedAt, middle) { trees.fell(pressedAt, middle); punts.crush(pressedAt) } })
+      return crush ??= createTownCrush({ renderer, land, material: rubble, ruins, looks, flattened(pressedAt) { trees.fell(pressedAt); punts.crush(pressedAt) } })
     },
     /** whether a bridge has been broken down */
     fallen: ({ x, z, c, s, total, deck }) => crush !== null && [0.3, 0.5, 0.7].some(t => { const left = crush.pressedAt(x + c * total * t, z + s * total * t); return left && left < deck(t) - 1 }),

@@ -14,7 +14,7 @@ export function heapOf(high, foot, inside, i, j, id) {
 
 /**
  * `town` is a grid of cells `cell` wide: how high the `roofs` stand over each, `whose` they are, how far `within` the walls it lies and how high a heap is left there; `cellOf(i, j)` finds one, `plots` tells of every building, `lookOf(id)` what it was made of, `casts` whether its heaps throw their own shadows,
- * `pressed` how far down each spot has been pressed, and `flattened(pressedAt, middle)` is told when that has changed.
+ * `tallest` how high the plates matter where no house stands, `pressed` how far down each spot has been pressed, and `flattened(pressedAt, middle)` is told when that has changed.
  * What a ship far too big for the town does to it: whatever she comes down on is pressed down to where her plates are, and every house leaves a heap of what it was built of.
  */
 export function createCrush({ renderer, town, land, material, ruins }) {
@@ -127,7 +127,7 @@ export function createCrush({ renderer, town, land, material, ruins }) {
         const y = lowest[j * across + i]
         if (y === Infinity) continue
         const ci = i0 + i, cj = j0 + j, o = cellOf(ci, cj), to = max(y, heaps[o], 0.02), was = pressed.at(o) || 60
-        if (to >= was - 0.03 || to > max(roofs[o] + 3, 14)) continue
+        if (to >= was - 0.03 || to > max(roofs[o] + 3, town.tallest ?? 14)) continue
         pressed.put(o, whose[o] !== NONE && to < heaps[o] + UNDER_THE_HEAP ? max(heaps[o] - UNDER_THE_HEAP, 0.02) : whose[o] === NONE && to < A_STUMP ? 0.02 : to)
         if (to < stands[o]) {
           const lost = stands[o] - to

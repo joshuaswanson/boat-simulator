@@ -4,7 +4,7 @@ import { buildings, crossings, groundAt } from './tuebingen-land.js'
 import { PRESSED } from './tuebingen-facade.js'
 
 const { floor, ceil, hypot, max, min } = Math
-const CELL = 0.5, WEST = 300, NORTH = 280, ACROSS = 3280, ROWS = 960, BEYOND = ACROSS * ROWS, BRIDGE_BED = -1.7
+const CELL = 0.5, WEST = 300, NORTH = 280, ACROSS = 3280, ROWS = 960, BEYOND = ACROSS * ROWS, BRIDGE_BED = -1.7, TALLEST_TREE = 36
 const cellOf = (i, j) => { const a = i - WEST / CELL, b = j - NORTH / CELL; return a < 0 || b < 0 || a >= ACROSS || b >= ROWS ? BEYOND : b * ACROSS + a }
 const reaches = (x, z) => x > WEST && z > NORTH && x < WEST + ACROSS * CELL && z < NORTH + ROWS * CELL
 
@@ -101,6 +101,6 @@ function createPressed() {
 }
 
 export function createTownCrush({ renderer, land, material, ruins, looks, flattened }) {
-  const pressed = createPressed(), town = { ...survey(looks), cell: CELL, cellOf, nearest: v => v, groundAt, pressed, copies: [[0, 0]], casts: true, flattened }
+  const pressed = createPressed(), town = { ...survey(looks), cell: CELL, cellOf, nearest: v => v, groundAt, pressed, copies: [[0, 0]], casts: true, tallest: TALLEST_TREE, flattened }
   return Object.assign(createCrush({ renderer, town, land, material, ruins }), { pressedAt: (x, z) => pressed.at(cellOf(floor(x / CELL), floor(z / CELL))) })
 }

@@ -88,6 +88,10 @@ body:not(.sailing) :is(#storm, #sound, #pause, #pickers) { visibility: hidden; }
 .picker.open [role=menu] { opacity: 1; visibility: visible; transform: none; transition: opacity .16s, transform .16s; }
 .picker [role=menu] button { width: 100%; touch-action: pan-y; min-height: 42px; padding: 0 14px; border-radius: 13px; background: none; white-space: nowrap; }
 .picker [role=menu] button[aria-checked=true] { color: #1c262b; background: #f7f9f9; }
+.picker .warning { flex: none; width: 17px; height: 17px; margin-left: auto; padding: 12px 0 12px 14px; fill: none; stroke: #f5b942; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.picker [aria-checked=true] .warning { stroke: #a86400; }
+.picker .reason { position: absolute; width: max-content; box-sizing: border-box; padding: 8px 12px; border-radius: 12px; font: 500 13px/1.3 system-ui; color: #f2f5f6; background: #1c262bf0; box-shadow: 0 0 0 1px #ffffff30, 0 6px 18px #0006; transform: translateY(-50%); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s, visibility .12s; }
+.picker.open .reason.shown { opacity: 1; visibility: visible; }
 @media (hover: hover) { .picker > button:hover { background: #3b474d; } .picker [role=menu] button:not([aria-checked=true]):hover { background: #ffffff1f; } }
 @media (orientation: landscape) and (max-height: 520px) { .picker [role=menu] { background: #27323a; } }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 760px) { #storm { column-gap: 12px; } .touch #storm button { padding: 11px 12px; } }

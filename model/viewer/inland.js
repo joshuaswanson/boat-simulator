@@ -464,7 +464,7 @@ export async function sail(place) {
     console.error(e)
   }
 
-  const picker = createPicker(document.getElementById('boats'), BOATS, berthed, name => changeBoat(name)), places = createPicker(document.getElementById('places'), PLACES, PLACE, name => goTo(name))
+  const picker = createPicker(document.getElementById('boats'), BOATS, berthed, name => changeBoat(name), PLACES[PLACE].cramped), places = createPicker(document.getElementById('places'), PLACES, PLACE, name => goTo(name))
   const still = document.getElementById('still'), line = createLine(document.getElementById('changing')), nextFrame = () => new Promise(requestAnimationFrame)
   let changing = false, chosen = berthed, onDrawn = null
   THREE.DefaultLoadingManager.onProgress = (_, loaded, total) => line.fill(0.8 * loaded / Math.max(total, 4))

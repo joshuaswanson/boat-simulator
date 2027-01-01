@@ -32,10 +32,12 @@ export const BOATS = {
   carrier: { title: 'Aircraft carrier', fetch: () => import('./carrier.js') },
 }
 export const FIRST = 'sailboat'
+const names = Object.keys(BOATS), from = first => names.slice(names.indexOf(first)), DEEP = ['submersible', 'yellowsub']
+/** `cramped` are the boats too big or too deep to get about there */
 export const PLACES = {
   ocean: { title: 'Open ocean', page: './', boats: BOATS, first: FIRST },
-  swamp: { title: 'Swamp', page: 'swamp.html', boats: BOATS, first: 'airboat' },
-  venice: { title: 'Venice', page: 'venice.html', boats: BOATS, first: 'gondola' },
-  canyon: { title: 'Whitewater canyon', page: 'canyon.html', boats: BOATS, first: 'raft' },
-  tuebingen: { title: 'Tübingen', page: 'tuebingen.html', boats: BOATS, first: 'stocherkahn' },
+  swamp: { title: 'Swamp', page: 'swamp.html', boats: BOATS, first: 'airboat', cramped: from('trawler') },
+  venice: { title: 'Venice', page: 'venice.html', boats: BOATS, first: 'gondola', cramped: from('dreadnought') },
+  canyon: { title: 'Whitewater canyon', page: 'canyon.html', boats: BOATS, first: 'raft', cramped: [...DEEP, ...from('trawler')] },
+  tuebingen: { title: 'Tübingen', page: 'tuebingen.html', boats: BOATS, first: 'stocherkahn', cramped: [...DEEP, ...from('trawler')] },
 }

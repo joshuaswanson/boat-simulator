@@ -9,6 +9,8 @@ export function tumultAt(x, z) {
   return Math.min(smoothstep(fast / Math.sqrt(9.81 * deep), 0.6, 1.5) * smoothstep(fast, 1.5, 4) + 2.5 * Math.max(rises, 0) * smoothstep(fast, 0.8, 2.5), 1)
 }
 
+/** how much harder than usual the whole river is thrown about */
+const fury = () => 1 + 1.1 * Math.max(level.value, 0)
 const TRIES = 2600, REACH = 42
 const shores = new Map()
 /** how far from the middle of the river its bank comes out of the water */
@@ -23,7 +25,7 @@ export function createSurges({ spray, drift }) {
   const surges = []
   return {
     update(dt, here) {
-      for (let owed = SURGES * dt * 4; owed > Math.random(); owed--) {
+      for (let owed = SURGES * fury() * dt * 4; owed > Math.random(); owed--) {
         const x = here.x + REACH * (2 * Math.random() - 1), side = Math.random() < 0.5 ? -1 : 1, z = centre(x) + side * (shoreAt(x, side) - 1.2), wild = Math.max(tumultAt(x, z), 0.20 * flow.length() - 0.2)
         if (wild > 0.25 && Math.random() < wild) surges.push({ x, side, wild: Math.min(wild, 1), left: 0.18 + 0.25 * Math.random(), runs: 0.5 * flow.x, wide: 0.5 + 1.2 * Math.random() })
       }
@@ -32,7 +34,7 @@ export function createSurges({ spray, drift }) {
         for (let owed = 190 * wild * dt; owed > Math.random(); owed--) {
           const x = surge.x + surge.wide * (Math.random() - 0.5), z = centre(x) + side * (shoreAt(x, side) - 0.12), kind = Math.random(), strong = wild * (0.4 + 0.8 * Math.random())
           at.set(x - here.x, surfaceAt(x, z - side) - datum(here.x) + 0.04, z - here.y)
-          goes.set(surge.runs + 0.9 * (Math.random() - 0.5) - drift.x, 0.8 + 2.3 * strong, -side * (0.2 + 1.1 * Math.random() * strong) - drift.y)
+          goes.set(surge.runs + 0.9 * (Math.random() - 0.5) - drift.x, (0.8 + 2.3 * strong) * fury(), -side * (0.2 + 1.1 * Math.random() * strong) - drift.y)
           spray.emit(at, goes, 0.45, kind < 0.68 ? 'drop' : kind < 0.92 ? 'sheet' : 'spatter', kind < 0.68 ? 0.4 + 0.5 * Math.random() : 0.4 + 0.5 * wild * Math.random())
         }
         surge.x += surge.runs * dt
@@ -46,10 +48,10 @@ export function createSplashes({ spray, drift }) {
   let owed = 0
   return {
     update(dt, here) {
-      for (owed = Math.min(owed + TRIES * dt, 120); owed > 1; owed--) {
+      for (owed = Math.min(owed + TRIES * fury() ** 1.5 * dt, 260); owed > 1; owed--) {
         const x = here.x + REACH * (2 * Math.random() - 1), z = centre(x) + 30 * (Math.random() - 0.5), wild = tumultAt(x, z)
         if (wild < 0.3 || Math.random() > wild * wild) continue
-        const up = (0.5 + 2.6 * Math.random() ** 2) * wild, k = Math.random()
+        const up = (0.5 + 2.6 * Math.random() ** 2) * wild * fury(), k = Math.random()
         at.set(x - here.x, surfaceAt(x, z) - datum(here.x) + 0.05, z - here.y)
         goes.set(0.75 * flow.x + 0.8 * (Math.random() - 0.5) - drift.x, up, 0.75 * flow.y + 0.8 * (Math.random() - 0.5) - drift.y)
         spray.emit(at, goes, 0.5, k < 0.80 ? 'drop' : k < 0.93 ? 'sheet' : 'mist', k < 0.80 ? 0.35 + 0.5 * Math.random() : 0.35 + 0.4 * Math.random())

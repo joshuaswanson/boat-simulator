@@ -3,14 +3,14 @@ import { level } from './level.js'
 import { chance, layered } from './land-noise.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils
-export const TILE = 768, FALLS = 16, CELL = 0.5, ALONG = 1536, DEEP = 128, LEVELS = [-1, 0, 1]
-const LAYERS = 10
+export const TILE = 768, FALLS = 16, CELL = 0.5, ALONG = 1536, DEEP = 128
+const FLOWS = 5, LAYERS = 1 + 3 * FLOWS
 
 const packed = await fetch('canyon/river.bin.gz').then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
 export const first = new Int16Array(packed, 0, ALONG), field = new Int16Array(packed, 2 * ALONG, LAYERS * ALONG * DEEP)
 for (let o = 0; o < field.length; o++) if (o % ALONG) field[o] += field[o - 1]
 export const rocks = (await fetch('canyon/rocks.json').then(r => r.json())).map(([x, z, girth, high]) => ({ x, z, girth, high }))
-const CELLS = ALONG * DEEP, BED = 1 / 800, TOP = 1 / 1000, PACE = 1 / 3000
+const CELLS = ALONG * DEEP, BED = 1 / 800, TOP = 1 / 1000, PACE = 1 / 2000
 
 const turn = 2 * Math.PI / TILE
 export const centre = x => 96 + 30 * Math.sin(turn * x) + 11 * Math.sin(2 * turn * x + 1.1) + 5 * Math.sin(5 * turn * x + 0.4)
@@ -26,9 +26,9 @@ function sample(layer, scale, falls, x, z) {
   }
   return sum
 }
-/** the three flows that were worked out, blended for the water as it now stands */
+/** the flows that were worked out, from a calm river to a raging one, blended for the river as it now runs */
 function blended(part, scale, falls, x, z) {
-  const at = clamp(level.value, -1, 1) + 1, low = Math.min(Math.floor(at), 1), share = at - low
+  const at = (clamp(level.value, -1, 1) + 1) / 2 * (FLOWS - 1), low = Math.min(Math.floor(at), FLOWS - 2), share = at - low
   const a = sample(1 + 3 * low + part, scale, falls, x, z)
   return share ? lerp(a, sample(1 + 3 * (low + 1) + part, scale, falls, x, z), share) : a
 }

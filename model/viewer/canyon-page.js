@@ -3,7 +3,7 @@ import { sail } from './inland.js'
 import { river } from './sea.js'
 import { TILE, bankAt, bedAt, centre, currentAt, datum, groundAt, level, nearest, rocks, surfaceAt } from './canyon-land.js'
 import { createCanyon, sight, SUNWARD } from './canyon.js'
-import { daylight } from './weather.js'
+import { daylight, settling } from './weather.js'
 import { createCrashes } from './canyon-crash.js'
 import { createRoar } from './canyon-sounds.js'
 import { createHullSpray, createSplashes, createSurges, tumultAt } from './canyon-spray.js'
@@ -53,7 +53,7 @@ function readRiver() {
 }
 const lines = new Map()
 function lineNow() {
-  const stage = Math.round(2 * level.value)
+  const stage = Math.round(4 * level.value)
   if (!lines.has(stage)) lines.set(stage, readRiver())
   return lines.get(stage)
 }
@@ -78,7 +78,7 @@ function obstruct({ here, heading, reach, shape, low, strike }) {
 let crashes = null
 sail({
   name: 'canyon', exposure: 0.95, sunward: SUNWARD, deepest: 3.5, swift: true, smooth: true, roams: true,
-  stages: [[-0.6, 'Low water'], [0.3, 'Normal water'], [0.75, 'High water'], [Infinity, 'Flood']],
+  stages: [[-0.75, 'Calm'], [-0.25, 'Gentle'], [0.25, 'Lively'], [0.75, 'Wild'], [Infinity, 'Insane']],
   land: { tile: TILE, bankAt, drawnBankAt: (x, z) => groundAt(x, z) - datum(place.x) },
   lanesFor: lineNow, begins: () => ({ x: 20, y: centre(20) }),
   prepare(renderer) { renderer.shadowMap.type = THREE.PCFSoftShadowMap },
@@ -105,6 +105,7 @@ sail({
     const canyon = createCanyon({ renderer, scene, place }), roar = createRoar(sound), splashes = createSplashes({ spray, drift }), surges = createSurges({ spray, drift }), thrown = createHullSpray({ spray, drift }), { fit, update } = canyon
     crashes = createCrashes(sound)
     daylight.uDaylight.value = 1.75
+    settling.uSettling.value = 0
     return Object.assign(canyon, {
       crashes, splashes,
       fit(hull, shape) { fit(hull, shape); thrown.fit(hull, shape) },

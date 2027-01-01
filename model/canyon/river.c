@@ -31,7 +31,7 @@ static inline void flux(float hl,float ul,float vl,float hr,float ur,float vr,fl
   if(sr-sl<1e-6f){f[0]=f[1]=f[2]=0;return;}
   float a=hl*ul,c=hr*ur,w=1/(sr-sl);
   f[0]=(sr*a-sl*c+sl*sr*(hr-hl))*w;f[1]=(sr*(a*ul+.5f*G*hl*hl)-sl*(c*ur+.5f*G*hr*hr)+sl*sr*(c-a))*w;f[2]=f[0]>0?f[0]*vl:f[0]*vr;}
-int main(int n,char**v){float Q=atof(v[1]),T=atof(v[2]);bed();
+int main(int n,char**v){float Q=atof(v[1]),T=atof(v[2]),ROUGH=n>4?atof(v[4]):.0011f;bed();
   for(int o=0;o<NX*NZ;o++){float i=(o%NX+.5f)*DX,f=0;for(int k=0;k<6;k++)f+=R[k][2]*ss(i,R[k][0]-R[k][1]/2,R[k][0]+R[k][1]/2);h[o]=fmaxf(0,-f+.9f-b[o]);}
   float t=0;int step=0;double q=0;
   while(t<T){float m=1;
@@ -44,7 +44,7 @@ int main(int n,char**v){float Q=atof(v[1]),T=atof(v[2]);bed();
         float be=b[e]-(!d&&i==NX-1?DROP:0),z=fmaxf(b[a],be),hl=fmaxf(0,h[a]+b[a]-z),hr=fmaxf(0,h[e]+be-z),f[3],ia=h[a]>1e-3f?1/h[a]:0,ie=h[e]>1e-3f?1/h[e]:0;
         if(d)flux(hl,hv[a]*ia,hu[a]*ia,hr,hv[e]*ie,hu[e]*ie,f);else flux(hl,hu[a]*ia,hv[a]*ia,hr,hu[e]*ie,hv[e]*ie,f);
         dh[a]-=f[0];dh[e]+=f[0];float*n1=d?dv:du,*n2=d?du:dv;n1[a]-=f[1]+.5f*G*(h[a]*h[a]-hl*hl);n1[e]+=f[1]+.5f*G*(h[e]*h[e]-hr*hr);n2[a]-=f[2];n2[e]+=f[2];}}
-    for(int o=0;o<NX*NZ;o++){h[o]=fmaxf(0,h[o]+dt/DX*dh[o]);if(h[o]<1e-3f){hu[o]=hv[o]=0;continue;}hu[o]+=dt/DX*du[o];hv[o]+=dt/DX*dv[o];float s=hypotf(hu[o],hv[o])/h[o],k=1/(1+dt*G*.0011f*s/powf(h[o],4.f/3));hu[o]*=k;hv[o]*=k;}
+    for(int o=0;o<NX*NZ;o++){h[o]=fmaxf(0,h[o]+dt/DX*dh[o]);if(h[o]<1e-3f){hu[o]=hv[o]=0;continue;}hu[o]+=dt/DX*du[o];hv[o]+=dt/DX*dv[o];float s=hypotf(hu[o],hv[o])/h[o],k=1/(1+dt*G*ROUGH*s/powf(h[o],4.f/3));hu[o]*=k;hv[o]*=k;}
     if(step%100==0){q=0;for(int o=0;o<NX*NZ;o++)q+=hu[o]*DX;q/=NX;float s=1+(t<T*.75f?.02f:.002f)*fmaxf(-1,fminf(1,3*(Q-q)/Q));for(int o=0;o<NX*NZ;o++)if(h[o]>.05f){h[o]*=s;hu[o]*=s;hv[o]*=s;}}
     t+=dt;step++;}
   float fast=0,froude=0;int wet=0,sup=0;for(int o=0;o<NX*NZ;o++)if(h[o]>.15f){float s=hypotf(hu[o],hv[o])/h[o],F=s/sqrtf(G*h[o]);wet++;sup+=F>1;fast=fmaxf(fast,s);froude=fmaxf(froude,F);}

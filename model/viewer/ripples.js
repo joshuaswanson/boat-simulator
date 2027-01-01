@@ -142,7 +142,7 @@ export function createReflection(renderer, scene) {
   }
 }
 
-/** how wide the boat is at each place along it and height above its keel, so that no water shows inside */
-export function hullMap({ half, columns, rows }) {
-  return createField(Float32Array.from(half), columns, rows, THREE.RedFormat)
+/** how wide the boat is at each place along it and height above its keel, so that no water shows inside, and how high its side stands there */
+export function hullMap({ half, sheer, top, columns, rows }) {
+  return createField(Float32Array.from({ length: 2 * columns * rows }, (_, k) => k % 2 ? sheer?.[(k >> 1) % columns] ?? top : half[k >> 1]), columns, rows, THREE.RGFormat)
 }

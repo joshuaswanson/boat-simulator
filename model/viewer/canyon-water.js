@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { ALONG, CELL, FALLS, TILE, centre, currentAt, groundAt, level, surfaceAt } from './canyon-land.js'
+import { FROTH_GLSL, createFroth } from './canyon-froth.js'
 import { NOISE, ROCK_GLSL } from './canyon-noise.js'
 import { LAPS, PIECES, SUNWARD } from './canyon-scale.js'
 import { ACROSS, RIVER_GLSL, CELL as FINE, SPAN, boatWater, createWash } from './canyon-wash.js'
@@ -18,17 +19,22 @@ export function createWater({ renderer, scene, land }) {
   const river = new Float32Array(4 * ALONG * ROWS), leans = new Float32Array(4 * ALONG * ROWS), [flows, lean] = [river, leans].map(data => Object.assign(createField(data, ALONG, ROWS, THREE.RGBAFormat), { wrapS: THREE.RepeatWrapping }))
   boatWater.uRiver.value = flows
   boatWater.uLean.value = lean
-  const geometry = [], uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...NOISE, uTime: { value: 0 }, uSunward: { value: SUNWARD }, ...boatWater, uSim: { value: null }, uLace: lace, uCorner: { value: wash.corner }, uPatch: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen } }
+  const geometry = [], uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...NOISE, uTime: { value: 0 }, uSunward: { value: SUNWARD }, ...boatWater, uSim: { value: null }, uLace: lace, uFroth: { value: createFroth(renderer) }, uCorner: { value: wash.corner }, uPatch: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen } }
   const surface = defines => new THREE.ShaderMaterial({ defines, uniforms, lights: true, side: THREE.DoubleSide, transparent: true, forceSinglePass: true,
     vertexShader: `#include <common>
 #include <shadowmap_pars_vertex>
 attribute vec4 runs; attribute vec2 aside; varying vec2 vRiver; varying float vBends; varying vec3 vAt, vLand, vUp; varying vec4 vRuns; varying float vSpills; uniform vec2 uPatch, uCorner; uniform sampler2D uSim; uniform float uTime;${ROCK_GLSL}
 ${RIVER_GLSL}
+${FROTH_GLSL}
       /** the water slops up and down against its banks, harder where it runs hard */
       float slops_(vec2 land, float deep) {
         vec2 by = onRiver_(outFrom_(land, 1.3)); float fast = length(texture2D(uRiver, by).xy), wild = texture2D(uLean, by).z;
         float k = n_(vec3(land * 0.55, uTime * 0.9)) + 0.6 * n_(vec3(land * 1.25 + 7.0, uTime * 1.7)) - 0.8;
         return k * (0.05 + 0.035 * min(fast, 4.0) + 0.26 * wild) * (1.0 - smoothstep(0.5, 1.8, deep));
+      }
+      float heaped_(vec2 by, vec4 runs, float bends, float fine) {
+        vec2 past = vec2(runs.x, runs.y - bends * runs.x) / 0.7; float a = fract(uTime * 0.7), b = fract(uTime * 0.7 + 0.5);
+        return smoothstep(0.15, 0.8, runs.z) * mix(heaves_(by - past * (a - 0.5), fine), heaves_(by + 17.3 - past * (b - 0.5), fine), abs(2.0 * a - 1.0));
       }
       void main() {
         vSpills = 0.0;
@@ -41,15 +47,16 @@ ${RIVER_GLSL}
           vBends = centre_(spot.x + 0.5) - centre_(spot.x - 0.5);
           vec2 simAt = (spot - uCorner) / ${SPAN.toFixed(4)};
           if (all(greaterThan(simAt, vec2(0.0))) && all(lessThan(simAt, vec2(1.0)))) w.y += texture2D(uSim, simAt).r;
-          w.y += slops_(spot, river.w);
+          vec2 rim = ${(PATCH / 2).toFixed(1)} - abs(position.xz);
+          w.y += slops_(spot, river.w) + heaped_(vRiver, vRuns, vBends, smoothstep(0.0, 3.0, min(rim.x, rim.y)));
           vec3 b = (uToBoat * w).xyz;
-          float over = b.y - uHullBox.z + 0.02 - 0.8 * max(offHull_(vec3(b.x, min(b.y, uHullBox.z), b.z)), 0.0);
+          float over = b.y - sheds_(b.x) + 0.02 - 0.8 * max(offHull_(vec3(b.x, min(b.y, uHullBox.z), b.z)), 0.0);
           if (over > 0.0) { float sheds = min(over, 1.6) / max(uToBoat[1][1], 0.4) * uStands; w.y -= sheds; vSpills = sheds; }
           vLand = vec3(spot.x, w.y, spot.y);
           vec3 normal = vUp;
         #else
           vec4 w = modelMatrix * vec4(position, 1.0);
-          vLand = vec3(w.x + uHere.x, position.y, w.z + uHere.y); vUp = normal; vRuns = runs; vRiver = vec2(vLand.x, aside.x); vBends = aside.y; w.y += slops_(vLand.xz, runs.w);
+          vLand = vec3(w.x + uHere.x, position.y, w.z + uHere.y); vUp = normal; vRuns = runs; vRiver = vec2(vLand.x, aside.x); vBends = aside.y; w.y += slops_(vLand.xz, runs.w) + heaped_(vRiver, vRuns, vBends, 0.0);
         #endif
         vAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; vec4 worldPosition = w; vec3 transformedNormal = normalMatrix * normal;
 #include <shadowmap_vertex>
@@ -61,11 +68,7 @@ ${RIVER_GLSL}
 #include <shadowmask_pars_fragment>
 varying vec2 vRiver; varying float vBends; varying vec3 vAt, vLand, vUp; varying vec4 vRuns; varying float vSpills; uniform float uTime; uniform vec3 uSunward; uniform vec2 uPatch, uCorner; uniform sampler2D uSim, uMirror, uLace; uniform mat4 uSeen;${ROCK_GLSL}
 ${RIVER_GLSL}
-      float streaks_(vec2 p) { return 1.0 - abs(2.0 * n_(vec3(p, 50.0)) - 1.0); }
-      /** foam torn into strands along the current, full of holes of every size */
-      vec2 froth_(vec2 p) { vec2 q = p + 0.9 * vec2(n_(vec3(p * 0.8, 61.0)), n_(vec3(p * 0.8, 73.0)));
-        float big = n_(vec3(q * vec2(0.34, 0.95), 80.0)), net = streaks_(q * vec2(1.1, 2.9)) * 0.6 + streaks_(q * vec2(2.9, 6.1) + 9.0) * 0.4, fine = n_(vec3(q * vec2(9.0, 14.0), 90.0)) * 0.6 + n_(vec3(q * 31.0, 95.0)) * 0.4;
-        return vec2(0.46 * big + 0.38 * net + 0.16 * fine, fine); }
+${FROTH_GLSL}
       float relief(vec2 p) { return n_(vec3(p * 0.9, 0.0)) * 0.55 + n_(vec3(p * 2.3, 4.0)) * 0.28 + n_(vec3(p * 5.9, 9.0)) * 0.13 + n_(vec3(p * 14.0, 2.0)) * 0.05; }
       vec4 layer(vec2 p) { const float e = 0.06; float c = relief(p); return vec4(relief(p + vec2(e, 0.0)) - c, relief(p + vec2(0.0, e)) - c, c, n_(vec3(p * 3.1, 20.0)) * 0.5 + n_(vec3(p * 8.3, 31.0)) * 0.32 + n_(vec3(p * 21.0, 40.0)) * 0.18) / vec4(e, e, 1.0, 1.0); }
       void main() {
@@ -88,7 +91,7 @@ ${RIVER_GLSL}
         #ifdef CLOSE
           vec3 hers = (uToBoat * vec4(vAt, 1.0)).xyz;
           float off = offHull_(hers);
-          if (off < -0.012 && hers.y < uHullBox.z + 0.05) discard;
+          if (off < -0.012 && hers.y < mix(uHullBox.z + 0.05, sheer_(hers.x), uDecked)) discard;
           touches = exp(-max(off, 0.0) * 3.5);
           hides = exp(-max(off, 0.0) * 9.0);
         #else
@@ -127,19 +130,25 @@ ${RIVER_GLSL}
         shiny *= 1.0 - 0.75 * smoothstep(0.15, 0.6, vRuns.z);
         mirror *= 1.0 - 0.45 * exp(-9.0 * shore);
         float clear_ = exp(-1.7 * max(deep, 0.0) / max(toEye.y, 0.24)) * (1.0 - shiny);
-        vec3 c = mix(body, mirror, shiny) + lit * vec3(1.0, 0.86, 0.66) * 7.0 * (1.0 - smoothstep(0.1, 0.5, vRuns.z + 1.5 * sim.b + sim.a)) * pow(max(dot(r, uSunward), 0.0), 260.0);
-        vec2 runsBy = vec2(flow.x, flow.y - vBends * flow.x) / 0.7, f = mix(froth_(vRiver - runsBy * (a - 0.5)), froth_(vRiver + 17.3 - runsBy * (b - 0.5)), m);
+        vec3 c = mix(body, mirror, shiny) + lit * vec3(1.0, 0.90, 0.76) * 2.2 * (1.0 - smoothstep(0.1, 0.5, vRuns.z + 1.5 * sim.b + sim.a)) * pow(max(dot(r, uSunward), 0.0), 260.0);
+        vec2 runsBy = vec2(flow.x, flow.y - vBends * flow.x) / 0.7, whole = vRiver - runsBy * (a - 0.5), other = vRiver + 17.3 - runsBy * (b - 0.5);
+        vec4 froth = mix(froth_(whole), froth_(other), m);
         float churn = clamp(max(vRuns.z, max(0.82 * sim.b, 0.8 * smoothstep(0.03, 0.4, vSpills))) + 0.10 * sim.b, 0.0, 1.0);
         if (shore < 4.0) {
           float reach = (0.05 + 0.62 * beats) * (0.25 + 1.5 * n_(vec3(vRiver * vec2(0.9, 1.4) - runsBy * 0.1, uTime * 0.8))), edge = 1.0 - smoothstep(0.25 * reach, reach, shore), scum = exp(-0.9 * shore) * smoothstep(0.50, 0.78, n_(vec3(vRiver * 0.45 - runsBy * 0.15, uTime * 0.12 + 30.0)));
           churn = max(churn, max(edge * (0.30 + 0.62 * beats), scum * (0.20 + 0.45 * beats)));
         }
-        float need = mix(0.88, 0.33, pow(churn, 0.72)), web = texture2D(uLace, (vRiver - runsBy * (a - 0.5)) / vec2(3.1, 1.9)).r * (1.0 - m) + texture2D(uLace, (vRiver + 17.3 - runsBy * (b - 0.5)) / vec2(3.1, 1.9)).r * m, bubbles = texture2D(uLace, (vRiver - runsBy * (a - 0.5)) / 0.83).r * (1.0 - m) + texture2D(uLace, (vRiver + 17.3 - runsBy * (b - 0.5)) / 0.83).r * m, knit = f.x + 0.34 * (web - 0.34) + 0.14 * (bubbles - 0.34), foam = smoothstep(need, need + 0.20, knit), milk = smoothstep(need - 0.26, need + 0.10, f.x) * smoothstep(0.02, 0.2, churn);
-        float torn = mix(n_(vec3((vRiver - runsBy * (a - 0.5)) * vec2(0.7, 2.6), 120.0)), n_(vec3((vRiver + 17.3 - runsBy * (b - 0.5)) * vec2(0.7, 2.6), 120.0)), m);
-        float light = 0.36 + 0.76 * lit * max(dot(normalize(up + vec3(-l.x, 0.0, -l.y) * 0.5), uSunward), 0.0) * (1.0 - 0.35 * hides);
-        c = mix(c, vec3(0.30, 0.37, 0.31) * light, 0.55 * milk);
-        c = mix(c, vec3(0.86, 0.87, 0.85) * light * (0.42 + 0.26 * f.y + 0.30 * web + 0.34 * bubbles * (1.0 - smoothstep(6.0, 30.0, away)) + 0.10 * foam) * mix(1.0, 0.62 + 0.62 * torn, smoothstep(0.35, 0.8, churn)), foam * (0.72 + 0.28 * churn));
-        float covers = 1.0 - clear_ * (1.0 - 0.55 * milk) * (1.0 - foam * (0.72 + 0.28 * churn));
+        float thick = smoothstep(0.35, 0.80, churn), near = 1.0 - smoothstep(4.0, 22.0, away);
+        float web = mix(texture2D(uLace, whole / vec2(3.1, 1.9)).r, texture2D(uLace, other / vec2(3.1, 1.9)).r, m), bubbles = mix(texture2D(uFroth, whole / 0.55).a, texture2D(uFroth, other / 0.55).a, m);
+        float patches = mix(texture2D(uFroth, whole / vec2(31.0, 13.0)).r, texture2D(uFroth, other / vec2(31.0, 13.0)).r, m), strands = mix(texture2D(uLace, whole.yx / vec2(1.3, 2.3)).r, texture2D(uLace, other.yx / vec2(1.3, 2.3)).r, m);
+        float stirred = churn * mix(0.58, 1.08, smoothstep(0.30, 0.68, patches)), need = mix(0.86, 0.33, pow(stirred, 0.75)), knit = froth.w + 0.34 * (web - 0.34) + 0.16 * thick * (strands - 0.34);
+        float air = clamp((knit - need) / mix(0.20, 0.50, thick), 0.0, 1.0), milk = smoothstep(-0.20, 0.30, knit - need) * smoothstep(0.02, 0.25, churn), foam = smoothstep(0.34, 1.0, air);
+        vec3 heaped = normalize(up + vec3(-froth.y, 0.0, -froth.z) * mix(0.35, 0.75, thick));
+        float sunny = lit * max(dot(heaped, uSunward), 0.0) * (1.0 - 0.35 * hides);
+        vec3 light = vec3(0.34, 0.375, 0.38) * (0.7 + 0.3 * heaped.y) + vec3(1.0, 0.955, 0.87) * 0.72 * sunny;
+        c = mix(c, mix(vec3(0.13, 0.205, 0.135), vec3(0.47, 0.61, 0.50), air) * light, 0.85 * milk);
+        c = mix(c, vec3(0.93, 0.95, 0.93) * light * mix(1.0, 0.74 + 0.46 * bubbles, near), foam * 0.94);
+        float covers = 1.0 - clear_ * (1.0 - 0.85 * milk) * (1.0 - foam * 0.94);
         gl_FragColor = vec4(c, covers);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -193,7 +202,7 @@ ${RIVER_GLSL}
         const fast = flow.length(), froude = fast / Math.sqrt(G * Math.max(deep, 0.1)), rising = Math.max((sx * flow.x + sz * flow.y) / (fast + 0.3), 0)
         position.setXYZ(o, x, y, z)
         normal.setXYZ(o, -sx / long, 1 / long, -sz / long)
-        runs.setXYZW(o, flow.x, flow.y, clamp(0.9 * smoothstep(froude, 0.55, 1.3) * smoothstep(fast, 1.2, 3) + 2.2 * rising * smoothstep(fast, 0.6, 2), 0, 1), deep)
+        runs.setXYZW(o, flow.x, flow.y, clamp(0.9 * smoothstep(froude, 0.55, 1.3) * smoothstep(fast, 1.2, 3) + 2.2 * rising * smoothstep(fast, 0.6, 2) + 0.6 * smoothstep(fast, 3.2, 7), 0, 1), deep)
       }
       carryFoam(runs.array, columns)
       for (let i = 0; i < columns; i++) for (let j = 0; j < ROWS; j++) {

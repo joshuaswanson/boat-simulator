@@ -66,7 +66,7 @@ function breeze(dt, heading) {
   WIND.set(Math.cos(eased), -Math.sin(eased))
 }
 
-const SPARE = 0.35
+const SPARE = 0.35, GATHERS_WAY = 0.35, WIDE_WATER = 12, TURNS_SHORT = 12
 /** whether she could be steered straight from one place to another without her sides touching a wall or a quay */
 const clearRun = ({ broad }) => (from, x, z) => {
   const long = Math.hypot(x - from.x, z - from.y), many = Math.ceil(long / 0.7)
@@ -74,11 +74,26 @@ const clearRun = ({ broad }) => (from, x, z) => {
   return true
 }
 
+/** whether a boat can be set down here with water enough about her to get under way, and on a canal she can also leave */
+function clearAt(here, shape, heading) {
+  const { length, broad } = shape, c = Math.cos(heading), s = Math.sin(heading)
+  if (!fitsSmall(shape) && !lanes.large.some(([x, z]) => Math.hypot(nearest(x - here.x), nearest(z - here.y)) < WIDE_WATER)) return false
+  if (length > TURNS_SHORT) {
+    const far = ([x, z]) => Math.hypot(nearest(x - here.x), nearest(z - here.y)), k = lanes.large.reduce((best, place, i) => far(place) < far(lanes.large[best]) ? i : best, 0), [x0, z0] = lanes.large[k], [x1, z1] = lanes.large[(k + 1) % lanes.large.length], dx = nearest(x1 - x0), dz = nearest(z1 - z0)
+    if (Math.abs(dx * c - dz * s) < 0.9 * Math.hypot(dx, dz)) return false
+  }
+  const solid = plan.bridges.filter(bridge => !bridge.fallen).flatMap(bridge => solidOf(bridge, shape))
+  return [-0.5, -0.25, 0, 0.25, 0.5, 0.5 + GATHERS_WAY, 0.5 + 2 * GATHERS_WAY].every(share => {
+    const x = here.x + share * length * c, z = here.y - share * length * s
+    return fromLand(x, z) > broad + 0.25 && solid.every(box => fromBox(box, x, z) > broad + 0.25)
+  })
+}
+
 /** leans off walls ahead and slows where they stand close */
 function beware(here, heading, { broad, length }) {
   const c = Math.cos(heading), s = Math.sin(heading)
   let aside = 0, crowded = 0
-  for (const along of [0.28 * length, 0.5 * length, 0.5 * length + 2.5]) {
+  for (const along of [0.5 * length, 0.5 * length + 2.5]) {
     const x = here.x + along * c, z = here.y - along * s, near = 1 - smoothstep(fromLand(x, z), broad + 0.1, broad + 1.5)
     if (!near) continue
     awayFrom(fromLand, x, z, away)
@@ -98,7 +113,7 @@ function clearView(camera, here) {
 
 let crashes = null
 sail({
-  name: 'venice', smooth: true, roams: true, exposure: 1.0, sunward: SUNWARD, deepest: 5.2, behind: [-0.95, 0.19, 0.13],
+  name: 'venice', smooth: true, roams: true, roundBends: 1.8, exposure: 1.0, sunward: SUNWARD, deepest: 5.2, behind: [-0.95, 0.19, 0.13],
   stages: [[-0.35, 'Low tide'], [0.35, 'Normal tide'], [0.95, 'High tide'], [Infinity, 'Acqua alta']],
   land: { tile: TILE, bankAt, drawnBankAt, room: roomFor },
   lanesFor: shape => fitsSmall(shape) ? lanes.small : lanes.large,
@@ -107,7 +122,7 @@ sail({
     renderer.shadowMap.type = THREE.PCFShadowMap
     shadeByTown(FINE)
   },
-  clearAt: (here, { length, broad }, heading) => [-0.5, -0.25, 0, 0.25, 0.5].every(share => fromLand(here.x + share * length * Math.cos(heading), here.y - share * length * Math.sin(heading)) > broad + 0.25),
+  clearAt,
   beware, clearRun, breeze, obstruct, clearView, roomBeside: fromLand,
   struck: blow => crashes?.struck(blow),
   worsen: (dt, name, vessel) => crashes?.worsen(dt, name, vessel),

@@ -194,7 +194,7 @@ export async function sail(place) {
   }
   addEventListener('resize', resize)
 
-  const GRIPS = 1.8, JAMMED = 5, BACKS_FOR = 6, wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+  const GRIPS = 1.8, TIGHT = 0.3, JAMMED = 5, BACKS_FOR = 6, wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
   let onward = 1, driven = 0.25, lane = null, halted = 0, backing = 0
   /** wedged against something, she is drawn astern and brought round to the lane's own course before going on */
   function backOff(dt) {
@@ -213,8 +213,8 @@ export async function sail(place) {
     halted = Math.abs(way.pace) < 0.15 ? halted + dt : 0
     if (halted > JAMMED) [backing, halted] = [BACKS_FOR, 0]
     const { heading } = ship, { looks, cruises, creeps, swings, broad, effort } = shape, c = Math.cos(heading), s = Math.sin(heading), [close, far, ...later] = lane.bearings(here, onward, 4, looks, looks + 7, looks + 14, looks + 21)
-    const bend = Math.max(...later.map(b => Math.abs(wrap(b - close)))), { aside = 0, crowded = 0 } = place.beware?.(here, heading, shape, WATCHES + 0.5 * hull.length) ?? {}, aim = place.clearRun ? lane.furthest(here, onward, 0.4 * looks, looks, place.clearRun(shape)) : far, turn = wrap(aim - heading) + aside
-    const wanted = lerp(cruises, creeps, smoothstep(Math.max(bend, Math.abs(wrap(far - close)), Math.abs(turn), 1.5 * crowded), 0.15, 0.9)), missing = wanted - way.pace, limit = effort ?? Math.min(ship.cruise ?? 1, 0.75)
+    const bend = Math.max(...later.map(b => Math.abs(wrap(b - close)))), { aside = 0, crowded = 0 } = place.beware?.(here, heading, shape, WATCHES + 0.5 * hull.length) ?? {}, { aim, run } = place.clearRun ? lane.furthest(here, onward, 0.4 * looks, looks, place.clearRun(shape)) : { aim: far, run: looks }, turn = wrap(aim - heading) + aside
+    const wanted = Math.min(run < looks ? Math.max(TIGHT * run, 1.2) : Infinity, lerp(cruises, Math.min(creeps, place.roundBends ?? Infinity), smoothstep(Math.max(bend, Math.abs(wrap(far - close)), Math.abs(turn), 1.5 * crowded), 0.15, 0.9))), missing = wanted - way.pace, limit = effort ?? Math.min(ship.cruise ?? 1, 0.75)
     way.turn(way.turning + (clamp(turn * 1.1, -swings, swings) - way.turning) * (1 - Math.exp(-3 * dt)))
     way.grip(1 - Math.exp(-GRIPS * dt))
     driven = clamp(driven + 0.12 * missing * dt, 0, limit)
@@ -474,6 +474,8 @@ export async function sail(place) {
     Object.assign(ship, { byHand: !auto, aboard })
     ways = findWays(shape, land, lane)
     forget()
+    onward = towardLane() >= 0 ? 1 : -1
+    halted = backing = 0
     driven = shape.effort ?? 0.25
     depthDial.value = 0
     fitDepthDial()

@@ -73,15 +73,15 @@ export function* ping(rate) {
       out[from + i] += loud * (1 - Math.exp(-t / swells)) ** 2 * Math.exp(-t / fades) * (Math.sin(turn) + 0.10 * Math.sin(0.5 * turn) + 0.025 * Math.sin(2 * turn))
     }
   }
-  ring(0, 0.50, PITCH, 0.50, 0.002)
+  ring(0, 0.50, PITCH, 0.34, 0.002)
   yield
   for (let k = 0; k < 26; k++) {
     const late = (k + 1 + 0.6 * roll()) * 0.055
-    ring(late, 0.075 * Math.exp(-late * 1.3), PITCH * (1 + 0.004 * roll()), 0.55, 0.09)
+    ring(late, 0.075 * Math.exp(-late * 1.3), PITCH * (1 + 0.004 * roll()), 0.45, 0.05)
     yield
   }
   for (let k = 0; k < 5; k++) {
-    ring(2.35 + 0.07 * k + 0.02 * roll(), 0.026, 0.99 * PITCH * (1 + 0.003 * roll()), 0.45, 0.11)
+    ring(2.35 + 0.07 * k + 0.02 * roll(), 0.022, 0.99 * PITCH * (1 + 0.003 * roll()), 0.38, 0.07)
     yield
   }
   const last = Math.round(rate * 0.4)

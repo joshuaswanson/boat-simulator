@@ -265,8 +265,8 @@ function roofsAbove(houses) {
   })
 }
 
-const MODERN = -1, GREEN = 0, BROWN = 1, GREY = 2, TEAL = 3, RED = 4, SAGE = 5, PALE = 6, SLATY = 7, SHOPS = 8.9, SPIRE = 50, SAME = 1.2
-/** the houses anyone knows from photographs of the river front, from the Neckarbrücke to the tower, then those behind and those to the east: the middle of each, how it is built, its plaster and its shutters */
+const MODERN = -1, GREEN = 0, BROWN = 1, GREY = 2, TEAL = 3, RED = 4, SAGE = 5, PALE = 6, SLATY = 7, RUST = 8, SHOPS = 8.9, SPIRE = 50, SAME = 1.2
+/** the houses anyone knows from photographs of the river front, from the Neckarbrücke to the tower, then those behind, those to the east and those in the streets either side of the bridge: the middle of each, how it is built, its plaster and its shutters */
 const KNOWN = [
   [1270.2, 357.4, STYLE.PLAIN, [0.72, 0.71, 0.650], MODERN], [1257.2, 358.1, STYLE.PLAIN, [0.75, 0.69, 0.620]], [1264.0, 351.4, STYLE.PLAIN, [0.72, 0.70, 0.640]],
   [1257.2, 349.0, STYLE.TIMBERED, [0.74, 0.67, 0.500], BROWN], [1249.3, 348.4, STYLE.SHUTTERED, [0.40, 0.54, 0.505], TEAL], [1241.8, 347.0, STYLE.SHUTTERED, [0.78, 0.55, 0.095], RED],
@@ -277,8 +277,20 @@ const KNOWN = [
   [1129.8, 356.1, STYLE.SHUTTERED, [0.74, 0.65, 0.410], PALE], [1132.3, 363.9, STYLE.PLAIN, [0.62, 0.58, 0.480]], [1118.4, 362.2, STYLE.SHUTTERED, [0.70, 0.71, 0.360], GREEN],
   [1109.3, 364.6, STYLE.PLAIN, [0.74, 0.55, 0.490]], [1111.3, 374.4, STYLE.SHUTTERED, [0.78, 0.61, 0.170], PALE], [1097.8, 370.4, STYLE.SHUTTERED, [0.76, 0.71, 0.560], GREY],
   [1090.0, 349.0, STYLE.SHUTTERED, [0.76, 0.71, 0.560], GREY], [1054.0, 360.5, STYLE.SHUTTERED, [0.40, 0.15, 0.120], PALE], [1112.8, 330.2, STYLE.PLAIN, [0.76, 0.59, 0.220]],
-  [1340.0, 376.2, STYLE.PLAIN, [0.56, 0.60, 0.570]], [1333.2, 344.1, STYLE.PLAIN, [0.77, 0.65, 0.380]], [1360.0, 345.9, STYLE.PLAIN, [0.76, 0.75, 0.710]],
-  [1382.6, 357.6, STYLE.PLAIN, [0.76, 0.75, 0.710]], [1403.5, 365.3, STYLE.PLAIN, [0.76, 0.75, 0.710]], [1426.5, 363.0, STYLE.PLAIN, [0.76, 0.75, 0.710]],
+  [1340.0, 376.2, STYLE.PLAIN, [0.56, 0.60, 0.570]], [1333.2, 344.1, STYLE.PLAIN, [0.77, 0.65, 0.380]], [1360.0, 345.9, STYLE.PLAIN, [0.68, 0.71, 0.750]],
+  [1382.6, 357.6, STYLE.PLAIN, [0.60, 0.58, 0.530]], [1403.5, 365.3, STYLE.PLAIN, [0.76, 0.75, 0.710]], [1426.5, 363.0, STYLE.PLAIN, [0.76, 0.75, 0.710]],
+  [1190.5, 502.0, STYLE.PLAIN, [0.60, 0.62, 0.72]], [1200.5, 497.5, STYLE.PLAIN, [0.56, 0.47, 0.20]], [1217.0, 489.0, STYLE.PLAIN, [0.68, 0.53, 0.43]],
+  [1174.0, 532.5, STYLE.PLAIN, [0.76, 0.56, 0.26]], [1194.0, 522.5, STYLE.PLAIN, [0.76, 0.56, 0.26]], [1156.5, 514.0, STYLE.PLAIN, [0.50, 0.30, 0.20]],
+  [1155.0, 493.5, STYLE.SHUTTERED, [0.74, 0.72, 0.67], GREEN], [1120.0, 522.5, STYLE.PLAIN, [0.74, 0.64, 0.56]], [1136.5, 519.0, STYLE.PLAIN, [0.66, 0.63, 0.57]],
+  [1146.5, 547.0, STYLE.PLAIN, [0.74, 0.71, 0.66]], [1127.5, 556.0, STYLE.PLAIN, [0.60, 0.62, 0.72]], [1244.5, 470.5, STYLE.PLAIN, [0.74, 0.71, 0.65]],
+  [1258.0, 469.5, STYLE.PLAIN, [0.62, 0.63, 0.68]], [1256.0, 511.0, STYLE.PLAIN, [0.76, 0.66, 0.36]], [1306.5, 474.0, STYLE.PLAIN, [0.74, 0.60, 0.50]],
+  [1315.5, 502.0, STYLE.PLAIN, [0.60, 0.43, 0.30]], [1319.5, 476.0, STYLE.PLAIN, [0.74, 0.60, 0.50]], [1350.5, 469.0, STYLE.SHUTTERED, [0.74, 0.73, 0.70], GREEN],
+  [1333.5, 464.0, STYLE.PLAIN, [0.52, 0.42, 0.33]], [1311.0, 454.0, STYLE.PLAIN, [0.07, 0.06, 0.05]], [1345.0, 508.5, STYLE.PLAIN, [0.78, 0.50, 0.27]],
+  [1343.5, 523.0, STYLE.PLAIN, [0.78, 0.55, 0.24]], [1367.0, 511.0, STYLE.PLAIN, [0.30, 0.10, 0.075]], [1395.5, 524.0, STYLE.PLAIN, [0.36, 0.37, 0.38]],
+  [1362.0, 527.5, STYLE.PLAIN, [0.50, 0.50, 0.50]], [1385.5, 477.5, STYLE.PLAIN, [0.78, 0.77, 0.76]], [1455.5, 503.5, STYLE.PLAIN, [0.33, 0.31, 0.28]],
+  [1309.0, 342.5, STYLE.PLAIN, [0.66, 0.54, 0.45]], [1262.5, 328.0, STYLE.SHUTTERED, [0.78, 0.76, 0.72], RUST], [1275.5, 328.5, STYLE.SHUTTERED, [0.78, 0.76, 0.72], RUST],
+  [1292.0, 286.0, STYLE.PLAIN, [0.62, 0.46, 0.36]], [1288.0, 265.5, STYLE.PLAIN, [0.56, 0.17, 0.10]], [1285.0, 248.0, STYLE.PLAIN, [0.62, 0.53, 0.36]],
+  [1282.5, 239.5, STYLE.PLAIN, [0.60, 0.51, 0.35]], [1280.5, 228.0, STYLE.PLAIN, [0.60, 0.38, 0.31]], [1278.5, 213.0, STYLE.PLAIN, [0.64, 0.55, 0.42]],
 ]
 function known(faces) {
   const reach = k => { const all = faces.flatMap(([, corners]) => corners.map(p => p[k])); return (min(...all) + max(...all)) / 2 }, x = reach(0), z = reach(2), found = KNOWN.find(([u, v]) => hypot(u - x, v - z) < SAME)

@@ -3,6 +3,7 @@ import { chance } from './chance.js'
 import { NOISE_GLSL } from './swamp-sky.js'
 import { flowerBoxes } from './tuebingen-stonework.js'
 import { fromLand, heightAt, standing } from './tuebingen-land.js'
+import { walledUp } from './tuebingen-stonework.js'
 
 /** the weeping willows that hang over the water by the tower, as [x, z, height, radius] */
 const WILLOWS = [[1096, 390.5, 11, 6.2], [1127.5, 381.5, 10, 6], [1143, 375.5, 8, 4.6]], CLEARED = 7
@@ -140,7 +141,7 @@ export function createTrees(land) {
   }
   foliage.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal), nonPerturbedNormal = normal;') }
   const random = chance(31), dummy = new THREE.Object3D(), tint = new THREE.Color()
-  const own = standing.filter(({ x, z }) => WILLOWS.every(([u, v]) => hypot(x - u, z - v) > CLEARED)).map((tree, k) => {
+  const own = standing.filter(({ x, z }) => !walledUp(x, z) && WILLOWS.every(([u, v]) => hypot(x - u, z - v) > CLEARED)).map((tree, k) => {
     dummy.position.set(tree.x, tree.y, tree.z)
     dummy.rotation.y = 6.283 * random()
     const wide = Math.min(Math.max(1.2 * tree.wide + 0.4, 0.31 * tree.tall), 0.56 * tree.tall)

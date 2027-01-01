@@ -6,7 +6,7 @@ import { DAYLIGHT } from './tuebingen-land.js'
 /** how a wall is made, and what else a face may be; `face` is [how long the wall is or what fills an opening, how high its eaves stand, style + a share of its own, kind] */
 export const STYLE = { PLAIN: 0, SHUTTERED: 1, TIMBERED: 2, ASHLAR: 3 }, KIND = { WALL: 0, TILES: 1, FLAT: 2, JOINERY: 3, MASONRY: 4, CONCRETE: 5, ASPHALT: 6 }, WINDOW = -1, DOOR = -2, GLAZED = -3
 /** the colours of shutters; which one a house has lies in the share of its mark that `keyed` gives */
-export const LEAVES = [[0.050, 0.092, 0.060], [0.155, 0.075, 0.050], [0.17, 0.185, 0.185], [0.015, 0.20, 0.17], [0.33, 0.022, 0.025], [0.25, 0.28, 0.18], [0.58, 0.55, 0.48], [0.20, 0.235, 0.25]]
+export const LEAVES = [[0.050, 0.092, 0.060], [0.155, 0.075, 0.050], [0.17, 0.185, 0.185], [0.015, 0.20, 0.17], [0.33, 0.022, 0.025], [0.25, 0.28, 0.18], [0.58, 0.55, 0.48], [0.20, 0.235, 0.25], [0.42, 0.16, 0.05]]
 const KEYS = 31
 export const keyed = (leaf, share) => (Math.floor(share * KEYS) + (leaf + 0.5) / LEAVES.length) / KEYS
 export const leafOf = mark => LEAVES[Math.floor((mark % 1) * KEYS % 1 * LEAVES.length)]

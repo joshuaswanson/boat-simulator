@@ -116,3 +116,13 @@ export const standing = Array.from({ length: trees.byteLength / 10 }, (_, k) => 
   const [x, z, y, tall, wide] = new Uint16Array(trees, 10 * k, 5)
   return { x: x / 30, z: z / 30, y: (y - 1000) / 100, tall: tall / 100, wide: wide / 100 }
 })
+/** the stairs beside the white tower stand out over the water, on a round foot */
+export const ROUND_THE_TOWER = { x: 1264.4, z: 363.7, r: 4.95 }
+const quay = stones.walls[0]
+for (let k = 1; k < quay.length; k++) {
+  const [[x0, z0], [x1, z1]] = [quay[k - 1], quay[k]], long = hypot(x1 - x0, z1 - z0), { x, z, r } = ROUND_THE_TOWER
+  for (let i = max(Math.ceil(x0 - 0.5), 0); i + 0.5 < x1; i++) for (let j = max(floor(z0) - 30, 0); j < min(z0 + 30, DEEP); j++) {
+    const o = j * WIDE + i, face = z0 + (z1 - z0) * (i + 0.5 - x0) / (x1 - x0) + 0.5
+    shore[o] = min(shore[o], (j + 0.5 - face) * (x1 - x0) / long, hypot(i + 0.5 - x, j + 0.5 - z) - r)
+  }
+}

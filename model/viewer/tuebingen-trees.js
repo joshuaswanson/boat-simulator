@@ -3,6 +3,7 @@ import { chance } from './chance.js'
 import { NOISE_GLSL } from './swamp-sky.js'
 import { flowerBoxes } from './tuebingen-stonework.js'
 import { fromLand, heightAt, standing } from './tuebingen-land.js'
+import { HEDGES, builtUpon } from './tuebingen-riverside.js'
 import { walledUp } from './tuebingen-stonework.js'
 
 /** the weeping willows that hang over the water by the tower, as [x, z, height, radius] */
@@ -141,7 +142,7 @@ export function createTrees(land) {
   }
   foliage.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal), nonPerturbedNormal = normal;') }
   const random = chance(31), dummy = new THREE.Object3D(), tint = new THREE.Color()
-  const own = standing.filter(({ x, z }) => !walledUp(x, z) && WILLOWS.every(([u, v]) => hypot(x - u, z - v) > CLEARED)).map((tree, k) => {
+  const own = standing.filter(({ x, z }) => !walledUp(x, z) && !builtUpon(x, z) && WILLOWS.every(([u, v]) => hypot(x - u, z - v) > CLEARED)).map((tree, k) => {
     dummy.position.set(tree.x, tree.y, tree.z)
     dummy.rotation.y = 6.283 * random()
     const wide = Math.min(Math.max(1.2 * tree.wide + 0.4, 0.31 * tree.tall), 0.56 * tree.tall)
@@ -170,11 +171,18 @@ export function createTrees(land) {
   })
   /** what grows wild between the water and the land */
   const places = []
-  for (const [x, z] of BANKS) if (places.length < 2600) {
+  for (const [x, z] of BANKS) if (places.length < 2600 && !builtUpon(x, z)) {
     dummy.position.set(x, heightAt(x, z) - 0.25, z)
     dummy.rotation.y = 6.283 * random()
     const size = 0.8 + 1.5 * random() ** 1.6
     dummy.scale.set(size * 1.25, size * (1.1 + 0.7 * random()), size * 1.25)
+    dummy.updateMatrix()
+    places.push(dummy.matrix.clone())
+  }
+  for (const [x, z, tall] of HEDGES) {
+    dummy.position.set(x, heightAt(x, z) - 0.2, z)
+    dummy.rotation.y = 6.283 * random()
+    dummy.scale.set(0.8, tall * (0.94 + 0.12 * random()), 0.8)
     dummy.updateMatrix()
     places.push(dummy.matrix.clone())
   }

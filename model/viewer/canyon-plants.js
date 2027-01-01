@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { OPENED_GLSL } from './canyon-stone.js'
+import { CENTRE_GLSL } from './canyon-wash.js'
 import { FALLS, TILE, centre, groundAt, halfWidth, nearest, surfaceAt } from './canyon-land.js'
 import { chance, noise } from './land-noise.js'
 
@@ -58,10 +60,10 @@ export function createPlants(land, sight) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 })
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, sight, { uSways: time })
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float sway; uniform float uSways, uOpened, uNearer;')
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float sway; uniform float uSways; ' + CENTRE_GLSL + OPENED_GLSL)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 { vec2 o = instanceMatrix[3].xz; float g = sin(uSways * 1.3 + o.x * 0.31) * 0.6 + sin(uSways * 3.1 + o.y * 0.7 + position.y * 2.0) * 0.3; transformed.x += 0.035 * sway * g; transformed.z += 0.02 * sway * sin(uSways * 2.3 + o.x); }
-        if (uOpened > 0.0 && instanceMatrix[3].y + ${(FALLS / TILE).toFixed(6)} * instanceMatrix[3].x > 1.3) transformed *= 1.0 - uOpened * (1.0 - smoothstep(uNearer - 2.5, uNearer, -(modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0)).z));`)
+        if (uOpened.x + uOpened.y > 0.0 && instanceMatrix[3].y + ${(FALLS / TILE).toFixed(6)} * instanceMatrix[3].x > 1.3) transformed *= 1.0 - opened_(instanceMatrix[3].xyz, -(modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0)).z, uPast);`)
   }
   const meshes = shapes.map(geometry => {
     const mesh = new THREE.InstancedMesh(geometry, material, MOST)

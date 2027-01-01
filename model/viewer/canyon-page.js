@@ -88,11 +88,14 @@ sail({
     before() {},
     after(dt, target, { length }) {
       const { x, y, z } = camera.position, base = datum(here.x)
-      let hidden = false
-      for (let k = 1; k <= 14 && !hidden; k++) { const u = k / 15; hidden = groundAt(here.x + lerp(x, target.x, u), here.y + lerp(z, target.z, u)) - base > lerp(y, target.y, u) - 0.3 }
-      hidden ||= groundAt(here.x + x, here.y + z) - base > y - 0.4
-      sight.uNearer.value = camera.position.distanceTo(target) - 0.5 * length - 1.5
-      sight.uOpened.value = clamp(sight.uOpened.value + (hidden ? 1 : -1) * dt / 0.35, 0, 1)
+      const hides = { x: false, y: false }, away = camera.position.distanceTo(target), { uOpened, uNearer, uPast } = sight
+      for (let k = 0; k <= 14; k++) {
+        const u = k / 15, east = here.x + lerp(x, target.x, u), south = here.y + lerp(z, target.z, u)
+        if (groundAt(east, south) - base > lerp(y, target.y, u) - (k ? 0.3 : 0.4)) hides[south > centre(east) ? 'y' : 'x'] = true
+      }
+      uNearer.value = away - 0.5 * length - 1.5
+      uPast.value = away + 0.5 * length + 4
+      for (const side of ['x', 'y']) uOpened.value[side] = clamp(uOpened.value[side] + (hides[side] ? 1 : -1) * dt / 0.35, 0, 1)
     },
   }),
   struck: blow => crashes?.struck(blow),

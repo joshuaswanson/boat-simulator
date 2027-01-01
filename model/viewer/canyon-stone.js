@@ -2,10 +2,12 @@ import * as THREE from 'three'
 import { FALLS, TILE } from './canyon-land.js'
 import { SHADED, shades } from './canyon-beds.js'
 import { NOISE, ROCK_GLSL } from './canyon-noise.js'
-import { RIVER_GLSL, boatWater } from './canyon-wash.js'
+import { CENTRE_GLSL, RIVER_GLSL, boatWater } from './canyon-wash.js'
 
-/** walls nearer than `uNearer` are lowered to the height of the bank as far as `uOpened` says, where they would hide the boat */
-export const sight = { uOpened: { value: 0 }, uNearer: { value: 0 } }
+/** where a wall would hide the boat it is lowered to the height of its bank, as far off as `uPast`, and whatever stands on it is taken away as far off as `uNearer`. `uOpened` is how far this has gone on either side of the river */
+export const sight = { uOpened: { value: new THREE.Vector2() }, uNearer: { value: 0 }, uPast: { value: 0 } }
+export const OPENED_GLSL = `uniform vec2 uOpened; uniform float uNearer, uPast;
+  float opened_(vec3 at, float away, float until) { return (at.z > centre_(at.x) ? uOpened.y : uOpened.x) * (1.0 - smoothstep(until - 2.5, until, away)); }`
 
 const loader = new THREE.TextureLoader(), scans = Object.fromEntries(await Promise.all([['uNearHue', 'near-hue'], ['uNearForm', 'near-form'], ['uFarHue', 'far-hue'], ['uFarForm', 'far-form']].map(async ([name, file]) =>
   [name, { value: Object.assign(await loader.loadAsync(`canyon/${file}.webp`), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 }) }])))
@@ -17,8 +19,9 @@ export function sandstone() {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, NOISE, boatWater, sight, scans, { uShades: shades })
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-      varying vec3 vRock; varying vec2 vStrata; varying float vStands;
-      uniform float uOpened, uNearer;
+      varying vec3 vRock; varying vec2 vStrata; varying float vStands, vLowered;
+      ${RIVER_GLSL}
+      ${OPENED_GLSL}
       #ifndef USE_INSTANCING
         attribute vec2 strata;
       #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -26,24 +29,32 @@ export function sandstone() {
       #ifdef USE_INSTANCING
         vRock = (instanceMatrix * vec4(position, 1.0)).xyz;
       #endif
-      vStands = 0.0; vRock.y += ${DROP} * vRock.x;
+      vStands = vLowered = 0.0; vRock.y += ${DROP} * vRock.x;
       #ifdef USE_INSTANCING
         vStrata = vec2(vRock.y * 0.8 + 37.0 * fract(instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.61), 0.0);
       #else
         vStrata = strata;
       #endif
-      if (uOpened > 0.0) {
-        float near = uOpened * (1.0 - smoothstep(uNearer - 2.5, uNearer, -(modelViewMatrix * vec4(vRock.x, position.y, vRock.z, 1.0)).z));
+      if (uOpened.x + uOpened.y > 0.0) {
+        vec3 foot = position;
         #ifdef USE_INSTANCING
-          vStands = instanceMatrix[3].y + ${DROP} * instanceMatrix[3].x > 1.3 ? near : 0.0;
+          foot = instanceMatrix[3].xyz;
+        #endif
+        vec2 by = onRiver_(outFrom_(foot.xz, 1.3));
+        float shelf = texture2D(uRiver, by).z + texture2D(uLean, by).w + 0.5;
+        #ifdef USE_INSTANCING
+          float high = foot.y + ${DROP} * foot.x;
+          vStands = high > 1.3 ? opened_(foot, -(modelViewMatrix * vec4(foot, 1.0)).z, high > shelf ? uPast : uNearer) : 0.0;
         #else
-          float over = max(vRock.y - 1.5, 0.0) * near;
-          transformed.y -= over * 0.97;
-          vRock.y -= over * 0.97;
+          vLowered = opened_(position, -(modelViewMatrix * vec4(position, 1.0)).z, uPast);
+          float falls = 0.97 * max(vRock.y - shelf, 0.0) * vLowered;
+          transformed.y -= falls;
+          vRock.y -= falls;
+          vStrata.x -= falls;
         #endif
       }`)
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vRock; varying vec2 vStrata; varying float vStands;
+      varying vec3 vRock; varying vec2 vStrata; varying float vStands, vLowered;
       uniform sampler2D uNearHue, uNearForm, uFarHue, uFarForm, uShades;
       ${ROCK_GLSL}
       ${RIVER_GLSL}
@@ -57,11 +68,13 @@ export function sandstone() {
         form = textureGrad(forms, q, dx, dy).rgb;
       }`).replace('#include <color_fragment>', `
       if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vStands) discard;
+      vec3 sheer = cross(dFdx(vRock), dFdy(vRock));
       vec2 off_ = onRiver_(outFrom_(vRock.xz, 1.3));
       vec4 runs_ = texture2D(uRiver, off_), leans_ = texture2D(uLean, off_);
       float over_ = vRock.y - runs_.z - leans_.w;
       if (over_ < -1.5) { gl_FragColor = vec4(0.055, 0.040, 0.022, 1.0); return; }
       vec3 N = inverseTransformDirection(normalize(vNormal), viewMatrix);
+      if (vLowered > 0.01 && dot(sheer, sheer) > 1e-14) { sheer = normalize(sheer); N = dot((viewMatrix * vec4(sheer, 0.0)).xyz, vViewPosition) < 0.0 ? -sheer : sheer; }
       float away = length(vViewPosition), turned = smoothstep(0.35, 0.65, abs(N.x) / (abs(N.x) + abs(N.z) + 1e-4)), level_ = smoothstep(0.62, 0.86, N.y), wobble = n_(vRock * 0.23) - 0.5;
       #ifdef USE_INSTANCING
         level_ *= 0.35;
@@ -77,7 +90,7 @@ export function sandstone() {
       he = texture2D(uFarHue, flat_ / 4.3).rgb; fe = texture2D(uFarForm, flat_ / 4.3).rgb;
       hf = texture2D(uFarHue, other_ / 9.7).rgb; ff = texture2D(uFarForm, other_ / 9.7).rgb;
       float washed = 1.0 - smoothstep(3.6, 5.2, vRock.y);
-      level_ *= 1.0 - 0.72 * washed;
+      level_ *= 1.0 - 0.72 * washed * (1.0 - smoothstep(0.88, 0.97, N.y));
       he = mix(he, texture2D(uNearHue, other_ / 2.9).rgb, washed); fe = mix(fe, texture2D(uNearForm, other_ / 2.9).rgb, washed);
       float which = (1.0 - washed) * smoothstep(0.35, 0.65, n_(vRock * 0.19 + 4.0)) * 0.7;
       he = mix(he, hf, which); fe = mix(fe, ff, which);

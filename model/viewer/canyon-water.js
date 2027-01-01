@@ -127,7 +127,7 @@ ${RIVER_GLSL}
         shiny *= 1.0 - 0.75 * smoothstep(0.15, 0.6, vRuns.z);
         mirror *= 1.0 - 0.45 * exp(-9.0 * shore);
         float clear_ = exp(-1.7 * max(deep, 0.0) / max(toEye.y, 0.24)) * (1.0 - shiny);
-        vec3 c = mix(body, mirror, shiny) + lit * vec3(1.0, 0.86, 0.66) * 7.0 * (1.0 - smoothstep(0.1, 0.5, vRuns.z)) * pow(max(dot(r, uSunward), 0.0), 260.0);
+        vec3 c = mix(body, mirror, shiny) + lit * vec3(1.0, 0.86, 0.66) * 7.0 * (1.0 - smoothstep(0.1, 0.5, vRuns.z + 1.5 * sim.b + sim.a)) * pow(max(dot(r, uSunward), 0.0), 260.0);
         vec2 runsBy = vec2(flow.x, flow.y - vBends * flow.x) / 0.7, f = mix(froth_(vRiver - runsBy * (a - 0.5)), froth_(vRiver + 17.3 - runsBy * (b - 0.5)), m);
         float churn = clamp(max(vRuns.z, max(0.82 * sim.b, 0.8 * smoothstep(0.03, 0.4, vSpills))) + 0.10 * sim.b, 0.0, 1.0);
         if (shore < 4.0) {

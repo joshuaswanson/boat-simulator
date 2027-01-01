@@ -23,7 +23,16 @@ const { cos, sin, PI, hypot } = Math
 /** graphics hardware reads vertices in steps of four bytes */
 function packed(normals) {
   const made = new Int8Array(normals.length / 3 * 4)
-  for (let i = 0; i < normals.length; i++) made[i + Math.floor(i / 3)] = Math.round(normals[i] * 127)
+  for (let i = 0, o = 0; i < normals.length; i += 3, o += 4) {
+    made[o] = Math.round(normals[i] * 127)
+    made[o + 1] = Math.round(normals[i + 1] * 127)
+    made[o + 2] = Math.round(normals[i + 2] * 127)
+  }
+  return made
+}
+function bytes(values) {
+  const made = new Uint8Array(values.length)
+  for (let i = 0; i < values.length; i++) made[i] = Math.round(Math.min(values[i], 255))
   return made
 }
 
@@ -43,15 +52,15 @@ export class Pile {
   /** a flat face through corners given anticlockwise as seen, with its surface's own axes along `right` and up the face */
   face(corners, uvs) {
     const [a, b] = corners, c = corners[corners.length - 1], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]
-    let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
-    const long = hypot(...n) || 1
-    n = n.map(v => v / long)
-    const wide = hypot(ux, uy, uz) || 1, r = [ux / wide, uy / wide, uz / wide], t = [n[1] * r[2] - n[2] * r[1], n[2] * r[0] - n[0] * r[2], n[0] * r[1] - n[1] * r[0]]
-    const first = corners.map((p, i) => {
-      const [u, v] = uvs ? uvs[i] : [p[0] * r[0] + p[1] * r[1] + p[2] * r[2], p[0] * t[0] + p[1] * t[1] + p[2] * t[2]]
-      return this.point(p, n, u, v)
-    })
-    for (let i = 1; i < corners.length - 1; i++) this.index.push(first[0], first[i], first[i + 1])
+    const ax = uy * vz - uz * vy, ay = uz * vx - ux * vz, az = ux * vy - uy * vx, long = Math.sqrt(ax * ax + ay * ay + az * az) || 1, n = [ax / long, ay / long, az / long]
+    const wide = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1, rx = ux / wide, ry = uy / wide, rz = uz / wide, tx = n[1] * rz - n[2] * ry, ty = n[2] * rx - n[0] * rz, tz = n[0] * ry - n[1] * rx
+    const first = this.position.length / 3
+    for (let i = 0; i < corners.length; i++) {
+      const p = corners[i]
+      if (uvs) this.point(p, n, uvs[i][0], uvs[i][1])
+      else this.point(p, n, p[0] * rx + p[1] * ry + p[2] * rz, p[0] * tx + p[1] * ty + p[2] * tz)
+    }
+    for (let i = 1; i < corners.length - 1; i++) this.index.push(first, first + i, first + i + 1)
     return this
   }
   box(x0, y0, z0, x1, y1, z1, { back = true, bottom = true } = {}) {
@@ -126,8 +135,8 @@ export class Pile {
     made.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.position), 3))
     made.setAttribute('normal', new THREE.BufferAttribute(packed(this.normal), 4, true))
     made.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2))
-    made.setAttribute('made', new THREE.BufferAttribute(Uint8Array.from(this.made, v => Math.round(Math.min(v, 255))), 4))
-    made.setAttribute('tint', new THREE.BufferAttribute(Uint8Array.from(this.tint, v => Math.round(Math.min(v, 255))), 4, true))
+    made.setAttribute('made', new THREE.BufferAttribute(bytes(this.made), 4))
+    made.setAttribute('tint', new THREE.BufferAttribute(bytes(this.tint), 4, true))
     made.setIndex(new THREE.BufferAttribute(this.position.length / 3 > 65535 ? new Uint32Array(this.index) : new Uint16Array(this.index), 1))
     return made
   }

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 const { smoothstep } = THREE.MathUtils
-export const CELL = 0.5
+export const CELL = 0.5, FINE = CELL
 const NEVER = 1e9, FINEST = 4
 const SPARE = 0.12, STRIDE = 0.6, BEARINGS = 48, BEARING = 2 * Math.PI / BEARINGS
 const HANDLINGS = [1, -1].flatMap(gear => [0, 1, -1, 2, -2].map(turn => [gear, turn * BEARING])).concat([[0, BEARING], [0, -BEARING]])
@@ -31,10 +31,10 @@ function pop(heap) {
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
 /** The best way back to her lane from everywhere on the land, for one boat. `land.room` says how far each cell is from the nearest solid thing, and from the nearest that stands tall. */
 export function findWays(shape, land, lane) {
-  const { hullWide, broad, draught, slides, parts, folds } = shape, { bankAt, tile } = land, ACROSS = tile / CELL, CELLS = ACROSS * ACROSS
-  const round = i => ((i % ACROSS) + ACROSS) % ACROSS, cellAt = (x, z) => round(Math.floor(z / CELL)) * ACROSS + round(Math.floor(x / CELL))
+  const { hullWide, broad, draught, slides, parts, folds } = shape, { bankAt, tile, cell: CELL = FINE, deep = tile } = land, ACROSS = tile / CELL, DOWN = deep / CELL, CELLS = ACROSS * DOWN
+  const round = i => ((i % ACROSS) + ACROSS) % ACROSS, level = j => ((j % DOWN) + DOWN) % DOWN, cellAt = (x, z) => level(Math.floor(z / CELL)) * ACROSS + round(Math.floor(x / CELL))
   const { low: free, tall } = land.room(shape), toll = new Float32Array(CELLS), left = new Float32Array(CELLS), shoal = slides ? 0.06 : -draught - 0.05
-  for (let j = 0, o = 0; j < ACROSS; j++) for (let i = 0; i < ACROSS; i++, o++) {
+  for (let j = 0, o = 0; j < DOWN; j++) for (let i = 0; i < ACROSS; i++, o++) {
     const x = (i + 0.5) * CELL, z = (j + 0.5) * CELL, over = bankAt(x, z) - shoal, spare = free[o] - hullWide
     toll[o] = (spare < -0.15 ? 400 : 1) + 2.5 * (1 - smoothstep(spare, 0.2, 2.2)) + (spare < 0.12 ? 40 : 0) + (free[o] < broad ? 3 : 0) + (over > -0.1 ? 4 : 0) + (over > 0 ? 25 + 120 * Math.min(over, 1.5) : 0)
   }
@@ -56,7 +56,7 @@ export function findWays(shape, land, lane) {
         if (Math.floor(effort * FINEST) !== k) continue
         const i = o % ACROSS, j = (o - i) / ACROSS
         for (let n = 0; n < 8; n++) {
-          const [di, dj] = AROUND[n], p = round(j + dj) * ACROSS + round(i + di), next = Math.fround(effort + (n < 4 ? CELL : CELL * Math.SQRT2) * 0.5 * (toll[o] + toll[p]))
+          const [di, dj] = AROUND[n], p = level(j + dj) * ACROSS + round(i + di), next = Math.fround(effort + (n < 4 ? CELL : CELL * Math.SQRT2) * 0.5 * (toll[o] + toll[p]))
           if (next < left[p]) { left[p] = next; wait(p, next) }
         }
       }
@@ -70,7 +70,7 @@ export function findWays(shape, land, lane) {
 
   const [[aft, , fore, , girth], ...limbs] = parts, frames = Math.max(Math.ceil((fore - aft) / (0.7 * girth)), 1)
   const between = (field, x, z) => {
-    const u = x / CELL - 0.5, v = z / CELL - 0.5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, at = (a, b) => field[round(j + b) * ACROSS + round(i + a)]
+    const u = x / CELL - 0.5, v = z / CELL - 0.5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, at = (a, b) => field[level(j + b) * ACROSS + round(i + a)]
     return (at(0, 0) * (1 - f) + at(1, 0) * f) * (1 - g) + (at(0, 1) * (1 - f) + at(1, 1) * f) * g
   }
   /** how badly she would fit lying at a place on a heading: 0 is with room to spare, 1 is touching; `mired` is how far the mud then stands above what floats her */

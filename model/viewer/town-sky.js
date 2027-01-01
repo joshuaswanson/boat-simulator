@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { haze } from './sea.js'
 import { NOISE_GLSL } from './swamp-sky.js'
-import { SUNWARD } from './venice-land.js'
 
 export const AIR = { colour: [0.66, 0.74, 0.82], clear: 1150 }
 
@@ -27,7 +26,7 @@ const SKY = /* glsl */`
     return c;
   }`
 
-export function createSky() {
+export function createSky(SUNWARD) {
   const uniforms = { uSunward: { value: SUNWARD }, uTime: { value: 60 }, uDisc: { value: 1 } }
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms,
@@ -42,10 +41,13 @@ export function createSky() {
 }
 
 /** the light from all round: the sky over warm roofs and green water */
-export function surroundings(renderer, sky) {
+/** what little is lit by more than the sky: the ground `below`, and what stands round about, which hides `hides` of the sky */
+const CANALS = { below: [0.10, 0.13, 0.105], about: [0.26, 0.18, 0.125], hides: 0.52 }
+export function surroundings(renderer, sky, { below, about, hides } = CANALS) {
   const scene = new THREE.Scene(), maker = new THREE.PMREMGenerator(renderer), town = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, transparent: true, vertexShader: 'varying vec3 vAt;\nvoid main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec3 vAt;\nvoid main() { float h = normalize(vAt).y; gl_FragColor = vec4(mix(vec3(0.10, 0.13, 0.105), vec3(0.26, 0.18, 0.125), smoothstep(-0.25, 0.02, h)), 1.0 - 0.48 * smoothstep(0.03, 0.30, h)) * vec4(mix(vec3(1.0), vec3(1.35, 1.75, 2.05), smoothstep(0.10, 0.45, h)), 1.0); }',
+    uniforms: { uBelow: { value: new THREE.Vector3(...below) }, uAbout: { value: new THREE.Vector3(...about) }, uHides: { value: hides } },
+    fragmentShader: 'varying vec3 vAt;\nuniform vec3 uBelow, uAbout;\nuniform float uHides;\nvoid main() { float h = normalize(vAt).y; gl_FragColor = vec4(mix(uBelow, uAbout, smoothstep(-0.25, 0.02, h)), 1.0 - (1.0 - uHides) * smoothstep(0.03, 0.30, h)) * vec4(mix(vec3(1.0), vec3(1.35, 1.75, 2.05), smoothstep(0.10, 0.45, h)), 1.0); }',
   }))
   sky.uniforms.uDisc.value = 0
   scene.add(sky.dome, town)

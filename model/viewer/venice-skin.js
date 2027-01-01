@@ -2,9 +2,9 @@ import * as THREE from 'three'
 import { level } from './level.js'
 import { MAPPED_NOISE, noiseMap } from './noise.js'
 import { N, QUAY, SUNWARD, TILE, daylightMaps, groundNow, pressed } from './venice-land.js'
+import { layers } from './scanned.js'
 import { sight } from './venice-sight.js'
 
-const FOLDER = new URL('venice/', import.meta.url), LAYERS = 10
 export const time = { value: 0 }
 
 export const BITES = 24
@@ -28,25 +28,6 @@ export function withoutTheFallen(shader) {
 const BRIDGES_DOWN = 6, vectors = many => Array.from({ length: many }, () => new THREE.Vector4())
 /** where crashes have opened walls, as [x, y, z, radius] on one tile of land, with the way each wall looks and how far the hole is drawn out along it and up it, and which bridges have come down */
 export const bites = { uBites: { value: vectors(BITES) }, uDrawnOut: { value: vectors(BITES) }, uBitten: { value: 0 }, uFallen: { value: vectors(BRIDGES_DOWN) }, uFallenSize: { value: vectors(BRIDGES_DOWN) }, uFell: { value: 0 } }
-
-/** cuts a sheet of square tiles into the layers of one texture */
-async function layers(renderer, name, colorSpace) {
-  const sheet = await createImageBitmap(await (await fetch(new URL(name, FOLDER))).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), side = sheet.width / 4, map = new THREE.DataArrayTexture(null, side, side, LAYERS)
-  Object.assign(map, { colorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true })
-  renderer.initTexture(map)
-  const gl = renderer.getContext(), pen = new OffscreenCanvas(side, side).getContext('2d')
-  renderer.state.activeTexture(gl.TEXTURE0)
-  renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(map).__webglTexture)
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
-  for (let k = 0; k < LAYERS; k++) {
-    pen.drawImage(sheet, (k % 4) * side, Math.floor(k / 4) * side, side, side, 0, 0, side, side)
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, k, side, side, 1, gl.RGBA, gl.UNSIGNED_BYTE, pen.canvas)
-  }
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-  gl.generateMipmap(gl.TEXTURE_2D_ARRAY)
-  sheet.close()
-  return map
-}
 
 /** what little of the colours of daylight comes down through so much of the canal */
 export const SUNK = 'vec3 sunk_(float deep) { return exp(-vec3(0.38, 0.26, 0.44) * max(deep, 0.0)); }'

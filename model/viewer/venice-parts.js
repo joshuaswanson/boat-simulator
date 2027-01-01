@@ -1,5 +1,5 @@
 import { BRICK, BROADLEAF, CLOTH, GLASS, LEAF, METAL, PETALS, PLASTER, Pile, STACKED, STONE, TILES, WOOD } from './masonry.js'
-import { chance } from './venice-land.js'
+import { chance } from './chance.js'
 
 const { cos, sin, PI, sqrt } = Math
 const WHITE = [1, 1, 1], IRON = [0.030, 0.030, 0.032], RECESS = -0.16, PROUD = 0.055

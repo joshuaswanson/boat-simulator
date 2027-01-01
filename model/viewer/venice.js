@@ -4,7 +4,7 @@ import { level } from './level.js'
 import { UNREFLECTED } from './ripples.js'
 import { createOutlook } from './swamp-stands.js'
 import { SUNWARD, TILE, daylightAt, groundMap, plan } from './venice-land.js'
-import { AIR, createSky, surroundings } from './venice-sky.js'
+import { AIR, createSky, surroundings } from './town-sky.js'
 import { createShade } from './venice-shade.js'
 import { plots } from './masonry.js'
 import { createSkin, time, withoutTheFallen } from './venice-skin.js'
@@ -12,7 +12,7 @@ import { createParts } from './venice-parts.js'
 import { buildHouses } from './venice-houses.js'
 import { layStone } from './venice-stonework.js'
 import { layMoorings } from './venice-moorings.js'
-import { createWater } from './venice-water.js'
+import { createWater } from './town-water.js'
 import { createBed } from './venice-bed.js'
 import { createAdrift } from './venice-adrift.js'
 import { createCrush } from './venice-crush.js'
@@ -60,7 +60,7 @@ function crowd(group, geometry, material, most) {
 }
 
 export async function createVenice({ renderer, scene, fine, spray, drift }) {
-  const land = new THREE.Group(), afloat = new THREE.Group(), sky = createSky(), ground = groundMap(), { material, leafy, uniforms } = await createSkin(renderer, ground)
+  const land = new THREE.Group(), afloat = new THREE.Group(), sky = createSky(SUNWARD), ground = groundMap(), { material, leafy, uniforms } = await createSkin(renderer, ground)
   const town = plots(TILE), fittings = buildHouses(town), grounds = layStone(town), { posts, boats, postShapes, boatShapes } = layMoorings(), parts = createParts(), stretches = [], solids = []
   const lay = (pile, own, from, to, { casts = true, mirrored = true } = {}) => {
     if (!pile.index.length) return
@@ -135,7 +135,7 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
     standing.traverse(o => { if (o.isInstancedMesh) o.dispose() })
   }
   throwShadow()
-  const around = scene.environment = surroundings(renderer, sky), water = createWater({ renderer, scene, ground, sky: uniforms.uSky.value, bounce: uniforms.uBounce.value, noise: uniforms.uNoise.value })
+  const around = scene.environment = surroundings(renderer, sky), water = createWater({ renderer, scene, tile: TILE, sunward: SUNWARD, ground, sky: uniforms.uSky.value, bounce: uniforms.uBounce.value, noise: uniforms.uNoise.value })
   for (const own of [material, leafy, water.material]) Object.assign(own, { envMap: around, envMapIntensity: 1.75 })
   const bed = createBed({ ground, noise: uniforms.uNoise.value }), MURK = [0.088, 0.108, 0.062]
   Object.assign(bed.material, { envMap: around, envMapIntensity: 1.2 })

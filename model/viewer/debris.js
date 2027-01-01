@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { BRICK, INSIDE, LYING, PLASTER, Pile, RUBBLE, STONE, TILES, WOOD } from './masonry.js'
-import { CELL, QUAY, chance } from './venice-land.js'
+import { chance } from './chance.js'
 
 const { min, max, floor, hypot, cos, sin, PI } = Math, SPILLS = 9, STEEP = 0.85, WALL = 0.32, CLEAR_OF_HER = 1.3, A_BROKEN_FLOOR = 1.5, THROUGH_A_WALL = 1, ROOF_THICK = 0.14
 export const STOREY = 3.15
@@ -63,9 +63,9 @@ function rooftile(pile, long) {
 
 /**
  * Builds, a little with every step, what is left of one house, made of what that house was made of. `cells` are the cells it stood on, `fallen(i, j)` whether it is down there, `heapAt(i, j)` how high its heap is,
- * `indoors(i, j)` how far inside the house that is, `aloft(i, j)` whether that lies on a floor that still holds, `mine(i, j)` and `built(i, j)` whether that cell is the house's own or any house's, `roomOver(i, j)` how much stands free above the heap, `corners` the house's own, in order, `whole` whether the small pieces are wanted too.
+ * `indoors(i, j)` how far inside the house that is, `aloft(i, j)` whether that lies on a floor that still holds, `mine(i, j)` and `built(i, j)` whether that cell is the house's own or any house's, `roomOver(i, j)` how much stands free above the heap, `corners` the house's own, in order, `whole` whether the small pieces are wanted too, `cell` how wide a cell is, `foot` how high the ground floor lies. `roofAt(i, j)` tells how high the roof is over a corner between cells where it does not simply rise by `pitch` from every wall.
  */
-export function* buildDebris({ look, high, cells, bounds, fallen, heapAt, indoors, aloft, mine, built, groundAt, roomOver, corners, pitch, whole: complete }) {
+export function* buildDebris({ look, high, cells, bounds, fallen, heapAt, indoors, aloft, mine, built, groundAt, roomOver, corners, pitch, whole: complete, cell: CELL, foot: QUAY, buried = 0.2, roofAt }) {
   const { hue, bare, paint, seed, decay, stone } = look, body = new Pile(), loose = new Pile(), { i0, i1, j0, j1 } = bounds, across = i1 - i0 + 1 + 2 * SPILLS, down = j1 - j0 + 1 + 2 * SPILLS
   body.mark = loose.mark = LYING
   const heights = new Float32Array(across * down).fill(NaN), spread = new Float32Array(across * down).fill(-Infinity), jag = chance(Math.floor(seed * 9973) + 7), rough = Float32Array.from({ length: across * down }, () => jag() - 0.5)
@@ -88,7 +88,7 @@ export function* buildDebris({ look, high, cells, bounds, fallen, heapAt, indoor
     spread[o] = max(spread[o], before ? spread[o - way] - SIDE : -Infinity, has ? spread[row] - SIDE : -Infinity, has && before ? spread[row - way] - ACROSS : -Infinity, has && after ? spread[row + way] - ACROSS : -Infinity)
   }
   yield* everywhere((o, i, j) => {
-    const y = heights[o] === heights[o] ? heights[o] : spread[o], ground = built(i, j) ? 0.2 : groundAt(i, j)
+    const y = heights[o] === heights[o] ? heights[o] : spread[o], ground = built(i, j) ? buried : groundAt(i, j)
     heights[o] = y > ground - 2 * SIDE ? y + 0.30 * rough[o] : NaN
   })
   const index = new Int32Array(across * down).fill(-1), h = (a, b) => heights[min(max(b, 0), down - 1) * across + min(max(a, 0), across - 1)]
@@ -187,8 +187,9 @@ export function* buildDebris({ look, high, cells, bounds, fallen, heapAt, indoor
       if (i % 2) body.box(x0 + 0.3, y - 0.22, z0 - 0.5 * random(), x0 + 0.44, y - 0.06, z1 + 0.5 * random())
     }
   }
-  if (pitch) {
+  if (pitch || roofAt) {
     const under = (i, j) => {
+      if (roofAt) return roofAt(i, j) - ROOF_THICK
       let deep = 0, many = 0
       for (const [u, v] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) if (mine(i + u, j + v)) { deep += min(indoors(i + u, j + v), 4); many++ }
       return high + pitch * deep / many - ROOF_THICK

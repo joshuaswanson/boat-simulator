@@ -7,7 +7,7 @@ const { clamp, damp, lerp, smoothstep } = THREE.MathUtils
 const HALF = 3.3, HAND = new THREE.Vector3(-4.22, 1.86, 0.62), ALONG = new THREE.Vector3(1, 0, 0)
 const STOWED = { at: new THREE.Vector3(0.1, 0.379, 0.31), way: new THREE.Vector3(1, 0.009, -0.036).normalize() }
 const PLANTS_AT = 0.10, REACHES = 3.35, HAULED = 1.96, LONGEST = 5.4, SPLAY = 0.05
-const TRAILS = { lean: 0.60, reach: 3.0 }, STOWS_BELOW = 0.12, TAKEN_UP_ABOVE = 0.35, LIFT = 1.6, SECONDS_TO_STOW = 2.2
+const TRAILS = { lean: 0.60, reach: 3.0 }, DUCKED = 1.30, STOWS_BELOW = 0.12, TAKEN_UP_ABOVE = 0.35, LIFT = 1.6, SECONDS_TO_STOW = 2.2
 
 /** the long spruce pole: planted, pushed past, hauled up hand over hand and dropped again */
 export function createPole(thing, { ship, boat, drift, emit, point, sound }) {
@@ -53,7 +53,7 @@ export function createPole(thing, { ship, boat, drift, emit, point, sound }) {
 
   function trail(dt) {
     pushing = false
-    lean = damp(lean, TRAILS.lean, 1.6, dt)
+    lean = damp(lean, ship.ducks ? DUCKED : TRAILS.lean, ship.ducks ? 2.4 : 1.6, dt)
     reach = damp(reach, TRAILS.reach, 1.6, dt)
     splay = damp(splay, SPLAY, 2, dt)
     from = { lean, reach }
@@ -83,7 +83,7 @@ export function createPole(thing, { ship, boat, drift, emit, point, sound }) {
       if (thing.loose) return
       if (stowing ? ship.poled > TAKEN_UP_ABOVE : ship.poled < STOWS_BELOW) stowing = !stowing
       laid = clamp(laid + (stowing ? 1 : -1) * dt / SECONDS_TO_STOW, 0, 1)
-      const working = laid === 0 && ship.effort > 0.12
+      const working = laid === 0 && ship.effort > 0.12 && !ship.ducks
       if (!working) trail(dt)
       else if (ship.phase < DRIVE) push(dt, heard)
       else haul((ship.phase - DRIVE) / (1 - DRIVE), dt)

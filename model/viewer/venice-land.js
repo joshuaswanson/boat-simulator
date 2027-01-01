@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { chance } from './chance.js'
 import { level } from './level.js'
 
 const FOLDER = new URL('venice/', import.meta.url)
@@ -164,12 +165,4 @@ export function daylightAt(x, z) {
   return { sky: daylight.data[o + 4 * i] / 255, bounce: daylight.data[o + 4 * (i + wide)] / 510 }
 }
 
-export function chance(seed) {
-  let s = seed | 0
-  return () => {
-    s = s + 0x6D2B79F5 | 0
-    let t = Math.imul(s ^ s >>> 15, 1 | s)
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-    return ((t ^ t >>> 14) >>> 0) / 4294967296
-  }
-}
+export { chance }

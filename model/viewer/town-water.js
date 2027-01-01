@@ -3,7 +3,7 @@ import { DENTS_GLSL, dents } from './dents.js'
 import { level } from './level.js'
 import { MAPPED_NOISE } from './noise.js'
 import { ACROSS, UNREFLECTED, createReflection, createRipples, hullMap } from './ripples.js'
-import { SUNWARD, TILE, chance } from './venice-land.js'
+import { chance } from './chance.js'
 
 const WAVES = 256
 /** small waves running every way, whose map repeats without a seam: their slopes both ways, and their height */
@@ -23,14 +23,14 @@ function chop() {
   return Object.assign(new THREE.DataTexture(bytes, WAVES, WAVES), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true })
 }
 
-export function createWater({ renderer, scene, ground, sky, bounce, noise }) {
+export function createWater({ renderer, scene, tile: TILE, sunward: SUNWARD, ground, sky, bounce, noise, body = [0.072, 0.150, 0.112], dims = [1.55, 0.92, 1.25] }) {
   const ripples = createRipples(renderer, ground, TILE, { cell: 0.16, wakes: true }), reflection = createReflection(renderer, scene)
   const uniforms = {
     uLevel: level, uGround: { value: ground }, uChop: { value: chop() }, uNoise: { value: noise }, uSkyMap: { value: sky }, uBounceMap: { value: bounce }, uSim: { value: null }, uCorner: { value: ripples.corner }, uHere: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen }, uTime: { value: 0 },
     ...dents, uHull: { value: null }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector3() }, uApart: { value: 0 }, uSunward: { value: SUNWARD },
   }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide })
-  material.customProgramCacheKey = () => 'venice water'
+  material.customProgramCacheKey = () => `town water ${TILE}`
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <project_vertex>', '#include <project_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;')
@@ -89,10 +89,10 @@ export function createWater({ renderer, scene, ground, sky, bounce, noise }) {
         warm_ = texture2D(uBounceMap, spot).r * 0.5;
 
         float through = deep * (1.0 + 0.75 / max(toEye.y, 0.25));
-        vec3 left = exp(-vec3(1.55, 0.92, 1.25) * through), mud = vec3(0.105, 0.098, 0.062) * (0.65 + 0.7 * cloudy_(land * 0.8)), stones = vec3(0.115, 0.112, 0.105) * (0.7 + 0.6 * smooth_(land * 1.7));
+        vec3 left = exp(-vec3(${dims.map(v => v.toFixed(3)).join(', ')}) * through), mud = vec3(0.105, 0.098, 0.062) * (0.65 + 0.7 * cloudy_(land * 0.8)), stones = vec3(0.115, 0.112, 0.105) * (0.7 + 0.6 * smooth_(land * 1.7));
         vec3 bottom = mix(mud, stones, step(0.5, bed.r));
         float cloudyWater = 0.82 + 0.30 * smooth_(land * 0.11 + 4.0) + 0.12 * sim.r * 4.0;
-        diffuseColor.rgb = bottom * left + vec3(0.072, 0.150, 0.112) * cloudyWater * (1.0 - left);
+        diffuseColor.rgb = bottom * left + vec3(${body.map(v => v.toFixed(3)).join(', ')}) * cloudyWater * (1.0 - left);
         diffuseColor.rgb *= clamp(1.0 - 1.9 * dot(raised, normalize(uSunward.xz)) + 0.9 * sim.r, 0.62, 1.45);
         float bubbles = smooth_(land * 31.0) * 0.5 + smooth_(land * 74.0) * 0.5;
         float lace = 1.0 - abs(2.0 * smooth_(land * 2.7 + 1.3 * smooth_(land * 1.3)) - 1.0), aired = smoothstep(0.02, 0.45, sim.a);

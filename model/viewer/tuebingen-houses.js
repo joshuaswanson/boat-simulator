@@ -1,0 +1,257 @@
+import * as THREE from 'three'
+import { chance } from './chance.js'
+import { DOOR, GLASS, KIND, PITCH, SILL, STAIN, STOREY, STYLE, WINDOW, shadowOfFacade } from './tuebingen-facade.js'
+import { buildings, fromLand, heightAt } from './tuebingen-land.js'
+
+const { hypot, floor, max, min, cos, sin, PI, round, abs } = Math
+const PLASTERS = [[0.72, 0.66, 0.50], [0.76, 0.73, 0.64], [0.70, 0.59, 0.40], [0.66, 0.50, 0.37], [0.74, 0.69, 0.60], [0.61, 0.63, 0.57], [0.72, 0.57, 0.46], [0.78, 0.75, 0.69], [0.64, 0.57, 0.45], [0.57, 0.44, 0.36]]
+const FRONT = [[0.74, 0.70, 0.60], [0.73, 0.52, 0.25], [0.77, 0.75, 0.69], [0.55, 0.62, 0.67], [0.77, 0.64, 0.32], [0.68, 0.43, 0.33], [0.76, 0.73, 0.65], [0.60, 0.66, 0.56], [0.74, 0.58, 0.49], [0.79, 0.69, 0.44]]
+const YELLOW = [0.77, 0.58, 0.27], SANDSTONE = [0.47, 0.39, 0.28], SLATE = [0.085, 0.09, 0.105], BRICK = [0.30, 0.15, 0.10], STONE = [0.56, 0.52, 0.45], ZINC = [0.20, 0.21, 0.21]
+const LEAVES = [[0.05, 0.095, 0.06], [0.16, 0.08, 0.055], [0.17, 0.19, 0.19]]
+const PLOT = 100, FLAT = 0.985, CLOSE = 75, EAVES = 0.45, VERGE = 0.14, THICK = 0.13
+const TOWER = { x: 1113.7, z: 378.7, r: 2.95, eaves: 12.9, tip: 19.6, foot: 1.5 }
+const CHURCH = [1105, 255, 1185, 312], CASTLE = [660, 315, 775, 410], ON_THE_FRONT = [1118, 350, 1262, 372], THE_TOWER = [1100, 366, 1121, 383]
+const within = (x, z, [x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1
+const oldTown = (x, z) => z < 400 && z > 120 && x > 690 && x < 1320
+const normalOf = corners => {
+  let x = 0, y = 0, z = 0
+  corners.forEach(([ax, ay, az], k) => { const [bx, by, bz] = corners[(k + 1) % corners.length]; x += (ay - by) * (az + bz); y += (az - bz) * (ax + bx); z += (ax - bx) * (ay + by) })
+  const long = hypot(x, y, z) || 1
+  return [x / long, y / long, z / long]
+}
+const plus = (p, v, far) => [p[0] + v[0] * far, p[1] + v[1] * far, p[2] + v[2] * far]
+const crossed = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+function holds(corners, x, y) {
+  let inside = false
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+    const [a, b] = [corners[i], corners[j]]
+    if (a.y > y !== b.y > y && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside
+  }
+  return inside
+}
+/** the two directions within a face: along it, level, and up it */
+const axes = n => {
+  const level = hypot(n[0], n[2]), right = level > 1e-3 ? [n[2] / level, 0, -n[0] / level] : [1, 0, 0]
+  return [right, crossed(n, right)]
+}
+const ownAxes = (corners, n) => { const [right, up] = axes(n); return { right, up, on: corners.map(p => new THREE.Vector2(dot(p, right), dot(p, up))) } }
+
+/** how high the land is under every corner */
+export const groundUnder = position => Array.from({ length: position.length / 3 }, (_, k) => heightAt(position[3 * k], position[3 * k + 2]))
+class Shell {
+  position = []; normal = []; uv = []; face = []; paint = []; index = []
+  add(corners, n, { face, paint, from }) {
+    const { on } = ownAxes(corners, n), left = min(...on.map(p => p.x)), low = from ?? min(...on.map(p => p.y)), first = this.position.length / 3
+    corners.forEach((p, k) => { this.position.push(...p); this.normal.push(...n); this.uv.push(on[k].x - left, on[k].y - low); this.face.push(...face); this.paint.push(...paint) })
+    const turning = THREE.ShapeUtils.area(on) < 0
+    for (const one of THREE.ShapeUtils.triangulateShape(turning ? on.slice().reverse() : on, [])) for (const k of one) this.index.push(first + (turning ? corners.length - 1 - k : k))
+  }
+  /** a rectangle on a wall about a point, with its own measure from there */
+  sheet(at, right, n, [x0, y0, x1, y1], out, { face, paint }) {
+    const first = this.position.length / 3
+    for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) { this.position.push(at[0] + right[0] * x + n[0] * out, at[1] + y, at[2] + right[2] * x + n[2] * out); this.normal.push(...n); this.uv.push(x, y); this.face.push(...face); this.paint.push(...paint) }
+    this.index.push(first, first + 1, first + 2, first, first + 2, first + 3)
+  }
+  /** a slab standing out from a wall; its back is never seen */
+  slab(at, right, n, [x0, y0, x1, y1], out, paint) {
+    const look = { face: [0, 0, 0, KIND.JOINERY], paint }, BACK = -0.14, left = right.map(v => -v), corner = (x, y, d) => [at[0] + right[0] * x + n[0] * d, at[1] + y, at[2] + right[2] * x + n[2] * d]
+    this.sheet(at, right, n, [x0, y0, x1, y1], out, look)
+    this.add([corner(x1, y0, out), corner(x1, y0, BACK), corner(x1, y1, BACK), corner(x1, y1, out)], right, look)
+    this.add([corner(x0, y0, BACK), corner(x0, y0, out), corner(x0, y1, out), corner(x0, y1, BACK)], left, look)
+    this.add([corner(x0, y1, out), corner(x1, y1, out), corner(x1, y1, BACK), corner(x0, y1, BACK)], [0, 1, 0], look)
+    this.add([corner(x0, y0, BACK), corner(x1, y0, BACK), corner(x1, y0, out), corner(x0, y0, out)], [0, -1, 0], look)
+  }
+  geometry() {
+    const made = new THREE.BufferGeometry().setIndex(this.index)
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['face', 4], ['paint', 3]]) made.setAttribute(name, new THREE.Float32BufferAttribute(this[name], size))
+    made.setAttribute('ground', new THREE.Float32BufferAttribute(groundUnder(this.position), 1))
+    return made
+  }
+}
+
+const style = mark => floor(mark)
+function opening(shell, at, right, n, { z: mark, paint, shuttered, close, stained = true }) {
+  const aside = shuttered ? 1.1 : GLASS.half + 0.13
+  shell.sheet(at, right, n, [-aside, style(mark) === STYLE.TIMBERED || !stained ? -0.13 : -0.13 - STAIN, aside, GLASS.tall + 0.13], 0.03, { face: [WINDOW, 0, mark, KIND.WALL], paint })
+  if (!close) return
+  const { half, tall } = GLASS, edge = half + 0.13
+  for (const side of [[-edge, 0, -half, tall], [half, 0, edge, tall], [-edge, tall, edge, tall + 0.13]]) shell.slab(at, right, n, side, 0.085, STONE)
+  shell.slab(at, right, n, [-edge - 0.05, -0.11, edge + 0.05, 0], 0.15, STONE)
+  const share = (mark % 1) * 31 % 1, leaf = LEAVES[share < 0.5 ? 0 : share < 0.8 ? 1 : 2]
+  if (shuttered) for (const side of [-1, 1]) for (const [y0, y1] of [[0.02, 0.1], [0.66, 0.74], [1.3, 1.38]]) shell.slab(at, right, n, [side * 0.84 - 0.22, y0, side * 0.84 + 0.22, y1], 0.07, leaf)
+}
+
+/** how far an outline reaches, left and right of its widest stretch, everywhere between two heights */
+function breadthOf(on, low, high) {
+  const at = y => {
+    const met = on.flatMap((a, k) => { const b = on[(k + 1) % on.length]; return a.y > y !== b.y > y ? [a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)] : [] }).sort((a, b) => a - b)
+    let best = [0, 0]
+    for (let k = 0; k + 1 < met.length; k += 2) if (met[k + 1] - met[k] > best[1] - best[0]) best = [met[k], met[k + 1]]
+    return best
+  }
+  const [a, b] = [at(low), at(high)]
+  return [max(a[0], b[0]), min(a[1], b[1])]
+}
+const rounds = ([x, , z]) => hypot(x - TOWER.x, z - TOWER.z) < TOWER.r + 0.25
+const besideTheTower = ([x, , z]) => hypot(x - TOWER.x, z - TOWER.z) < TOWER.r + 1.1
+
+function wall(shell, corners, n, house) {
+  const { right, on } = ownAxes(corners, n), left = min(...on.map(p => p.x)), long = max(...on.map(p => p.x)) - left, low = min(...on.map(p => p.y)), top = max(...on.map(p => p.y))
+  const feet = corners.filter((_, k) => on[k].y < low + 0.5), ground = max(...feet.map(([x, , z]) => heightAt(x + n[0], z + n[2]))), aloft = low > ground + 1.5, soil = aloft ? house.soil + Math.ceil((low - house.soil - 0.4) / house.storey) * house.storey - SILL + 0.45 : max(low, ground)
+  const { style, mark, paint, old, eaves, storey, random } = house, middle = corners.reduce((sum, p) => plus(sum, p, 1 / corners.length), [0, 0, 0])
+  const gabled = top > eaves + 0.5 || house.walls.some(other => other.low[1] > top - 0.3 && dot(other.n, n) > 0.95 && abs(dot(plus(other.corners[0], corners[0], -1), n)) < 0.3 && other.low[0] < max(...corners.map(p => p[0])) + 0.1 && other.high[0] > min(...corners.map(p => p[0])) - 0.1)
+  if (!aloft) house.soil = max(house.soil, soil)
+  const surface = style === STYLE.TIMBERED && long < 1.7 ? STYLE.PLAIN + mark % 1 : mark
+  shell.add(corners, n, { face: [long, aloft ? -99 : eaves - soil + (gabled ? 500 : 0), surface, KIND.WALL], paint, from: aloft ? low : soil })
+  if (style === STYLE.ASHLAR || long < 1.7) return
+  const pitch = old ? PITCH.old : PITCH.young, origin = plus(corners[0], right, left - on[0].x), close = fromLand(middle[0], middle[2]) > -CLOSE, doorAt = !aloft && !house.entered && long > 5 ? random() : -1
+  for (let row = 0; soil + SILL + row * storey + GLASS.tall < top; row++) {
+    const y = soil + SILL + row * storey, [from, to] = breadthOf(on, max(y - 0.2, low + 0.02), y + GLASS.tall + 0.25), free = to - from, across = max(floor((free - 0.5) / pitch), free > 1.7 ? 1 : 0), apart = free > long - 0.3 ? free / max(across, 1) : pitch * 1.06, shuttered = style === STYLE.SHUTTERED && apart > 2.24 && mark % 1 > 0.3
+    for (let k = 0; k < across; k++) {
+      const x = (from + to) / 2 - left + (k - (across - 1) / 2) * apart, place = [origin[0] + right[0] * x, y, origin[2] + right[2] * x]
+      if (house.poets && besideTheTower(place)) continue
+      if (!row && k === floor(doorAt * across)) {
+        house.entered = true
+        shell.sheet([place[0], soil, place[2]], right, n, [-0.66, 0, 0.66, 2.2], 0.035, { face: [DOOR, 0, mark, KIND.WALL], paint })
+      } else opening(shell, place, right, n, { z: mark - (style === STYLE.SHUTTERED && !shuttered ? 1 : 0), paint, shuttered: shuttered && free > across * apart - 0.1, close, stained: row > 0 })
+    }
+  }
+  if (close && !aloft && long > 4 && random() < 0.7) {
+    const x = long - 0.14, high = min(breadthAt(on, left + x), top) - 0.15
+    shell.slab([origin[0] + right[0] * x, 0, origin[2] + right[2] * x], right, n, [-0.045, soil, 0.045, high], 0.1, ZINC)
+  }
+}
+/** how high an outline stands at a place along it */
+function breadthAt(on, x) {
+  let high = -Infinity
+  on.forEach((a, k) => { const b = on[(k + 1) % on.length]; if (a.x > x !== b.x > x) high = max(high, a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)) })
+  return high
+}
+
+/** tiles that reach out over the walls, with their edge and underside */
+function overhang(shell, corners, n, walls, look, goesOn) {
+  corners.forEach((a, k) => {
+    const b = corners[(k + 1) % corners.length], along = plus(b, a, -1), long = hypot(...along)
+    if (long < 0.6) return
+    const way = along.map(v => v / long), out = crossed(way, n), middle = plus(a, along, 0.5)
+    const over = walls.some(({ n: m, corners: on, low, high }) => dot(out, m) > 0.25 && abs(dot(plus(middle, on[0], -1), m)) < 0.12 && middle[0] > low[0] - 0.1 && middle[0] < high[0] + 0.1 && middle[2] > low[2] - 0.1 && middle[2] < high[2] + 0.1 && middle[1] > high[1] - (abs(way[1]) > 0.1 ? 30 : 0.6))
+    if (!over || goesOn(plus(middle, out, 0.35)) || [0.25, 0.8, 1.6].some(back => goesOn(plus(middle, out, -back), true))) return
+    const far = abs(way[1]) < 0.1 ? EAVES : VERGE, c = plus(b, out, far), d = plus(a, out, far), under = p => [p[0], p[1] - THICK, p[2]], wood = { face: [0, 0, 0, KIND.JOINERY], paint: [0.34, 0.27, 0.19] }, level = hypot(out[0], out[2]) || 1, side = [out[0] / level, 0, out[2] / level]
+    shell.add([a, d, c, b], n, look)
+    shell.add([under(d), under(c), c, d], side, { ...wood, paint: far === EAVES ? ZINC : [0.30, 0.23, 0.16] })
+    shell.add([under(a), under(b), under(c), under(d)], n.map(v => -v), wood)
+  })
+}
+
+const DORMER = { half: 0.72, tall: 1.75, apart: 2.9, rise: 0.55 }
+function dormers(shell, corners, n, house, look) {
+  const { right, up, on } = ownAxes(corners, n), xs = on.map(p => p.x), ys = on.map(p => p.y), left = min(...xs), long = max(...xs) - left, low = min(...ys), tall = max(...ys) - low, { half, apart, rise } = DORMER
+  if (long < 5 || tall < 5 || n[1] > 0.86 || n[1] < 0.45) return
+  const many = floor((long - 1.6) / apart), m = [n[0] / hypot(n[0], n[2]), 0, n[2] / hypot(n[0], n[2])], steep = hypot(n[0], n[2]) / n[1]
+  for (let row = 0; row < (tall > 9.5 ? 2 : 1); row++) for (let k = 0; k < many; k++) {
+    const x = left + long / 2 + (k - (many - 1) / 2) * apart, y = low + 1.2 + 3.9 * row, high = DORMER.tall, deep = (high + rise) / steep
+    if (![[-1.2, -0.3], [1.2, -0.3], [1.2, 3.6], [-1.2, 3.6]].every(([u, v]) => holds(on, x + u, y + v))) continue
+    const foot = plus(plus(corners[0], right, x - on[0].x), up, y - on[0].y), at = (i, h, back) => plus([foot[0] + right[0] * i, foot[1] + h, foot[2] + right[2] * i], m, -back), side = high / steep, paint = house.paint
+    shell.add([at(-half, 0, 0), at(half, 0, 0), at(half, high, 0), at(0, high + rise, 0), at(-half, high, 0)], m, { face: [0, 0, house.mark, KIND.JOINERY], paint })
+    shell.add([at(half, 0, 0), at(half, high, side), at(half, high, 0)], right, { face: [0, 0, 0, KIND.JOINERY], paint })
+    shell.add([at(-half, 0, 0), at(-half, high, 0), at(-half, high, side)], right.map(v => -v), { face: [0, 0, 0, KIND.JOINERY], paint })
+    for (const s of [1, -1]) {
+      const slope = [[at(s * (half + 0.16), high - 0.12, -0.16), at(0, high + rise, -0.16), at(0, high + rise, deep), at(s * (half + 0.16), high - 0.12, (high - 0.12) / steep)]], tilt = hypot(rise, half), tip = [right[0] * s * rise / tilt, half / tilt, right[2] * s * rise / tilt]
+      shell.add(slope[0], tip, look)
+      shell.add(slope[0].map(p => [p[0], p[1] - 0.05, p[2]]), tip.map(v => -v), { face: [0, 0, 0, KIND.JOINERY], paint: [0.3, 0.24, 0.17] })
+    }
+    opening(shell, at(0, 0.18, 0), right, m, { z: house.mark % 1, paint, shuttered: false, close: false, stained: false })
+  }
+}
+
+function chimney(shell, corners, n, random) {
+  const { right, up, on } = ownAxes(corners, n), xs = on.map(p => p.x), ys = on.map(p => p.y), x = min(...xs) + (max(...xs) - min(...xs)) * (0.2 + 0.6 * random()), high = max(...ys), y = high - 1.1
+  if (high - min(...ys) < 3 || ![[-0.6, -0.5], [0.6, -0.5], [0.6, 0.5], [-0.6, 0.5]].every(([u, v]) => holds(on, x + u, y + v))) return
+  const [cx, cy, cz] = plus(plus(corners[0], right, x - on[0].x), up, y - on[0].y), back = [right[2], 0, -right[0]], tall = 1.5 + 0.7 * random(), half = 0.3 + 0.15 * random(), plain = { face: [0, 0, 0, KIND.JOINERY] }
+  const block = (w, d, y0, y1, paint) => {
+    const at = (i, j, h) => [cx + right[0] * i * w + back[0] * j * d, cy + h, cz + right[2] * i * w + back[2] * j * d]
+    for (const [m, a, b] of [[back, 1, 1], [back.map(v => -v), -1, -1]]) shell.add([at(-1, a, y0), at(1, a, y0), at(1, b, y1), at(-1, b, y1)], m, { ...plain, paint })
+    for (const a of [1, -1]) shell.add([at(a, -1, y0), at(a, 1, y0), at(a, 1, y1), at(a, -1, y1)], right.map(v => v * a), { ...plain, paint })
+    shell.add([at(-1, -1, y1), at(1, -1, y1), at(1, 1, y1), at(-1, 1, y1)], [0, 1, 0], { ...plain, paint: paint.map(v => v * 0.5) })
+  }
+  block(half, 0.28, -1.2, tall, random() < 0.5 ? BRICK : STONE)
+  block(half + 0.07, 0.35, tall, tall + 0.12, STONE)
+}
+
+/** the poet's tower: a round of windows under a slate spire */
+function tower() {
+  const shell = new Shell(), SIDES = 48, turned = k => 2 * PI * k / SIDES, rim = (k, r, y) => [TOWER.x + r * cos(turned(k)), y, TOWER.z + r * sin(turned(k))], slate = { face: [0, 0, 0.3, KIND.TILES], paint: SLATE }
+  const round_ = (r0, y0, r1, y1, look) => {
+    for (let k = 0; k < SIDES; k++) {
+      const first = shell.position.length / 3, tilt = (r0 - r1) / (y1 - y0), long = hypot(1, tilt)
+      for (const [j, r, y] of [[k + 1, r0, y0], [k, r0, y0], [k, r1, y1], [k + 1, r1, y1]]) { shell.position.push(...rim(j, r, y)); shell.normal.push(cos(turned(j)) / long, tilt / long, sin(turned(j)) / long); shell.uv.push(-turned(j) * r0, (y - (look.from ?? y0)) * long); shell.face.push(...look.face); shell.paint.push(...look.paint) }
+      shell.index.push(first, first + 1, first + 2, first, first + 2, first + 3)
+    }
+  }
+  const soil = heightAt(TOWER.x, TOWER.z + TOWER.r)
+  round_(TOWER.r, TOWER.foot - 1, TOWER.r, TOWER.eaves, { face: [0.5, 11.4, STYLE.PLAIN + 0.5, KIND.WALL], paint: YELLOW, from: soil })
+  round_(3.35, TOWER.eaves - 0.15, 2.1, TOWER.eaves + 1.7, slate)
+  round_(2.1, TOWER.eaves + 1.7, 0.06, TOWER.tip, slate)
+  round_(0.05, TOWER.tip, 0.015, TOWER.tip + 1.3, { face: [0, 0, 0, KIND.JOINERY], paint: ZINC })
+  round_(2.9, TOWER.eaves - 0.16, 3.35, TOWER.eaves - 0.15, { face: [0, 0, 0, KIND.JOINERY], paint: STONE })
+  for (const turn of [0.35, 1.25, 2.15]) for (const up of [3.0, 6.0, 9.0]) opening(shell, [TOWER.x + (TOWER.r - 0.02) * cos(turn), TOWER.foot + up, TOWER.z + (TOWER.r - 0.02) * sin(turn)], [sin(turn), 0, -cos(turn)], [cos(turn), 0, sin(turn)], { z: 0.9, paint: YELLOW, shuttered: false, close: true, stained: false })
+  return shell
+}
+
+/** The camera in the sky was dazzled by the tiles, and saw those in the shade blue. Tiles are fired from red to brown and weather toward grey. */
+function fired(clay) {
+  const mean = (clay[0] + clay[1] + clay[2]) / 3, [r, g, b] = clay.map(c => max(mean + (c - mean) * 1.75, 0.03) * 0.50), red = max(r, 0.8 * g, 0.8 * b), green = min(max(g, 0.36 * red), 0.80 * red)
+  return [red, green, min(max(b, 0.20 * red), 0.82 * green)]
+}
+
+const SQUARE = 12
+/** tells whether some other roof goes on at a place: at about that height, or `over` it */
+function roofsAbove(houses) {
+  const held = new Map()
+  for (const { faces } of houses) for (const [roof, corners] of faces) {
+    if (!roof) continue
+    const xs = corners.map(p => p[0]), zs = corners.map(p => p[2])
+    for (let i = floor(min(...xs) / SQUARE); i <= max(...xs) / SQUARE; i++) for (let j = floor(min(...zs) / SQUARE); j <= max(...zs) / SQUARE; j++) {
+      const key = `${i} ${j}`
+      if (!held.has(key)) held.set(key, [])
+      held.get(key).push({ corners, n: normalOf(corners) })
+    }
+  }
+  return ([x, y, z], over = false) => (held.get(`${floor(x / SQUARE)} ${floor(z / SQUARE)}`) ?? []).some(({ corners, n }) => {
+    let within = false
+    corners.forEach(([ax, , az], k) => { const [bx, , bz] = corners[(k + 1) % corners.length]; if (az > z !== bz > z && x < ax + (z - az) / (bz - az) * (bx - ax)) within = !within })
+    const higher = corners[0][1] - ((x - corners[0][0]) * n[0] + (z - corners[0][2]) * n[2]) / n[1] - y
+    return within && (over ? higher > 1.2 : abs(higher) < 1.2)
+  })
+}
+
+/** builds them all and tells what each was made of, in the order of the survey */
+export function createHouses(land, material) {
+  const plots = new Map([['the tower', tower()]]), random = chance(1477), looks = [], shadow = shadowOfFacade()
+  const houses = [...buildings()], goesOn = roofsAbove(houses)
+  for (const { foot, clay, faces } of houses) {
+    const [x, , z] = faces[0][1][0], key = `${floor(x / PLOT)} ${floor(z / PLOT)}`
+    if (!plots.has(key)) plots.set(key, new Shell())
+    const shell = plots.get(key), old = oldTown(x, z), front = within(x, z, ON_THE_FRONT), holy = within(x, z, CHURCH) || within(x, z, CASTLE), poets = within(x, z, THE_TOWER), share = 0.999 * random()
+    const style = holy ? STYLE.ASHLAR : poets || !old ? STYLE.PLAIN : !front && random() < 0.3 ? STYLE.TIMBERED : STYLE.SHUTTERED
+    const paint = holy ? SANDSTONE : poets ? YELLOW : front ? FRONT[floor(x / 9.5) % FRONT.length] : PLASTERS[floor(random() * PLASTERS.length)].map(c => c * (0.92 + 0.12 * random()))
+    const all = faces.map(([roof, corners]) => ({ roof, corners, n: normalOf(corners) })), walls = all.filter(({ roof }) => !roof).map(one => ({ ...one, low: [0, 1, 2].map(k => min(...one.corners.map(p => p[k]))), high: [0, 1, 2].map(k => max(...one.corners.map(p => p[k]))) }))
+    const roofs = all.filter(({ roof }) => roof), eaves = min(...roofs.flatMap(({ corners }) => corners.map(p => p[1]))), house = { style, mark: style + share, paint, old, eaves, random, poets, storey: old ? STOREY.old : STOREY.young, soil: foot, walls }
+    for (const { corners, n } of walls.sort((a, b) => a.low[1] - b.low[1])) if (!poets || !corners.every(rounds)) wall(shell, corners, n, house)
+    looks.push({ hue: paint, bare: false, paint: LEAVES[floor(3 * share)], seed: share, decay: 0.4, stone: holy })
+    let smokes = old && !holy ? 2 : 1
+    for (const { corners, n } of roofs) {
+      if (poets && corners.every(rounds)) continue
+      const flat = n[1] > FLAT, look = { face: [0, 0, share, flat ? KIND.FLAT : KIND.TILES], paint: flat ? clay.map(c => c * 0.6) : fired(clay) }
+      shell.add(corners, n, look)
+      if (flat) continue
+      overhang(shell, corners, n, walls, look, goesOn)
+      if (holy) continue
+      if (old) dormers(shell, corners, n, house, look)
+      if (smokes > 0 && random() < 0.6) { chimney(shell, corners, n, random); smokes-- }
+    }
+  }
+  for (const shell of plots.values()) land.add(Object.assign(new THREE.Mesh(shell.geometry(), material), { castShadow: true, receiveShadow: true, customDepthMaterial: shadow }))
+  return looks
+}

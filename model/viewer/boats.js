@@ -37,4 +37,5 @@ export const PLACES = {
   swamp: { title: 'Swamp', page: 'swamp.html', boats: BOATS, first: 'airboat' },
   venice: { title: 'Venice', page: 'venice.html', boats: BOATS, first: 'gondola' },
   canyon: { title: 'Whitewater canyon', page: 'canyon.html', boats: BOATS, first: 'raft' },
+  tuebingen: { title: 'Tübingen', page: 'tuebingen.html', boats: BOATS, first: 'stocherkahn' },
 }

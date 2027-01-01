@@ -13,6 +13,20 @@ export function createLane(points, tile) {
   const course = k => { const [bx, bz] = step(k, -1), [ax, az] = step(k, 1); return Math.atan2(bz - az, ax - bx) }
   return {
     points, nearest, course,
+    /** the bearing to the furthest place along the lane, between `least` and `most` metres on, that a boat can make for in a straight line */
+    furthest(here, onward, least, most, clear) {
+      let { k, x, z } = nearest(here), gone = 0, aim = null
+      while (gone < most) {
+        const [dx, dz] = step(k, onward)
+        x += dx
+        z += dz
+        gone += Math.hypot(dx, dz)
+        k = after(k, onward)
+        if (aim !== null && !clear(here, x, z)) break
+        if (gone >= least) aim = Math.atan2(here.y - z, x - here.x)
+      }
+      return aim
+    },
     /** the bearings to places so far along the lane from where a boat is nearest it */
     bearings(here, onward, ...lengths) {
       let { k, x, z } = nearest(here), gone = 0

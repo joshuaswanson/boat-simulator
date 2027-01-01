@@ -194,15 +194,27 @@ export async function sail(place) {
   }
   addEventListener('resize', resize)
 
-  const GRIPS = 1.8, wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
-  let onward = 1, driven = 0.25, lane = null
+  const GRIPS = 1.8, JAMMED = 5, BACKS_FOR = 6, wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+  let onward = 1, driven = 0.25, lane = null, halted = 0, backing = 0
+  /** wedged against something, she is drawn astern and brought round to the lane's own course before going on */
+  function backOff(dt) {
+    backing -= dt
+    const { heading } = ship, [close, aim] = lane.bearings(here, onward, 0, 5), pace = -0.7 * smoothstep(backing, 0, 1), eased = 1 - Math.exp(-2 * dt), { swings } = shape
+    way.turn(way.turning + (clamp(0.6 * wrap(0.5 * (close + close + wrap(aim - close)) - heading), -0.5 * swings, 0.5 * swings) - way.turning) * eased)
+    way.haul(pace * Math.cos(heading), -pace * Math.sin(heading), eased, dt)
+    driven = 0.25
+    return { helm: 0, throttle: 0 }
+  }
   /** keeps to the lane, slowing for its bends and leaning away from what stands ahead, with a practised hold on her */
   function pilot(dt) {
     const out = findOut(dt)
     if (out) return out
-    const { heading } = ship, { looks, cruises, creeps, swings, broad, effort } = shape, c = Math.cos(heading), s = Math.sin(heading), [close, aim, ...later] = lane.bearings(here, onward, 4, looks, looks + 7, looks + 14, looks + 21)
-    const bend = Math.max(...later.map(b => Math.abs(wrap(b - close)))), { aside = 0, crowded = 0 } = place.beware?.(here, heading, shape, WATCHES + 0.5 * hull.length) ?? {}, turn = wrap(aim - heading) + aside
-    const wanted = lerp(cruises, creeps, smoothstep(Math.max(bend, Math.abs(turn), 1.5 * crowded), 0.15, 0.9)), missing = wanted - way.pace, limit = effort ?? Math.min(ship.cruise ?? 1, 0.75)
+    if (backing > 0) return backOff(dt)
+    halted = Math.abs(way.pace) < 0.15 ? halted + dt : 0
+    if (halted > JAMMED) [backing, halted] = [BACKS_FOR, 0]
+    const { heading } = ship, { looks, cruises, creeps, swings, broad, effort } = shape, c = Math.cos(heading), s = Math.sin(heading), [close, far, ...later] = lane.bearings(here, onward, 4, looks, looks + 7, looks + 14, looks + 21)
+    const bend = Math.max(...later.map(b => Math.abs(wrap(b - close)))), { aside = 0, crowded = 0 } = place.beware?.(here, heading, shape, WATCHES + 0.5 * hull.length) ?? {}, aim = place.clearRun ? lane.furthest(here, onward, 0.4 * looks, looks, place.clearRun(shape)) : far, turn = wrap(aim - heading) + aside
+    const wanted = lerp(cruises, creeps, smoothstep(Math.max(bend, Math.abs(wrap(far - close)), Math.abs(turn), 1.5 * crowded), 0.15, 0.9)), missing = wanted - way.pace, limit = effort ?? Math.min(ship.cruise ?? 1, 0.75)
     way.turn(way.turning + (clamp(turn * 1.1, -swings, swings) - way.turning) * (1 - Math.exp(-3 * dt)))
     way.grip(1 - Math.exp(-GRIPS * dt))
     driven = clamp(driven + 0.12 * missing * dt, 0, limit)
@@ -280,6 +292,7 @@ export async function sail(place) {
 
   const drives = new THREE.Vector2(), flow = new THREE.Vector2(), ahead = new THREE.Vector2(), onHull = new THREE.Vector2(), shifted = new THREE.Vector2(), SOUNDED = [-0.42, -0.21, 0, 0.21, 0.42]
   const WORTH_FEELING = 0.6
+  const LEANS_FOR = 0.7, HARDER = 1.6, felt = { left: 0, hit: 0 }
   let bumped = 0, aground = 0, world = null, ploughing = 0, slowing = 0
   /** the nearest place to (x, z) along one part of the boat, all measured from amidships */
   function nearestOn([x0, z0, x1, z1], x, z) {
@@ -306,7 +319,9 @@ export async function sail(place) {
       }
       const into = going.x * nx + going.y * nz + turning * (armZ * nx - armX * nz)
       if (into >= 0) continue
-      const hit = -into, arm = armZ * nx - armX * nz, broke = against && yields === 1 && !bumped && !ploughing && hit > WORTH_FEELING && place.struck?.({ x: here.x + dx, z: here.y + dz, dx, dz, nx, nz, hit, slide: going.x * nz - going.y * nx, faces: Math.abs(c * nx - s * nz), arm, armX, armZ, met: { x: met.x, z: met.y }, name: berthed, vessel, hull, shape, against, here })
+      const hit = -into, arm = armZ * nx - armX * nz, fresh = felt.left <= 0 || hit > HARDER * felt.hit, hard = hit > WORTH_FEELING && fresh && !bumped, breaks = hard && against && yields === 1 && !ploughing && Boolean(place.struck), broke = breaks && place.struck({ x: here.x + dx, z: here.y + dz, dx, dz, nx, nz, hit, slide: going.x * nz - going.y * nx, faces: Math.abs(c * nx - s * nz), arm, armX, armZ, met: { x: met.x, z: met.y }, name: berthed, vessel, hull, shape, against, here })
+      felt.left = LEANS_FOR
+      if (hard) felt.hit = hit
       if (broke) {
         const { kept, deep, brief = 4 } = broke, pace = Math.max(kept * hit, 0.05)
         way.push(nx * hit * (1 - kept), nz * hit * (1 - kept))
@@ -319,9 +334,9 @@ export async function sail(place) {
       }
       way.push(nx * hit * 1.25 * yields, nz * hit * 1.25 * yields)
       way.turn(turning + yields * clamp(arm * hit * 0.28 * Math.min(5.5 / shape.length, 1) ** 2, -1.6, 1.6))
-      if (hit > 0.8 && !bumped) {
+      if (hard) {
         bumped = 1
-        sound.crack(clamp(hit / 14, 0.08, 0.6))
+        if (!breaks) sound.crack(clamp(hit / 14, 0.08, 0.6))
         shaken?.(hit)
       }
     }
@@ -545,6 +560,7 @@ export async function sail(place) {
       const backing = !auto && steer.throttle < -0.3
       if (poleBack(dt, backing)) steer.helm = steer.throttle = 0
       bumped = Math.max(bumped - 3 * dt, 0)
+      felt.left -= dt
       ploughOn(dt)
       fendOff()
       place.worsen?.(dt, berthed, vessel)

@@ -66,11 +66,19 @@ function breeze(dt, heading) {
   WIND.set(Math.cos(eased), -Math.sin(eased))
 }
 
+const SPARE = 0.35
+/** whether she could be steered straight from one place to another without her sides touching a wall or a quay */
+const clearRun = ({ broad }) => (from, x, z) => {
+  const long = Math.hypot(x - from.x, z - from.y), many = Math.ceil(long / 0.7)
+  for (let k = 1; k <= many; k++) if (fromLand(lerp(from.x, x, k / many), lerp(from.y, z, k / many)) < broad + SPARE) return false
+  return true
+}
+
 /** leans off walls ahead and slows where they stand close */
 function beware(here, heading, { broad, length }) {
   const c = Math.cos(heading), s = Math.sin(heading)
   let aside = 0, crowded = 0
-  for (const along of [0.5 * length, 0.5 * length + 2.5]) {
+  for (const along of [0.28 * length, 0.5 * length, 0.5 * length + 2.5]) {
     const x = here.x + along * c, z = here.y - along * s, near = 1 - smoothstep(fromLand(x, z), broad + 0.1, broad + 1.5)
     if (!near) continue
     awayFrom(fromLand, x, z, away)
@@ -100,7 +108,7 @@ sail({
     shadeByTown(FINE)
   },
   clearAt: (here, { length, broad }, heading) => [-0.5, -0.25, 0, 0.25, 0.5].every(share => fromLand(here.x + share * length * Math.cos(heading), here.y - share * length * Math.sin(heading)) > broad + 0.25),
-  beware, breeze, obstruct, clearView, roomBeside: fromLand,
+  beware, clearRun, breeze, obstruct, clearView, roomBeside: fromLand,
   struck: blow => crashes?.struck(blow),
   worsen: (dt, name, vessel) => crashes?.worsen(dt, name, vessel),
   mended: shape => crashes?.mended(shape),

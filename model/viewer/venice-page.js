@@ -3,7 +3,7 @@ import { sail } from './inland.js'
 import { level } from './level.js'
 import { WIND } from './sea.js'
 import { createGlow } from './glow.js'
-import { CROWN, SUNWARD, TILE, awayFrom, bankAt, crossesQuays, daylightAt, drawnBankAt, fromBox, fromHouses, fromLand, lanes, nearest, plan, roomFor, solidOf, bars } from './venice-land.js'
+import { CROWN, SUNWARD, TILE, awayFrom, bankAt, crossesQuays, drawnBankAt, fromBox, fromHouses, fromLand, lanes, nearest, plan, roomFor, solidOf, bars } from './venice-land.js'
 import { shadeByTown } from './venice-shade.js'
 import { createSight } from './venice-sight.js'
 import { createVenice } from './venice.js'
@@ -51,6 +51,7 @@ function obstruct({ here, heading, reach, shape, tall, strike, world }) {
   }
   feel(crossesQuays(shape) ? fromHouses : fromLand, low, TOWN)
   if (tall.length > 1) feel(fromHouses, tall.slice(1), TOWN)
+  world.adrift.overrun(here, heading, shape)
   world.adrift.near(here, reach, (dx, dz, girth, against) => strike(dx, dz, girth, low, null, against))
   for (const bridge of plan.bridges) {
     if (Math.hypot(nearest(bridge.x - here.x), nearest(bridge.z - here.y)) > 0.5 * shape.length + 9) continue
@@ -83,7 +84,7 @@ function clearAt(here, shape, heading) {
     if (Math.abs(dx * c - dz * s) < 0.9 * Math.hypot(dx, dz)) return false
   }
   const solid = plan.bridges.filter(bridge => !bridge.fallen).flatMap(bridge => solidOf(bridge, shape))
-  return [-0.5, -0.25, 0, 0.25, 0.5, 0.5 + GATHERS_WAY, 0.5 + 2 * GATHERS_WAY].every(share => {
+  return [...Array.from({ length: 11 }, (_, k) => k / 10 - 0.5), 0.5 + GATHERS_WAY, 0.5 + 2 * GATHERS_WAY].every(share => {
     const x = here.x + share * length * c, z = here.y - share * length * s
     return fromLand(x, z) > broad + 0.25 && solid.every(box => fromBox(box, x, z) > broad + 0.25)
   })
@@ -140,7 +141,7 @@ sail({
       },
       listen(dt, hush, here) {
         const far = Math.hypot(nearest(tower.x - here.x), nearest(tower.z - here.y))
-        streets(dt, hush, { narrow: 1 - smoothstep(daylightAt(here.x, here.y).sky, 0.35, 0.85), near: 1 - smoothstep(far, 20, 260) })
+        streets(dt, hush, { near: 1 - smoothstep(far, 20, 260) })
       },
     })
   },

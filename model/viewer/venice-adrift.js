@@ -29,6 +29,12 @@ export function createAdrift({ boats, posts, ruins }) {
     plan.boats[boats.indexOf(boat)].gone = true
     unmoor(boat.x, boat.z)
   }
+  function topple(post, towards, turning) {
+    Object.assign(post, { falls: 1e-3, stood: post.matrix.clone(), towards, turning })
+    falling.push(post)
+    plan.posts[posts.indexOf(post)].gone = true
+    unmoor(post.x, post.z)
+  }
   /** one boat against the next, and against the piles they were tied to */
   function jostle(boat) {
     const { half, beam, tonnes } = CRAFT[boat.shape], c = Math.cos(boat.a), s = Math.sin(boat.a)
@@ -76,10 +82,7 @@ export function createAdrift({ boats, posts, ruins }) {
       const boat = boats.find(one => !one.adrift && alongside(one, x, z) < 0.55), post = !boat && posts.find(one => !one.falls && Math.hypot(nearest(one.x - x), nearest(one.z - z)) < 0.6)
       if (post) {
         if (whole < PILE_HOLDS) return { met: Math.min(whole, PILE_HOLDS), kept: null }
-        Object.assign(post, { falls: 1e-3, stood: post.matrix.clone(), towards: Math.atan2(-nz, -nx) + 0.5 * Math.atan2(slide, hit) })
-        falling.push(post)
-        plan.posts[posts.indexOf(post)].gone = true
-        unmoor(post.x, post.z)
+        topple(post, Math.atan2(-nz, -nx) + 0.5 * Math.atan2(slide, hit))
         return { met: PILE_HOLDS, kept: Math.sqrt(1 - PILE_HOLDS / whole) }
       }
       if (!boat) return null
@@ -89,6 +92,16 @@ export function createAdrift({ boats, posts, ruins }) {
       const given = 1.2 * hit * tonnes * share
       shove(boat, -nx * given, -nz * given, nearest(x - boat.x), nearest(z - boat.z))
       return { met: energy, kept: 1 - share }
+    },
+    /** a hull that has been forced over a pile or a moored boat breaks the one and knocks the other loose */
+    overrun({ x, y }, heading, { stern, length, outline }) {
+      const c = Math.cos(heading), s = Math.sin(heading)
+      const beneath = (px, pz, spare) => {
+        const dx = nearest(px - x), dz = nearest(pz - y), share = (dx * c - dz * s - stern) / length
+        return share > 0 && share < 1 && Math.abs(dx * s + dz * c) < outline[Math.round(share * (outline.length - 1))] - spare
+      }
+      for (const post of posts) if (!post.falls && beneath(post.x, post.z, 0.2)) topple(post, -heading, 2.5)
+      for (const boat of boats) if (!boat.adrift && [-0.6, -0.3, 0, 0.3, 0.6].some(share => { const along = share * CRAFT[boat.shape].half; return beneath(boat.x + along * Math.cos(boat.a), boat.z - along * Math.sin(boat.a), 0) })) castOff(boat)
     },
     /** calls back with places along every loose boat near enough to touch her, each `weighing` so many tonnes */
     near(here, reach, strike) {

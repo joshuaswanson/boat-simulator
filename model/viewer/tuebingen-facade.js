@@ -4,7 +4,7 @@ import { SCAN, layers } from './scanned.js'
 import { DAYLIGHT } from './tuebingen-land.js'
 
 /** how a wall is made, and what else a face may be; `face` is [how long the wall is or what fills an opening, how high its eaves stand, style + a share of its own, kind] */
-export const STYLE = { PLAIN: 0, SHUTTERED: 1, TIMBERED: 2, ASHLAR: 3 }, KIND = { WALL: 0, TILES: 1, FLAT: 2, JOINERY: 3, MASONRY: 4, CONCRETE: 5, ASPHALT: 6 }, WINDOW = -1, DOOR = -2
+export const STYLE = { PLAIN: 0, SHUTTERED: 1, TIMBERED: 2, ASHLAR: 3 }, KIND = { WALL: 0, TILES: 1, FLAT: 2, JOINERY: 3, MASONRY: 4, CONCRETE: 5, ASPHALT: 6 }, WINDOW = -1, DOOR = -2, GLAZED = -3
 /** the colours of shutters; which one a house has lies in the share of its mark that `keyed` gives */
 export const LEAVES = [[0.050, 0.092, 0.060], [0.155, 0.075, 0.050], [0.17, 0.185, 0.185], [0.015, 0.20, 0.17], [0.33, 0.022, 0.025], [0.25, 0.28, 0.18], [0.58, 0.55, 0.48], [0.20, 0.235, 0.25]]
 const KEYS = 31
@@ -121,7 +121,18 @@ const PAINTED = /* glsl */`
       vec2 in_ = vOn;
       float below = smoothstep(-${(STAIN + 0.13).toFixed(2)}, -0.15, in_.y) * step(in_.y, -0.1) * smoothstep(0.72, 0.5, abs(in_.x)) * smooth_(vec2(at.x * 9.0, at.y * 0.4));
       c *= 1.0 - 0.32 * below;
-      if (vFace.x < -1.5) {
+      if (vFace.x < -2.5) {
+        float half_ = floor(vFace.y) * 0.005, tall_ = fract(vFace.y) * 10.0, leaf = 2.0 * half_ / max(floor(half_ / 0.45 + 0.5), 1.0), side = half_ - abs(vOn.x), bar = (0.5 - abs(fract((vOn.x + half_) / leaf) - 0.5)) * leaf;
+        float pane = smoothstep(0.045, 0.045 + soft, min(min(side, bar), min(vOn.y, tall_ - vOn.y)));
+        vec3 eye = normalize(vAt - uEye), to = vec3(dot(eye.xz, across), eye.y, -dot(eye, normalize(vOut)));
+        vec2 room = vOn + to.xy / max(to.z, 0.15) * 2.4;
+        vec3 within_ = mix(vec3(0.022, 0.023, 0.024), vec3(0.085, 0.078, 0.064), smoothstep(1.0, 2.6, room.y)) * (0.55 + 0.7 * hash_(floor(vAt.xz * 0.5) + floor(vAt.y * 0.35)));
+        vec2 sheet_ = floor(vec2((vOn.x + half_) / leaf, 0.0)) + floor(vAt.xz * 0.4);
+        float tilt_ = 0.10 * (hash_(sheet_) - 0.5), up = eye.y + tilt_ + 0.05 * (smooth_(vAt.xy * 0.7 + seed * 9.0) - 0.5), grazing = 0.16 + 0.84 * pow(1.0 - clamp(to.z, 0.0, 1.0), 4.0);
+        vec3 mirrored = mix(vec3(0.05, 0.065, 0.045), mix(vec3(0.52, 0.60, 0.68), vec3(0.20, 0.33, 0.55), smoothstep(0.05, 0.7, up)), smoothstep(0.02, 0.10, up + 0.10 * (smooth_(vAt.xz * 0.6 + 7.0) - 0.5)));
+        c = mix(vec3(0.045, 0.046, 0.048), within_ + mirrored * grazing, pane);
+        glass_ = pane;
+      } else if (vFace.x < -1.5) {
         in_.x = abs(in_.x);
         vec3 plank = look_(${SCAN.PLANKS}, in_ * 0.6 + seed) * 2.0;
         float leaf = step(in_.x, 0.52) * step(in_.y, 2.05);
@@ -134,15 +145,15 @@ const PAINTED = /* glsl */`
         float slat = fract(in_.y * 17.0), rail = step(0.19, abs(abs(in_.x) - 0.84)), clear_ = 1.0 - smoothstep(0.02, 0.05, wide_);
         c *= 1.0 - 0.35 * shade * (1.0 - shutter);
         c = mix(c, leaf * mix(vec3(1.0), wood, 0.6) * mix(0.8, mix(0.38 + 0.75 * slat, 1.0, rail), clear_), shutter);
-        c = mix(c, vec3(0.43, 0.40, 0.34) * look_(${SCAN.PLASTER}, in_ * 0.7 + seed) * 2.0, frame * (1.0 - inside));
-        float reveal = smoothstep(0.0, 0.045, -edge), bars = min(abs(in_.x), min(abs(in_.y - 0.98), -d.x - 0.03)), pane = smoothstep(0.028, 0.028 + soft, min(bars, -d.y - 0.03)), own = hash_(floor(vAt.xz * 0.7) + floor(vAt.y * 0.4) + seed * 91.0);
+        c = mix(c, vec3(0.62, 0.60, 0.54) * look_(${SCAN.PLASTER}, in_ * 0.7 + seed) * 2.0, frame * (1.0 - inside));
+        float reveal = smoothstep(0.0, 0.045, -edge), bars = min(abs(in_.x), min(0.006 + min(abs(in_.y - 0.47), abs(in_.y - 0.93)), -d.x - 0.03)), pane = smoothstep(0.028, 0.028 + soft, min(bars, -d.y - 0.03)), own = hash_(floor(vAt.xz * 0.7) + floor(vAt.y * 0.4) + seed * 91.0);
         vec3 eye = normalize(vAt - uEye), to = vec3(dot(eye.xz, across), eye.y, -dot(eye, normalize(vOut)));
         vec2 back = in_ + to.xy / max(to.z, 0.15) * 0.22, room = in_ + to.xy / max(to.z, 0.15) * 2.6;
         float drawn = step(0.40, own) * smoothstep(0.02, 0.05, abs(back.x) - mix(0.14, 0.36, fract(own * 7.0))), fold = 0.72 + 0.28 * sin(back.x * 58.0 + 3.0 * smooth_(vec2(back.x * 6.0, 1.0)));
         vec3 within_ = mix(vec3(0.030, 0.027, 0.023), vec3(0.070, 0.060, 0.046), smoothstep(0.9, 2.2, room.y)) * (0.6 + 0.8 * own) * (1.0 - 0.5 * smoothstep(1.0, 2.5, abs(room.x)));
         within_ = mix(within_, vec3(0.30, 0.285, 0.245) * fold * smoothstep(1.5, 0.9, back.y * 0.9), 0.62 * drawn);
         within_ *= 1.0 - 0.6 * smoothstep(1.15, 1.4, in_.y);
-        vec3 sash = vec3(0.55, 0.53, 0.47) * (0.78 + 0.25 * smooth_(in_ * 31.0));
+        vec3 sash = vec3(0.74, 0.72, 0.66) * (0.78 + 0.25 * smooth_(in_ * 31.0));
         c = mix(c, mix(sash, within_, pane) * mix(0.35, 1.0, reveal), inside);
         glass_ = inside * pane;
         vec2 cell = floor(vec2(in_.x * 2.0 + 4.0, in_.y * 1.02));

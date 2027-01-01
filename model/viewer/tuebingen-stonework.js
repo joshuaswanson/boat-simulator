@@ -68,6 +68,16 @@ function bridge(mason, { x, z, c, s, total, wide, feet, deck, under }) {
   }
 }
 
+/** the saucer lamps that stand along the kerbs of the main bridge */
+const LAMP = [[0.11, 0], [0.11, 0.9], [0.065, 1.0], [0.06, 4.15], [0.10, 4.2], [0.20, 4.3], [0.33, 4.52], [0.34, 4.72], [0.27, 4.74], [0.27, 4.95], [0.62, 4.97], [0.64, 5.0], [0.52, 5.1], [0.25, 5.17], [0, 5.19]], ROUND = 28
+const SHADE = [KIND.JOINERY, [0.5, 0.5, 0.46]]
+function lamps(mason, { x, z, c, s, total, wide, deck }) {
+  for (const side of [1, -1]) for (let along = 8; along < total - 6; along += 21) {
+    const off = side * (wide / 2 - 2.6), at = [x + c * along - s * off, z + s * along + c * off], foot = deck(along / total), point = (k, [r, up]) => [at[0] + r * Math.cos(2 * Math.PI * k / ROUND), foot + up, at[1] + r * Math.sin(2 * Math.PI * k / ROUND)]
+    for (let j = 1; j < LAMP.length; j++) for (let k = 0; k < ROUND; k++) mason.quad(point(k + 1, LAMP[j - 1]), point(k, LAMP[j - 1]), point(k, LAMP[j]), point(k + 1, LAMP[j]), j > 4 && j < 8 ? SHADE : IRON)
+  }
+}
+
 /** the boxes of geraniums along the main bridge: where each tuft stands */
 export function flowerBoxes() {
   const { x, z, c, s, total, wide, deck } = crossings.find(({ main }) => main), many = Math.round(total / 0.55)
@@ -80,5 +90,6 @@ export function createStonework(land, material) {
   const mason = new Mason()
   for (const line of stonework.walls) wall(mason, line)
   for (const crossing of crossings) bridge(mason, crossing)
+  lamps(mason, crossings.find(({ main }) => main))
   land.add(Object.assign(new THREE.Mesh(mason.geometry(), material), { castShadow: true, receiveShadow: true, customDepthMaterial: shadowOfFacade() }))
 }

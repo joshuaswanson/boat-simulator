@@ -32,12 +32,13 @@ export const BOATS = {
   carrier: { title: 'Aircraft carrier', fetch: () => import('./carrier.js') },
 }
 export const FIRST = 'sailboat'
-const names = Object.keys(BOATS), from = first => names.slice(names.indexOf(first)), DEEP = ['submersible', 'yellowsub']
-/** `cramped` are the boats too big or too deep to get about there */
+const names = Object.keys(BOATS), from = first => names.slice(names.indexOf(first)), because = (boats, reason) => Object.fromEntries(boats.map(name => [name, reason]))
+const tooLarge = (first, waters) => because(from(first), `This boat is too large for ${waters}`), tooDeep = because(['submersible', 'yellowsub'], 'This river is too shallow for this boat')
+/** `cramped` tells of each boat that cannot easily get about there why that is */
 export const PLACES = {
   ocean: { title: 'Open ocean', page: './', boats: BOATS, first: FIRST },
-  swamp: { title: 'Swamp', page: 'swamp.html', boats: BOATS, first: 'airboat', cramped: from('trawler') },
-  venice: { title: 'Venice', page: 'venice.html', boats: BOATS, first: 'gondola', cramped: from('dreadnought') },
-  canyon: { title: 'Whitewater canyon', page: 'canyon.html', boats: BOATS, first: 'raft', cramped: [...DEEP, ...from('trawler')] },
-  tuebingen: { title: 'Tübingen', page: 'tuebingen.html', boats: BOATS, first: 'stocherkahn', cramped: [...DEEP, ...from('trawler')] },
+  swamp: { title: 'Swamp', page: 'swamp.html', boats: BOATS, first: 'airboat', cramped: tooLarge('trawler', 'this swamp') },
+  venice: { title: 'Venice', page: 'venice.html', boats: BOATS, first: 'gondola', cramped: tooLarge('dreadnought', 'these canals') },
+  canyon: { title: 'Whitewater canyon', page: 'canyon.html', boats: BOATS, first: 'raft', cramped: { ...tooDeep, ...tooLarge('trawler', 'this river') } },
+  tuebingen: { title: 'Tübingen', page: 'tuebingen.html', boats: BOATS, first: 'stocherkahn', cramped: { ...tooDeep, ...tooLarge('trawler', 'this river') } },
 }

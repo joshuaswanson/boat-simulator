@@ -115,7 +115,7 @@ export function createSwamp({ renderer, scene, spray, drift }) {
       water.fit(hull, shape)
       makeWayFor(shape)
     },
-    driftwood, rot, felling,
+    driftwood, rot, felling, house,
     sun, shade, water, land, animals, sky, groundAt, trunksNear,
     /** `here` is where the boat is on the land; she herself stays at the middle of the scene, and is seen by `camera` */
     update(dt, here, ahead, boat, toBoat, camera) {

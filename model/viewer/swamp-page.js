@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { sail } from './inland.js'
 import { SUNWARD } from './swamp-sky.js'
-import { TILE, TRUNK, bankAt, channelAt, drawnBankAt, kneesNear, level, logsNear, stiltsNear, trunksNear } from './swamp-land.js'
+import { footprint } from './misfit.js'
+import { HOUSE, TILE, TRUNK, bankAt, channelAt, drawnBankAt, groundAt, nearest, kneesNear, level, logsNear, stiltsNear, trunksNear } from './swamp-land.js'
 import { flowAt } from './swamp-flow.js'
 import { downedNear, hasChanged, kneeGirth, postsOf, roomEverywhere, trunkGirth } from './swamp-solid.js'
 import { createCrashes } from './swamp-crash.js'
@@ -35,7 +36,7 @@ function shake(tree, hit, { here, spray, drift }) {
   }
 }
 
-const FIRM = {}
+const FIRM = {}, UNDERFOOT = 2, STANDS = 18, AGAIN = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => [i, j]))
 /** a bow that has been pushed in no longer reaches so far ahead */
 function cutShort(parts, { shortened, stern, length }) {
   if (!shortened) return parts
@@ -105,6 +106,24 @@ sail({
     return clear
   },
   beware, obstruct, clearView, flowAt, hasChanged,
+  misfits: ({ felling, house }) => ({
+    soft: 0.42, solid: groundAt, surface: () => level.value, flow: (x, z, out) => flowAt(x, z, out),
+    press(body, heavy) {
+      let fell = 0
+      const { over } = footprint(body, UNDERFOOT), { at, heading } = body, c = Math.cos(heading), s = Math.sin(heading), width = Math.max(body.wide, 1)
+      trunksNear(at.x, at.z, 0.6 * body.long, (tree, dx, dz) => {
+        for (const [i, j] of AGAIN) {
+          const x = dx + i * TILE, z = dz + j * TILE, low = over(at.x + x, at.z + z)
+          if (low > tree.y + STANDS * tree.size) continue
+          const aside = x * s + z * c
+          if (felling.flatten(tree, { x: aside * s, z: aside * c }, 4000 * heavy, Math.abs(aside) > 0.55 * width)) fell++
+        }
+      })
+      const dx = nearest(HOUSE.x - at.x), dz = nearest(HOUSE.z - at.z), low = over(at.x + dx, at.z + dz)
+      if (low !== Infinity && house.crush(low)) fell += 6
+      return 60 * fell
+    },
+  }),
   struck: blow => crashes?.struck(blow),
   worsen: (dt, name, vessel) => crashes?.worsen(dt, name, vessel),
   mended: shape => crashes?.mended(shape),

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { createSounder } from './beneath.js'
+import { createLoose } from './flattop-loose.js'
 import { breaker } from './breaker.js'
 import { showDetail } from './detail.js'
 import { createField } from './field.js'
@@ -43,7 +44,7 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
   const worn = Object.assign(createWear(LIT_SPACE), { uMarks: { value: null }, uSoak: { value: 0 } }), lighting = { uHigh: { value: 1 }, uLit: worn.uLit }
   const running = { ...lighting, uGrime: worn.uGrime, uTime: worn.uTime, uWet: worn.uWet, uGale: worn.uGale }
   const room = BRIDGE.inside.getCenter(new THREE.Vector3()), reach = BRIDGE.inside.getSize(new THREE.Vector3()).multiplyScalar(0.5), aside = new THREE.Matrix4().makeTranslation(room.clone().negate())
-  let built, bridge, sounder, slam = 0, sinceSplash = 9
+  let built, bridge, loose, sounder, slam = 0, sinceSplash = 9
   fromStern.position.x = -HALF
   model.position.x = HALF
   fromStern.add(model)
@@ -120,6 +121,8 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       front.renderOrder = -2
       front.userData.slight = true
       signs.receiveShadow = true
+      signs.frustumCulled = false
+      loose = createLoose(built.fleet, geometry)
       signs.renderOrder = -1
       model.add(front, signs, createLamps(built.lamps, lighting), createSplashes(built.frame, running, { count: 14000, above: DECK - 0.5, dry: BRIDGE.inside }))
       bakeLight(built.solids, built.lamps.filter(({ colour }) => (colour & 255) > 0x80 && colour >> 16 === 255), LIT_SPACE, ({ open, lamplight }) => {
@@ -133,8 +136,14 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
       breaker.curls = true
       ship.embark(heading)
       ship.renew()
+      loose.renew()
     },
-    renew() { ship.renew() },
+    renew() {
+      ship.renew()
+      loose.renew()
+    },
+    /** what stands on her deck slides off when she lies over */
+    spill: (...how) => loose.update(...how),
     sound(camera) {
       lighting.uHigh.value = renderer.domElement.height
       worn.uToRig.value.copy(boat.matrixWorld).invert()

@@ -8,6 +8,9 @@ const BUILT = {
   stocherkahn: { tonnes: 0.68, hard: 0.08, tough: 11, of: 'wood' }, gondola: { tonnes: 0.75, hard: 0.06, tough: 9, of: 'wood' }, landingcraft: { tonnes: 8.7, hard: 0.9, tough: 260, of: 'steel' }, sailboat: { tonnes: 12, hard: 0.22, tough: 150, of: 'plastic', rig: 9 }, motorlifeboat: { tonnes: 17.4, hard: 0.6, tough: 520, of: 'steel' },
   yellowsub: { tonnes: 60, hard: 2.4, tough: 1500, of: 'steel' }, vaka: { tonnes: 13, hard: 0.3, tough: 130, of: 'wood', rig: 22 }, longship: { tonnes: 20, hard: 0.3, tough: 190, of: 'wood', rig: 60 },
   trawler: { tonnes: 320, hard: 3, tough: 5200, of: 'steel' }, galleon: { tonnes: 690, hard: 1, tough: 6000, of: 'wood', rig: 260 }, steamboat: { tonnes: 455, hard: 0.7, tough: 3000, of: 'wood' }, motoryacht: { tonnes: 480, hard: 0.8, tough: 4200, of: 'steel' },
+  dreadnought: { tonnes: 5200, hard: 9, tough: 90000, of: 'steel' }, uboat: { tonnes: 770, hard: 5, tough: 16000, of: 'steel' }, oilrig: { tonnes: 38000, hard: 8, tough: 200000, of: 'steel' }, icebreaker: { tonnes: 13600, hard: 12, tough: 160000, of: 'steel' },
+  ferry: { tonnes: 6500, hard: 4, tough: 60000, of: 'steel' }, submarine: { tonnes: 18700, hard: 10, tough: 200000, of: 'steel' }, freighter: { tonnes: 41000, hard: 7, tough: 250000, of: 'steel' }, titanic: { tonnes: 52300, hard: 6, tough: 260000, of: 'steel' },
+  cruise: { tonnes: 100000, hard: 7, tough: 400000, of: 'steel' }, carrier: { tonnes: 100000, hard: 12, tough: 600000, of: 'steel' },
 }
 /** cubic metres, or tonnes, of water that sink those whose flooding is reckoned as a weight */
 const DROWNS = { steamboat: 330, trawler: 115, vaka: 9 }

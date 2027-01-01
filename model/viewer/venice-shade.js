@@ -64,6 +64,8 @@ export function createShade({ renderer, sun, fine, gone }) {
   shadow.mapSize.set(2048, 2048)
   Object.assign(shadow, { bias: -0.0006, normalBias: 0.02, radius: 1.6 })
   Object.assign(town.shadow, { autoUpdate: false, needsUpdate: false, normalBias: 0.16, map: depthOnly(renderer, fine, fine) })
+  const ROOM = 22
+  let whole = { reach: 1, high: 1 }, around = null
   return {
     town,
     /** draws the shadow of everything in `standing`, one tile of land with what its neighbours throw onto it */
@@ -82,9 +84,21 @@ export function createShade({ renderer, sun, fine, gone }) {
       seen.dispose()
     },
     fit(length, high) {
-      const reach = 0.62 * length + 1.5
-      Object.assign(shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 2 * (reach + high + 8) }).updateProjectionMatrix()
-      sun.position.copy(SUNWARD).multiplyScalar(reach + high + 8)
+      whole = { reach: 0.62 * length + 1.5, high }
+      around = null
+      this.watch(null)
+    },
+    /** From within a great ship only what is about `eye` needs its shadows, and there they need to be fine. */
+    watch(eye) {
+      const near = eye && whole.reach > ROOM ? eye : null
+      if (near) { sun.target.position.copy(near); sun.target.updateMatrixWorld() }
+      else if (around) { sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld() }
+      const { high } = whole, reach = near ? ROOM : whole.reach, off = whole.reach + high + 8
+      sun.position.copy(SUNWARD).multiplyScalar(off).add(sun.target.position)
+      if (around === Boolean(near)) return
+      around = Boolean(near)
+      Object.assign(shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 2 * off }).updateProjectionMatrix()
+      shadow.normalBias = Math.max(0.02, near ? 0.03 : reach / 110)
     },
     aim(here) { ontoTown(town.shadow.matrix, wrapped(here.x), wrapped(here.y), level.value) },
   }

@@ -104,6 +104,7 @@ export function createSigns(texts) {
         uv.push(THREE.MathUtils.lerp(u0, u1, attributes.uv.getX(i)), THREE.MathUtils.lerp(v1, v0, attributes.uv.getY(i)))
       }
       for (let i = 0; i < sheet.index.count; i++) index.push(first + sheet.index.getX(i))
+      return { first, count: attributes.position.count }
     },
     build(renderer) {
       const geometry = new THREE.BufferGeometry(), map = new THREE.CanvasTexture(canvas)

@@ -15,10 +15,11 @@ import { layMoorings } from './venice-moorings.js'
 import { createWater } from './venice-water.js'
 import { createBed } from './venice-bed.js'
 import { createAdrift } from './venice-adrift.js'
+import { createCrush } from './venice-crush.js'
 import { createRuins } from './venice-ruins.js'
 
-const COPIES = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => [i * TILE, j * TILE])), UP = new THREE.Vector3(0, 1, 0)
-const FAR = 300, FINE_ONLY = 95, DETAILED = 105, BOATS_NEAR = 45, AFLOAT_TO = 260, MOVED = 1.5, RESETTLED = 12, THROWS = /balcony|chimney|altana|washing|gothic|lantern|lamp|tree/, LEAVES = /flowers|tree/
+const AROUND = [-2, -1, 0, 1, 2].flatMap(i => [-2, -1, 0, 1, 2].map(j => [i * TILE, j * TILE])), COPIES = AROUND.filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) <= TILE), GIANT = 60, UP = new THREE.Vector3(0, 1, 0)
+const FAR = 300, FINE_ONLY = 95, DETAILED = 105, BOATS_NEAR = 45, AFLOAT_TO = 260, MOVED = 1.5, RESETTLED = 12, ON_ROOFS = { chimney: 0.3, aerial: 0.1, altana: 1.5 }, THROWS = /balcony|chimney|altana|washing|gothic|lantern|lamp|tree/, LEAVES = /flowers|tree/
 /** the town never changes once the graphics card has it */
 const letGo = geometry => { for (const held of [geometry.index, ...Object.values(geometry.attributes)]) if (!held.isInstancedBufferAttribute) held.onUpload(function () { this.array = null }) }
 const at = new THREE.Vector3(), matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), ahead_ = new THREE.Vector3(1, 0, 0)
@@ -68,13 +69,13 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
     letGo(geometry)
     if (casts) solids.push(geometry)
     const { center, radius } = geometry.boundingSphere
-    for (const [x, z] of COPIES) {
+    for (const [x, z] of to === Infinity ? AROUND : COPIES) {
       const mesh = new THREE.Mesh(geometry, own)
       mesh.receiveShadow = true
       mesh.position.set(x, 0, z)
       if (!mirrored) mesh.layers.set(UNREFLECTED)
       land.add(mesh)
-      stretches.push({ mesh, x: center.x + x, z: center.z + z, from: from && from + radius, to: to + radius })
+      stretches.push({ mesh, outer: Math.max(Math.abs(x), Math.abs(z)) > TILE, x: center.x + x, z: center.z + z, from: from && from + radius, to: to + radius })
     }
   }
   for (const pile of grounds) lay(pile, material, 0, Infinity)
@@ -95,13 +96,14 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
     const own = LEAVES.test(name) ? leafy : material
     if (many) crowds[name] = { close: crowd(land, close.geometry(), own, Math.min(2 * many + 8, plain ? 420 : 900)), plain: plain && crowd(land, plain.geometry(), own, Math.min(4 * many + 8, 3600)) }
   }
-  const standing = new THREE.Group(), placed = []
+  const standing = new THREE.Group(), placed = [], shadows = {}
   for (const geometry of solids) standing.add(new THREE.Mesh(geometry))
   for (const [name, [close, plain]] of Object.entries(parts)) if (total[name] && THROWS.test(name)) {
     const mesh = new THREE.InstancedMesh((plain ?? close).geometry(), material, total[name])
     let k = 0
     for (const side of fittings) if (side.parts[name]) { mesh.instanceMatrix.array.set(side.parts[name].places, 16 * k); k += side.parts[name].paints.length / 4 }
     mesh.frustumCulled = false
+    shadows[name] = mesh
     standing.add(mesh)
   }
   const rows = (group, shape, pile, things, many, reach) => {
@@ -126,6 +128,7 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
   }
 
   const sun = new THREE.DirectionalLight(0xffe2b8, 5.4), shade = createShade({ renderer, sun, fine, gone: withoutTheFallen })
+  let sprawls = false
   const throwShadow = () => {
     for (const put of placed) put()
     shade.draw(standing)
@@ -140,7 +143,8 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
   scene.add(warmth, sky.dome, land, afloat, water.mesh, bed.group, sun, sun.target, shade.town)
   for (const light of [sun, shade.town]) light.layers.enable(UNREFLECTED)
 
-  const ruins = createRuins({ land, material, spray, drift, water }), adrift = createAdrift({ boats, posts, ruins }), outlook = createOutlook(), base = new THREE.Vector2(), now = new THREE.Vector2(), last = new THREE.Vector2(Infinity, Infinity), settledAt = new THREE.Vector2(Infinity, Infinity), airy = [...haze.hazeAir.value]
+  const ruins = createRuins({ land, material, spray, drift, water }), adrift = createAdrift({ boats, posts, ruins }), crush = createCrush({ renderer, boats, adrift, land, material, ruins }), outlook = createOutlook(), base = new THREE.Vector2(), now = new THREE.Vector2(), last = new THREE.Vector2(Infinity, Infinity), settledAt = new THREE.Vector2(Infinity, Infinity), airy = [...haze.hazeAir.value]
+  standing.add(crush.lying)
   let close = [], brightness = 1
 
   /** which sides of which houses are near enough to matter at all */
@@ -153,10 +157,40 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
       if (Math.hypot(dx, dz) < FAR + RESETTLED) close.push({ side, x, z })
     }
   }
+  /** takes down whatever stood on a roof that is no longer there; true if anything did */
+  function unroof() {
+    let fell = false
+    for (const name of Object.keys(total)) if (ON_ROOFS[name.replace(/\d+$/, '')]) {
+      const reach = ON_ROOFS[name.replace(/\d+$/, '')], left = new Map()
+      for (const { parts: own } of fittings) {
+        const part = own[name]
+        if (!part) continue
+        const stays = [...part.paints.keys()].filter(k => k % 4 === 0).map(k => k / 4).filter(k => {
+          const x = part.places[16 * k + 12], z = part.places[16 * k + 14]
+          return [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, j]) => crush.roofed(x + i * reach, z + j * reach))
+        })
+        left.set(part, stays)
+      }
+      let k = 0
+      const all = [...left]
+      if (all.every(([part, stays]) => 4 * stays.length === part.paints.length)) continue
+      fell = true
+      for (const [part, stays] of all) {
+        part.places = Float32Array.from(stays.flatMap(at => [...part.places.subarray(16 * at, 16 * at + 16)]))
+        part.paints = Float32Array.from(stays.flatMap(at => [...part.paints.subarray(4 * at, 4 * at + 4)]))
+        if (!shadows[name]) continue
+        shadows[name].instanceMatrix.array.set(part.places, 16 * k)
+        k += stays.length
+      }
+      if (shadows[name]) Object.assign(shadows[name], { count: k }).instanceMatrix.needsUpdate = true
+    }
+    return fell
+  }
   function arrange(eye) {
     const ex = now.x - base.x, ez = now.y - base.y, seen = []
     outlook.x = ex
     outlook.z = ez
+    crush.seenFrom(ex, ez)
     for (const one_ of close) {
       const { side, x, z } = one_, dx = ex - side.x - x, dz = ez - side.z - z, far = Math.hypot(dx, dz)
       if (far > FAR || dx * side.nx + dz * side.nz < -1.2 || !outlook.holds(side.x + x, side.z + z, side.round + 1)) continue
@@ -170,9 +204,9 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
       else if (plain || far < FINE_ONLY) fineOnes.add(side.parts[name], x, z, side.whose)
     }
     for (const { close: fineOnes, plain } of Object.values(crowds)) { fineOnes.done(); plain?.done() }
-    for (const { mesh, x, z, from, to } of stretches) {
+    for (const { mesh, outer, x, z, from, to } of stretches) {
       const far = Math.hypot(x - ex, z - ez)
-      mesh.visible = far >= from && far < to
+      mesh.visible = far >= from && far < to && (sprawls || !outer)
     }
     stake()
   }
@@ -209,10 +243,16 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
   }
 
   return {
-    sun, water, land, sky, material, ruins, adrift,
+    sun, water, land, sky, material, ruins, adrift, crush, throwShadow,
     fit(hull, shape) {
       water.fit(hull, shape)
       shade.fit(shape.length, shape.high)
+      sprawls = shape.length > GIANT
+      airy[3] = sprawls ? 640 : AIR.clear
+      settledAt.set(Infinity, Infinity)
+      const inMirror = sprawls ? UNREFLECTED : 0
+      for (const { close: fineOnes, plain } of Object.values(crowds)) for (const one of [fineOnes, plain]) one?.mesh.layers.set(inMirror)
+      for (const { mesh, outer } of stretches) if (outer) mesh.layers.set(UNREFLECTED)
     },
     /** `here` is where the boat is on the land; she herself stays at the middle of the scene, and is seen by `camera` */
     update(dt, here, ahead, boat, toBoat, camera) {
@@ -228,7 +268,9 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
       }
       const { leaning, changed } = adrift.update(dt)
       if (leaning) stake()
-      if (changed || ruins.fell) throwShadow()
+      const settled = crush.settle(dt), bared = crush.undermined && unroof()
+      if (bared) arrange(eye)
+      if (settled || bared || changed || ruins.fell) throwShadow()
       ruins.fell = false
       rock(time.value)
       land.position.set(base.x - here.x, -level.value, base.y - here.y)
@@ -243,6 +285,7 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
       sky.dome.visible = !under
       bed.update(eye, here, under, about.sky)
       haze.hazeSun.value[2] = under ? 0 : 0.35
+      shade.watch(boat.aboard ? eye : null)
       shade.aim(here)
       water.update(dt, here, boat, toBoat)
     },

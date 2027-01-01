@@ -17,7 +17,8 @@ export const TILE = plan.tile, QUAY = plan.quay, SUNWARD = new THREE.Vector3(...
 export const CROWN = 3.05, SPRINGS = 0.7
 /** the shortest way from one place to another on land that repeats */
 export const nearest = d => d - TILE * Math.round(d / TILE)
-const N = room.width, CELL = TILE / N, STEP = 0.03, wrap = i => ((i % N) + N) % N
+export const N = room.width, CELL = TILE / N
+const STEP = 0.03, wrap = i => ((i % N) + N) % N
 const layer = (channel, from) => Float32Array.from({ length: N * N }, (_, o) => room.data[4 * o + channel] * STEP - from)
 const toHouses = layer(0, 1.5), toLand = layer(1, 1.5), bed = layer(2, 6.6)
 
@@ -86,6 +87,35 @@ export function carve({ x, z, r, nx, nz, long, house }) {
   if (ground) ground.needsUpdate = true
 }
 
+/** how far down a great weight has pressed whatever stands on each spot, or 0 where none has */
+export const pressed = {
+  down: new Float32Array(N * N), any: { value: 0 }, many: 0, from: Infinity, to: -1,
+  at(o) { return this.down[o] },
+  put(o, high) {
+    this.many += (high > 0) - (this.down[o] > 0)
+    this.down[o] = high
+    const row = Math.floor(o / N)
+    this.from = Math.min(this.from, row)
+    this.to = Math.max(this.to, row)
+    if (ground) ground.image.data[4 * o + 1] = THREE.DataUtils.toHalfFloat(high)
+  },
+  /** sends the rows that have changed to the graphics chip, without the rest of the map */
+  done(renderer) {
+    this.any.value = this.many > 0 ? 1 : 0
+    if (!ground || this.to < this.from) return
+    const gl = renderer.getContext(), { __webglTexture: known } = renderer.properties.get(ground)
+    if (known) {
+      renderer.state.activeTexture(gl.TEXTURE0)
+      renderer.state.bindTexture(gl.TEXTURE_2D, known)
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, this.from, N, this.to - this.from + 1, gl.RGBA, gl.HALF_FLOAT, ground.image.data.subarray(4 * N * this.from, 4 * N * (this.to + 1)))
+    } else ground.needsUpdate = true
+    Object.assign(this, { from: Infinity, to: -1 })
+  },
+}
+
 /** Takes something that was moored about (x, z), and is there no longer, out of what is solid. */
 export function unmoor(x, z) {
   const REACH = 6, FELT_TO = 6, half = THREE.DataUtils.toHalfFloat, span = Math.ceil(REACH / CELL), wide = span + Math.ceil(FELT_TO / CELL), ci = Math.floor(x / CELL), cj = Math.floor(z / CELL), dry = (i, j) => bed[wrap(cj + j) * N + wrap(ci + i)] > 0, edges = []
@@ -111,6 +141,7 @@ function fromMoored({ x, z, turn, kind }, px, pz) {
 }
 
 /** the bed's height, what is solid, and how far off the banks are, for the water to be drawn by */
+export const groundNow = () => ground
 export function groundMap() {
   const data = new Uint16Array(4 * N * N), half = THREE.DataUtils.toHalfFloat
   for (let o = 0; o < N * N; o++) data.set([half(bed[o]), 0, half(toLand[o]), half(toHouses[o])], 4 * o)

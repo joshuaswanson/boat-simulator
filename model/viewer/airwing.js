@@ -56,10 +56,10 @@ export class Fleet {
     const levels = [model.near, model.mid, model.far].map(level => part(level, model.skin))
     levels.forEach((mesh, n) => { mesh.visible = n === 2 })
     if (model.glass) Object.assign(part(model.glass, this.glazing), { renderOrder: -1, castShadow: false })
-    for (const { id, geometry, matrix } of model.marks) this.signs.lay(NUMBERED.has(id) ? id + modex : id, geometry, place.copy(craft.matrix).multiply(matrix))
+    const prints = model.marks.map(({ id, geometry, matrix }) => this.signs.lay(NUMBERED.has(id) ? id + modex : id, geometry, place.copy(craft.matrix).multiply(matrix)))
     model.near.geometry.computeBoundingSphere()
     const { center, radius } = model.near.geometry.boundingSphere
-    this.parked.push({ craft, levels, detailed: !small || model.near.geometry.index.count < LIGHT_ENOUGH, centre: center.clone().applyMatrix4(model.near.matrix), radius: radius * model.near.matrix.getMaxScaleOnAxis() })
+    this.parked.push({ name, craft, levels, prints, detailed: !small || model.near.geometry.index.count < LIGHT_ENOUGH, centre: center.clone().applyMatrix4(model.near.matrix), radius: radius * model.near.matrix.getMaxScaleOnAxis() })
     this.group.add(craft)
   }
 

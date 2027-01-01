@@ -193,6 +193,8 @@ function side(pile, fine, house, look, p, q, [kind, , nx, nz], fittings, plaster
 }
 
 /** Adds all the houses to the town, and lists what hangs on every side of them. */
+/** what each house is made of and how it is painted, in the order of the plan */
+export const LOOKS = []
 export function buildHouses(town) {
   const fittings = []
   plan.houses.forEach((house, k) => {
@@ -203,6 +205,7 @@ export function buildHouses(town) {
       random, seed, pitch: 2.35 + 0.75 * random(), askew: random() < 0.3 ? 0.35 : 0.05, window: random() < 0.72 ? 'tall' : random() < 0.6 ? 'arched' : 'gothic', noble: random() < 0.68 ? 'gothic' : 'arched', lights: 3 + Math.floor(3 * random()), paint: paint(), doorPaint: paint(),
       shuttered: random() < 0.88, balconies: random() < 0.25 ? 0.22 : 0.02, green: random() < 0.42 ? 0.42 : 0.03, plinth: 0.30 + 0.75 * random(), banded: random() < 0.3, tied: random() < 0.4, stoneEaves: house.p || random() < 0.45,
     }
+    LOOKS[k] = { hue, bare, paint: look.paint, seed, decay, stone: Boolean(look.stoneEaves) }
     const plaster = () => bare ? pile.of(BRICK, [0.95, 0.86, 0.80], seed, decay) : pile.of(PLASTER, hue, seed, decay)
     corners.forEach((p, i) => {
       const q = corners[(i + 1) % corners.length], edge = house.e[i], round = Math.hypot(q[0] - p[0], q[1] - p[1]) / 2

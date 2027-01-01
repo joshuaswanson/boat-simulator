@@ -399,6 +399,23 @@ export function createFelling({ land, kinds, looks, forest, ripples, spray, drif
       this.gap = true
       return { kept: shears ? sqrt(1 - breaks / whole) : 0.12, took: breaks }
     },
+    /** Everything that stands where a great hull comes down goes down with it: what is near her edges falls outwards, and what is beneath her is crushed. */
+    flatten(tree, { x, z }, tonnes, edge) {
+      if (tree.felled) return false
+      if (edge && fallen.length < MOST) {
+        const far = hypot(x, z) || 1
+        rain(tree, tree.x, tree.z, 0.3)
+        fell(tree, { hit: 4, slide: 0, nx: -x / far, nz: -z / far }, max(level.value, tree.y) + 0.3, tonnes)
+      } else {
+        rain(tree, tree.x, tree.z, 0.12)
+        tree.felled = true
+        scarred.get(tree)?.removeFromParent()
+        scarred.delete(tree)
+        landChanged()
+      }
+      this.gap = true
+      return true
+    },
     push(log, x, z, armX, armZ) {
       const c = cos(log.a), s = sin(log.a), afloat = groundAt(log.x, log.z) + log.thick < level.value ? 1 : 0.35
       log.x += x * afloat

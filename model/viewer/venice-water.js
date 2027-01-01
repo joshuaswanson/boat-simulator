@@ -69,6 +69,9 @@ export function createWater({ renderer, scene, ground, sky, bounce, noise }) {
         vec2 stir = waves_(land, 5.2, vec2(0.031, -0.023)) + 0.8 * waves_(land.yx + 3.7, 2.1, vec2(-0.052, 0.061)).yx + 0.55 * waves_(land + 9.0, 13.0, vec2(-0.016, 0.019)) + 0.45 * waves_(land.yx, 0.83, vec2(0.11, 0.09)).yx * (1.0 - smoothstep(8.0, 30.0, away));
         slope += stir * mix(0.013 + 0.011 * gusts, 0.040 + 0.030 * gusts, broad) * mix(1.0, 0.6, smoothstep(20.0, 160.0, away)) * smoothstep(0.02, 0.3, deep);
         slope /= 1.0 + 0.9 * length(slope);
+        float blurred_ = smoothstep(90.0, 420.0, away);
+        slope *= 1.0 - 0.90 * blurred_;
+        stir *= 1.0 - 0.80 * blurred_;
         vec3 lies = normalize(vec3(-slope.x, 1.0, -slope.y)), toEye = normalize(cameraPosition - vPlace);
         float facing = max(dot(lies, toEye), 0.0);
         shiny_ = 0.02 + 0.98 * pow(1.0 - facing, 5.0);

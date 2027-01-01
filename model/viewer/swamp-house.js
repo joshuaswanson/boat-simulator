@@ -348,6 +348,8 @@ export function createHouse(land) {
     return mesh
   })
   land.add(smokes.mesh)
+  const ROOF_HIGH = 5.4, FLATTEST = 0.14, squash = new THREE.Vector3()
+  let stands = 1, lastSettled = [0, 0, 0, 0]
   const chimney = v3(1.75, roofAt(1.75) + 1.24, 1.75), eye = [0, 0, 0], boat = [0, 0, 0]
 
   /** whether the house stands between the camera and the boat, or about the camera itself */
@@ -370,10 +372,21 @@ export function createHouse(land) {
   }
 
   return {
+    /** Presses the house down under something `over` the water. Returns whether that changed it. */
+    crush(over) {
+      const to = clamp(over / ROOF_HIGH, FLATTEST, 1)
+      if (to >= stands) return false
+      stands = to
+      this.settle(...lastSettled)
+      return true
+    },
     settle(x, z, baseX, baseZ) {
+      lastSettled = [x, z, baseX, baseZ]
       const near = Math.hypot(x - HOUSE.x, z - HOUSE.z) < SEEN
-      smokes.mesh.visible = near
-      place.copy(turn).setPosition(HOUSE.x - baseX, 0, HOUSE.z - baseZ)
+      smokes.mesh.visible = near && stands === 1
+      place.copy(turn).scale(squash.set(1 + 0.25 * (1 - stands), stands, 1 + 0.35 * (1 - stands)))
+      place.elements[4] += 0.9 * (1 - stands)
+      place.setPosition(HOUSE.x - baseX, 0, HOUSE.z - baseZ)
       for (const mesh of parts) {
         mesh.visible = near
         mesh.setMatrixAt(0, place)

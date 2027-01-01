@@ -9,7 +9,7 @@ import { createRoar } from './canyon-sounds.js'
 import { createHullSpray, createSplashes, createSurges, tumultAt } from './canyon-spray.js'
 
 const { clamp, lerp } = THREE.MathUtils
-const FIRM = {}, place = new THREE.Vector2()
+const FIRM = {}, place = new THREE.Vector2(), dust = new THREE.Vector3(), flung = new THREE.Vector3()
 
 const TRACKS = 49, APART = 0.5, KEEPS_OFF = 2.6
 /** the line a river guide would take: down the fast tongues, clear of the rocks and of slack water, without darting from side to side */
@@ -96,6 +96,17 @@ sail({
       uNearer.value = away - 0.5 * length - 1.5
       uPast.value = away + 0.5 * length + 4
       for (const side of ['x', 'y']) uOpened.value[side] = clamp(uOpened.value[side] + (hides[side] ? 1 : -1) * dt / 0.35, 0, 1)
+    },
+  }),
+  misfits: () => ({
+    solid: groundAt, surface: surfaceAt, flow: currentAt, zero: datum,
+    struck({ points, at, turn }, hit, { spray, drift, here }) {
+      for (const p of points) {
+        dust.copy(p).applyQuaternion(turn).add(at)
+        if (groundAt(dust.x, dust.z) < dust.y - 0.3) continue
+        dust.set(dust.x - here.x, dust.y - datum(here.x), dust.z - here.y)
+        for (let k = 0; k < 2; k++) spray.emit(dust, flung.set(2 * hit * (Math.random() - 0.5) - drift.x, hit * Math.random(), 2 * hit * (Math.random() - 0.5) - drift.y), 1.4, 'drop', 0.6)
+      }
     },
   }),
   struck: blow => crashes?.struck(blow),

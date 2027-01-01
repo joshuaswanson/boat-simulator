@@ -11,6 +11,8 @@ const OWN = {
   stocherkahn: { cruises: 1.4 }, gondola: { cruises: 1.6 }, landingcraft: { cruises: 3.6, motor: true }, sailboat: { cruises: 2.5, motor: true, backs: false }, motorlifeboat: { cruises: 4.2, motor: true },
   yellowsub: { cruises: 2.6 }, vaka: { cruises: 1.8, apart: 2.35, backs: false }, longship: { cruises: 2.4, backs: false, folds: true, limbs: [[-5, -5.0, -5, 5.0, 0.5], [4.5, -5.0, 4.5, 5.0, 0.5]] },
   trawler: { cruises: 2.8, motor: true }, galleon: { cruises: 2.2, backs: false }, steamboat: { cruises: 2.6, motor: true }, motoryacht: { cruises: 3.2, motor: true },
+  dreadnought: { cruises: 3, motor: true }, uboat: { cruises: 3, motor: true }, oilrig: { cruises: 1, motor: true, body: [-46, 46, 37], draught: 21 }, icebreaker: { cruises: 3, motor: true }, ferry: { cruises: 3, motor: true }, submarine: { cruises: 3, motor: true },
+  freighter: { cruises: 3, motor: true }, titanic: { cruises: 3, motor: true }, cruise: { cruises: 3, motor: true }, carrier: { cruises: 3, motor: true },
 }
 
 function atHeight({ half, columns, rows, bottom, top }, height) {

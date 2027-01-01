@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 /** what a piece is made of; the numbers are read by the shader in venice-skin.js */
-export const PLASTER = 0, BRICK = 1, STONE = 2, TILES = 3, WOOD = 4, PAVING = 5, METAL = 6, GLASS = 7, CLOTH = 8, LEAF = 9
+export const PLASTER = 0, BRICK = 1, STONE = 2, TILES = 3, WOOD = 4, PAVING = 5, METAL = 6, GLASS = 7, CLOTH = 8, LEAF = 9, RUBBLE = 10
 const PLOTS = 6
 /** The town in square plots, each gathered on its own so that what is out of sight need not be drawn. `fine` holds what is too small to be seen from afar. */
 export function plots(tile) {
@@ -17,7 +17,7 @@ export function plots(tile) {
 }
 
 /** what else the shader is told of a piece */
-export const AFLOAT = 1, SPIRAL_WHITE = 2, SPIRAL_GOLD = 3, IVY = 4, BROADLEAF = 5, PETALS = 6, COURSED = 7, STACKED = 8, COVER = 9, EXPOSED = 10, HUED = 11, VARNISHED = 12, WITHIN = 13
+export const AFLOAT = 1, SPIRAL_WHITE = 2, SPIRAL_GOLD = 3, IVY = 4, BROADLEAF = 5, PETALS = 6, COURSED = 7, STACKED = 8, COVER = 9, EXPOSED = 10, HUED = 11, VARNISHED = 12, WITHIN = 13, LYING = 14, INSIDE = 15
 const { cos, sin, PI, hypot } = Math
 
 /** graphics hardware reads vertices in steps of four bytes */

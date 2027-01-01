@@ -13,6 +13,7 @@ import { arrivalAt, crossTo, remember } from './crossing.js'
 import { builtOf } from './impact.js'
 import { hold, measure } from './sheltered-boats.js'
 import { level } from './level.js'
+import { createMisfit } from './misfit.js'
 import { createLane } from './lane.js'
 import { findWays } from './ways.js'
 import { UNREFLECTED } from './ripples.js'
@@ -41,7 +42,7 @@ export async function sail(place) {
     const { createVessel, framing } = await BOATS[name].fetch(), vessel = createVessel({ renderer, scene, light: place.sunward, drift, spray, sound }), { ship } = vessel
     ship.bed = (x, z) => bankAt(here.x + x, here.y + z)
     if (place.roomBeside) ship.room = (x, z) => place.roomBeside(here.x + x, here.y + z)
-    const helm = createHelmView(renderer.domElement, ship, framing.seat), { hull } = await vessel.load(() => {})
+    const helm = createHelmView(renderer.domElement, ship, framing.seat), { hull: bare } = await vessel.load(() => {}), hull = bare.legs ? { ...bare, length: 92, bottom: -21, top: 20 } : bare
     helm.camera.layers.enable(UNREFLECTED)
     place.boarded?.(vessel)
     for (const mesh of vessel.aboardWater?.meshes ?? []) mesh.layers.disableAll()
@@ -64,7 +65,7 @@ export async function sail(place) {
   let stoodBack = null
   /** a longer boat is seen from further off, and going back to a shorter one restores where she was seen from */
   function viewFrom(seen) {
-    const now = seen.length(), kept = stoodBack && Math.abs(now - stoodBack.to) < 0.3 ? stoodBack.from : now, to = Math.max(kept, FITS * hull.length)
+    const now = seen.length(), kept = stoodBack && Math.abs(now - stoodBack.to) < 0.3 + 0.02 * stoodBack.to ? stoodBack.from : now, to = Math.max(kept, FITS * hull.length)
     stoodBack = { from: kept, to }
     return seen.setLength(to)
   }
@@ -135,7 +136,7 @@ export async function sail(place) {
   addEventListener('keyup', e => held.delete(e.code))
   addEventListener('blur', () => held.clear())
   document.body.classList.toggle('touch', touchFirst)
-  again.addEventListener('click', () => { vessel.renew(); place.mended?.(shape); depthDial.value = 0; fitDepthDial(); again.blur() })
+  again.addEventListener('click', () => { vessel.renew(); place.mended?.(shape); if (misfit) drop(); depthDial.value = 0; fitDepthDial(); again.blur() })
 
   const depthDial = document.querySelector('#depth input'), depthLabel = document.querySelector('#depth output'), BARELY_UNDER = 0.25, DEEPEST_CHANNEL = place.deepest
   const orderedDepth = () => Number(depthDial.value) < BARELY_UNDER ? 0 : Number(depthDial.value)
@@ -164,6 +165,7 @@ export async function sail(place) {
   function flood(dt) {
     const wanted = Number(dial.value), before = level.value
     if (before === wanted) return
+    misfit?.wake()
     level.value += clamp((wanted - before) * 2, -RISES, RISES) * dt
     if (Math.abs(wanted - level.value) > 0.005) return
     level.value = wanted
@@ -482,6 +484,11 @@ export async function sail(place) {
   /** a boat too deep or too long for where the last one lay is put on her lane beside it */
   function berth(heading) {
     lane = createLane(lanesFor(shape), land.tile)
+    if (!fits()) {
+      const { k, x, z } = lane.nearest(here)
+      putAt(x, z)
+      return lane.course(k)
+    }
     let clear = true
     const c = Math.cos(heading), s = -Math.sin(heading)
     for (const share of SOUNDED) clear &&= bankAt(here.x + share * shape.length * c, here.y + share * shape.length * s) < -shape.draught - 0.1
@@ -494,6 +501,9 @@ export async function sail(place) {
   function castOff(heading) {
     vessel.embark(heading)
     vessel.settle?.()
+    letGo()
+    if (!world) return
+    if (!fits()) drop()
     Object.assign(ship, { byHand: !auto, aboard })
     ways = chart()
     forget()
@@ -551,6 +561,86 @@ export async function sail(place) {
     document.body.classList.remove('changing')
   }
 
+  const ROOMY = 0.3, ROOMY_IN_A_CURRENT = 0.6, ASIDE = 0.55
+  let misfit = null
+  /** how much of her lane is long, wide and deep enough to float her */
+  function roominess() {
+    const { points } = lane, many = 48
+    let roomy = 0
+    for (let k = 0; k < many; k++) {
+      const [x, z] = points[Math.floor(k / many * points.length)], course = lane.course(Math.floor(k / many * points.length)), c = Math.cos(course), s = -Math.sin(course)
+      roomy += [...SOUNDED, -0.5, 0.5].every(share => bankAt(x + share * shape.length * c, z + share * shape.length * s) < -shape.draught * (shape.slides ? 0 : 1) - 0.1 && (Math.abs(share) > 0.45 || [-1, 1].every(side => bankAt(x + share * shape.length * c - side * ASIDE * shape.hullWide * s, z + share * shape.length * s + side * ASIDE * shape.hullWide * c) < -0.2)))
+    }
+    return roomy / many
+  }
+  const fits = () => roominess() > (place.swift ? ROOMY_IN_A_CURRENT : ROOMY)
+  /** set down where there is no room for her, she does what her weight and the land make of her */
+  function drop() {
+    const falls = place.misfits(world), { x, y } = here, s = Math.sin(ship.heading), c = Math.cos(ship.heading), aside = 0.8 * shape.hullWide
+    letGo()
+    boat.updateMatrixWorld(true)
+    const leans = falls.solid(x + aside * s, y + aside * c) < falls.solid(x - aside * s, y - aside * c) ? 1 : -1
+    misfit = Object.assign(createMisfit({ hull, shape, model: vessel.model, group: boat, land: falls, x, z: y, heading: ship.heading, leans }), { falls, group: boat, pressedAt: -1, pressedFrom: new THREE.Vector3(Infinity, 0, 0), turnedFrom: new THREE.Quaternion(), struckAt: -9, over: 0 })
+    poseMisfit()
+  }
+  const lies = new THREE.Vector3()
+  const laid = { at: new THREE.Vector3(), turn: new THREE.Quaternion() }
+  /** whatever her own motion makes of her, she lies as the land holds her, so that all that is worked out from her pose is right */
+  function holdFast(group) {
+    group.updateMatrix = () => {
+      group.position.copy(laid.at)
+      group.quaternion.copy(laid.turn)
+      THREE.Object3D.prototype.updateMatrix.call(group)
+    }
+  }
+  function letGo() {
+    if (misfit) delete misfit.group.updateMatrix
+    misfit = null
+  }
+  function poseMisfit() {
+    delete boat.updateMatrix
+    lies.copy(misfit.pose(misfit.falls.zero?.(here.x) ?? level.value))
+    advanceSea(lies.x - here.x, lies.z - here.y, 0)
+    here.set(start.x + origin.x - from.x, start.y + origin.y - from.y)
+    laid.at.copy(boat.position)
+    laid.turn.copy(boat.quaternion)
+    holdFast(boat)
+  }
+  const spot = new THREE.Vector3(), flung = new THREE.Vector3()
+  /** something heavy comes down at a place on the land, as fast as `hit` */
+  function dropped(x, y, z, hit, wet) {
+    spot.set(x - here.x, y - (misfit.falls.zero?.(here.x) ?? level.value), z - here.y)
+    for (let k = 0; k < (wet ? 60 : 24); k++) {
+      const a = 2 * Math.PI * Math.random(), out = (wet ? 0.35 : 0.5) * hit * Math.random()
+      spray.emit(spot, flung.set(out * Math.cos(a) - drift.x, (wet ? 0.9 : 0.3) * hit * Math.random(), out * Math.sin(a) - drift.y), wet ? 2.6 : 1.6, wet ? (Math.random() < 0.4 ? 'sheet' : 'plume') : 'smoke', 1.5 + 2 * Math.random())
+    }
+    if (wet) sound.splash(clamp(0.05 * hit, 0.1, 0.6))
+    else {
+      sound.crack(clamp(0.06 * hit, 0.1, 0.8))
+      misfit.falls.dented?.(x, y, z, hit)
+    }
+  }
+  function fallApart(dt, throttle) {
+    const { falls } = misfit, hit = misfit.update(dt, throttle), heavy = clamp(hull.length / 120, 0.05, 1)
+    ship.heading = misfit.heading
+    poseMisfit()
+    vessel.spill?.(dt, misfit, here, falls.zero?.(here.x) ?? level.value, falls, dropped)
+    if (hit > 1 && misfit.aged - misfit.struckAt > 0.35) {
+      misfit.struckAt = misfit.aged
+      sound.crack(clamp(0.12 * hit * (0.4 + heavy), 0.1, 1))
+      if (hull.length > 9) sound.groan(clamp(0.1 * hit + 0.5 * heavy, 0.1, 0.9))
+      falls.struck?.(misfit, hit, { spray, drift, here })
+    }
+    if (falls.press && misfit.aged - misfit.pressedAt > 0.12 && (misfit.at.distanceTo(misfit.pressedFrom) > 0.08 || misfit.turn.angleTo(misfit.turnedFrom) > 0.004)) {
+      misfit.pressedAt = misfit.aged
+      misfit.pressedFrom.copy(misfit.at)
+      misfit.turnedFrom.copy(misfit.turn)
+      const crushed = falls.press(misfit, heavy)
+      if (crushed > 4) sound.crack(clamp(crushed / 900, 0.05, 0.9))
+    }
+    misfit.over = misfit.settled ? misfit.over + dt : 0
+  }
+
   const wentUnder = () => ship.sunk || ship.levelAt && ship.y < ship.levelAt(0, 0) - 2.5
   const howSheWasLost = () => vessel.fate ?? (wentUnder() ? 'You sank' : ship.over ? 'You capsized' : 'You were swamped')
   let fitted = () => {}
@@ -579,9 +669,19 @@ export async function sail(place) {
 
     function advance(dt) {
       t += dt
-      const steer = auto ? pilot(dt) : { helm: pressed(HELM, -pad.push.x), throttle: Math.min(pressed(THROTTLE, pad.push.y), shape.flies ? shape.effort : 1) }
+      const steer = auto ? misfit ? { helm: 0, throttle: 0 } : pilot(dt) : { helm: pressed(HELM, -pad.push.x), throttle: Math.min(pressed(THROTTLE, pad.push.y), shape.flies ? shape.effort : 1) }
       Object.assign(ship, { byHand: !auto, aboard })
       place.breeze?.(dt, ship.heading)
+      if (misfit) {
+        const { x, y } = origin
+        way.slow(0)
+        vessel.advance(t, dt, steer.helm, steer.throttle)
+        advanceSea(x - origin.x, y - origin.y, 0)
+        way.slow(0)
+        fallApart(dt, auto ? 0 : steer.throttle)
+        flood(dt)
+        return carryOn(dt)
+      }
       const backing = !auto && steer.throttle < -0.3
       if (poleBack(dt, backing)) steer.helm = steer.throttle = 0
       bumped = Math.max(bumped - 3 * dt, 0)
@@ -595,6 +695,9 @@ export async function sail(place) {
       restOnTheBed(dt)
       flood(dt)
       here.set(start.x + origin.x - from.x, start.y + origin.y - from.y)
+      carryOn(dt)
+    }
+    function carryOn(dt) {
       spray.update(dt)
       const turned = ship.heading - heading
       heading = ship.heading
@@ -648,7 +751,7 @@ export async function sail(place) {
       onDrawn()
       onDrawn = null
     }
-    if (['127.0.0.1', 'localhost'].includes(location.hostname)) window[PLACE] = { get lane() { return lane }, get ship() { return ship }, get vessel() { return vessel }, get helm() { return helm }, get shape() { return shape }, get way() { return way }, get changing() { return changing }, changeBoat, goTo, putAt, setPaused, here, camera, controls, renderer, scene, world, advance, frame, origin, setAboard, setAuto, get auto() { return auto }, get way_() { return { near: lane.nearest(here).near, astray, backing: course[0]?.gear < 0, course } } }
+    if (['127.0.0.1', 'localhost'].includes(location.hostname)) window[PLACE] = { get lane() { return lane }, get ship() { return ship }, get vessel() { return vessel }, get helm() { return helm }, get shape() { return shape }, get misfit() { return misfit }, get roominess() { return roominess() }, get way() { return way }, get changing() { return changing }, changeBoat, goTo, putAt, setPaused, here, camera, controls, renderer, scene, world, advance, frame, origin, setAboard, setAuto, get auto() { return auto }, get way_() { return { near: lane.nearest(here).near, astray, backing: course[0]?.gear < 0, course } } }
     frame(0.016)
     await renderer.compileAsync(scene, camera)
     renderer.domElement.classList.add('ready')

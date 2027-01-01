@@ -4,7 +4,7 @@ import { groundAt, nearest, plan, unmoor } from './venice-land.js'
 const { clamp, smoothstep } = THREE.MathUtils
 /** a skiff, a launch and a gondola: half length and half breadth in metres, tonnes, and the kilojoules that hole each */
 const CRAFT = [{ half: 2.7, beam: 0.76, tonnes: 0.25, tough: 6 }, { half: 3.2, beam: 0.93, tonnes: 0.9, tough: 13 }, { half: 5.4, beam: 0.70, tonnes: 0.45, tough: 9 }]
-const PILE_HOLDS = 26, PILE_ROOT = -2.2, PILE_LIES = 1.46, GOES_DOWN = 14, LIES_AT = 1.75, SLIPS_UNDER = 0.8, AGROUND = -0.45, CRUSHES = 0.27
+const PILE_HOLDS = 26, PILE_ROOT = -2.2, PILE_LIES = 1.46, PILE_THICK = 0.14, PILE_HIGH = 3, GOES_DOWN = 14, LIES_AT = 1.75, SLIPS_UNDER = 0.8, AGROUND = -0.45, CRUSHES = 0.27
 const axis = new THREE.Vector3(), falls = new THREE.Matrix4(), root = new THREE.Matrix4()
 
 /** The boats and piles along the quays, once something has run into them. */
@@ -92,6 +92,14 @@ export function createAdrift({ boats, posts, ruins }) {
       const given = 1.2 * hit * tonnes * share
       shove(boat, -nx * given, -nz * given, nearest(x - boat.x), nearest(z - boat.z))
       return { met: energy, kept: 1 - share }
+    },
+    /** snaps every pile that something has come down on, `left(x, z)` being how high things may still stand there */
+    flatten(left, middle) {
+      for (const post of posts) {
+        if (post.falls) continue
+        const pressed = [[-1, -1], [1, -1], [-1, 1], [1, 1]].some(([i, j]) => { const high = left(post.x + i * PILE_THICK, post.z + j * PILE_THICK); return high > 0 && high < PILE_HIGH })
+        if (pressed) topple(post, Math.atan2(nearest(post.z - middle.z), nearest(post.x - middle.x)), 2.5)
+      }
     },
     /** a hull that has been forced over a pile or a moored boat breaks the one and knocks the other loose */
     overrun({ x, y }, heading, { stern, length, outline }) {

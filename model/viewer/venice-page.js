@@ -125,6 +125,7 @@ sail({
   },
   clearAt,
   beware, clearRun, breeze, obstruct, clearView, roomBeside: fromLand,
+  misfits: world => world.crush,
   struck: blow => crashes?.struck(blow),
   worsen: (dt, name, vessel) => crashes?.worsen(dt, name, vessel),
   mended: shape => crashes?.mended(shape),

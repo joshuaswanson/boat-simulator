@@ -67,12 +67,24 @@ const beneath = ({ x, y }, heading) => crossings.some(({ x: bx, z: bz, c, s, tot
   return along > 0 && along < total && aside < (toward ? DUCKS_AT : 4)
 })
 let crashes = null, whereabouts = new THREE.Vector2(1345, 416)
-const near = lane => Math.min(...lane.map(([x, z]) => Math.hypot(x - whereabouts.x, z - whereabouts.y)))
+const A_LONG_WAY = 1e4, TRIED = 60
+/** whether nothing but open water lies between two places */
+function open(x0, z0, x1, z1) {
+  const many = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 2), side = ({ x, z, c, s }, px, pz) => (pz - z) * c - (px - x) * s
+  if (crossings.some(bridge => side(bridge, x0, z0) * side(bridge, x1, z1) < 0 && [0, 0.5, 1].some(u => { const along = (lerp(x0, x1, u) - bridge.x) * bridge.c + (lerp(z0, z1, u) - bridge.z) * bridge.s; return along > 0 && along < bridge.total }))) return false
+  for (let k = 1; k < many; k++) if (fromLand(lerp(x0, x1, k / many), lerp(z0, z1, k / many)) < 0) return false
+  return true
+}
+/** how far off a loop lies, one that is cut off by land or a bridge coming after all others */
+const near = lane => {
+  const places = lane.map(([x, z]) => [Math.hypot(x - whereabouts.x, z - whereabouts.y), x, z]).sort((a, b) => a[0] - b[0]), clear = places.slice(0, TRIED).find(([, x, z]) => open(whereabouts.x, whereabouts.y, x, z))
+  return clear ? clear[0] : A_LONG_WAY + places[0][0]
+}
 sail({
   name: 'tuebingen', smooth: true, roams: true, roundBends: 2.4, exposure: 1.0, sunward: SUNWARD, deepest: 2.4, behind: [-0.93, 0.20, 0.30],
   stages: [[-0.35, 'Low'], [0.35, 'Normal level'], [0.95, 'High'], [Infinity, 'In flood']],
   land: { tile: TILE, ...grid, bankAt, drawnBankAt: bankAt, room },
-  lanesFor: shape => passes(shape) ? lanes.low : lanes.tall.reduce((best, lane) => near(lane) < near(best) ? lane : best),
+  lanesFor: shape => passes(shape) ? lanes.low : lanes.tall.map(lane => [near(lane), lane]).sort(([a], [b]) => a - b)[0][1],
   begins: shape => passes(shape) ? { x: 1085, y: 406 } : { x: 1345, y: 416 },
   prepare(renderer) { renderer.shadowMap.type = THREE.PCFSoftShadowMap },
   clearAt, clearRun, obstruct, roomBeside: fromLand,

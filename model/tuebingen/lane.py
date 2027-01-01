@@ -1,4 +1,4 @@
-"""The loops boats follow, kept to the middle of the water: round the island and out past the main bridge, and for those whose masts cannot go beneath it, up and down whichever water they are on: the broad reach to its east, or one of the arms beside the island."""
+"""The loops boats follow, kept to the middle of the water: round the island and out past the main bridge, and for those whose masts cannot go beneath it, up and down whichever water between two bridges they are on."""
 import json
 import sys
 from pathlib import Path
@@ -9,7 +9,9 @@ ROUND_THE_ISLAND = [(400, 680), (480, 625), (580, 587), (700, 530), (850, 475), 
            (1900, 575), (1650, 555), (1530, 505), (1430, 460), (1310, 435), (1260, 438), (1150, 468), (1000, 513), (850, 565), (700, 620), (600, 655), (500, 680), (430, 700), (380, 712)]
 THE_REACH = [(1322, 412), (1430, 436), (1530, 482), (1650, 528), (1800, 540), (1900, 548), (1935, 562), (1900, 576), (1800, 560), (1650, 556), (1530, 508), (1430, 464), (1335, 440), (1312, 426)]
 APART, KEEPS_OFF = 4.0, 9.0
-ARMS, TO_THE_SIDE = (690, 1200), 5.5
+NORTH, SOUTH = 0, 1
+ARMS = [(NORTH, 622, 1200, 5.5), (SOUTH, 625, 1236, 2.5), (NORTH, 478, 546, 5.5), (SOUTH, 488, 566, 2.0)]
+TO_THE_WEST = [([(379, 717), (391, 709), (403, 702)], 9.0), ([(110, 980), (135, 952), (150, 937), (180, 905), (210, 874), (240, 844), (270, 815), (300, 787), (326, 762)], 7.0)]
 
 
 def spaced(points, apart):
@@ -32,10 +34,16 @@ def settled(corners, shore, turns):
     return [[round(float(v), 1) for v in p] for p in lane]
 
 
-def there_and_back(way):
+def spaced_open(points, apart):
+    along = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
+    at = np.linspace(0, along[-1], round(along[-1] / apart) + 1)
+    return np.stack([np.interp(at, along, points[:, k]) for k in (0, 1)], 1)
+
+
+def there_and_back(way, aside_by):
     """up one side of the middle and down the other"""
     forth = np.gradient(way, axis=0)
-    aside = np.stack([-forth[:, 1], forth[:, 0]], 1) / np.hypot(*forth.T)[:, None] * TO_THE_SIDE
+    aside = np.stack([-forth[:, 1], forth[:, 0]], 1) / np.hypot(*forth.T)[:, None] * aside_by
     return [[round(float(v), 1) for v in p] for p in spaced(np.vstack([way + aside, (way - aside)[::-1]]), APART)]
 
 
@@ -43,7 +51,7 @@ if __name__ == "__main__":
     here, out = Path(sys.argv[1]), Path(sys.argv[2])
     shore = np.load(here / "land.npz")["shore"][::-1]
     low = settled(ROUND_THE_ISLAND, shore, 400)
-    arms = [p for p in low if ARMS[0] < p[0] < ARMS[1]]
-    turns = next(k for k in range(1, len(arms)) if arms[k][0] < arms[k - 1][0])
-    north, south = np.array(arms[:turns]), np.array(arms[turns:])
-    out.write_text(json.dumps({"low": low, "tall": [settled(THE_REACH, shore, 30), there_and_back(north), there_and_back(south)]}, separators=(",", ":")))
+    farthest = max(range(len(low)), key=lambda k: low[k][0])
+    arms = [there_and_back(np.array([p for p in (low[:farthest] if arm == NORTH else low[farthest:]) if west < p[0] < east]), aside) for arm, west, east, aside in ARMS]
+    arms += [there_and_back(spaced_open(np.array(way, float), APART), aside) for way, aside in TO_THE_WEST]
+    out.write_text(json.dumps({"low": low, "tall": [settled(THE_REACH, shore, 30), *arms]}, separators=(",", ":")))

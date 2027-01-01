@@ -38,12 +38,12 @@ const turned = ({ turn, wide }) => { const c = (Math.cos(turn) / wide).toFixed(6
 export const FROTH_GLSL = /* glsl */`
   uniform sampler2D uFroth;
   /** how the froth heaps up, as height and slopes in metres, and with them how thick it lies from 0 to 1 */
-  vec4 froth_(vec2 p) {
+  vec4 froth_(vec2 p, vec2 lags) {
     const mat2 wide = ${turned(LAYERS[0])}, mid = ${turned(LAYERS[1])}, small = ${turned(LAYERS[2])};
-    vec4 a = texture2D(uFroth, wide * p), b = texture2D(uFroth, mid * p), c = texture2D(uFroth, small * p);
+    vec4 a = texture2D(uFroth, wide * lags), b = texture2D(uFroth, mid * p), c = texture2D(uFroth, small * p);
     return vec4(${LAYERS[0].high} * (a.r - 0.5) + ${LAYERS[1].high} * (b.r - 0.5), ${LAYERS[0].high} * (a.yz * wide) + ${LAYERS[1].high} * (b.yz * mid) + ${LAYERS[2].high.toFixed(3)} * (c.yz * small), 0.34 * a.r + 0.38 * b.r + 0.28 * c.r);
   }
-  float heaves_(vec2 p, float fine) {
+  float heaves_(vec2 p, vec2 lags, float fine) {
     const mat2 wide = ${turned(LAYERS[0])}, mid = ${turned(LAYERS[1])};
-    return ${LAYERS[0].high} * (textureLod(uFroth, wide * p, 3.0).r - 0.5) + fine * ${LAYERS[1].high} * (textureLod(uFroth, mid * p, 3.0).r - 0.5);
+    return ${LAYERS[0].high} * (textureLod(uFroth, wide * lags, 3.0).r - 0.5) + fine * ${LAYERS[1].high} * (textureLod(uFroth, mid * p, 3.0).r - 0.5);
   }`

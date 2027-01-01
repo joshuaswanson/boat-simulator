@@ -39,6 +39,7 @@ const ownAxes = (corners, n) => { const [right, up] = axes(n); return { right, u
 export const groundUnder = position => Array.from({ length: position.length / 3 }, (_, k) => heightAt(position[3 * k], position[3 * k + 2]))
 class Shell {
   position = []; normal = []; uv = []; face = []; paint = []; index = []
+  constructor(windows) { this.windows = windows }
   add(corners, n, { face, paint, from, about }) {
     const { on } = ownAxes(corners, n), left = min(...on.map(p => p.x)), low = from ?? min(...on.map(p => p.y)), first = this.position.length / 3
     corners.forEach((p, k) => { 
@@ -76,15 +77,46 @@ class Shell {
 }
 
 const style = mark => floor(mark)
+/** the parts that every window is put together from, each drawn once and repeated by the graphics card, in squares that are left out when they are out of sight */
+const SQUARE_OF_PANES = 200, AS_BUILT = [[0, 0, 0], [1, 0, 0], [0, 0, 1]]
+const PARTS = {
+  pane: (shell, { aside, foot }) => shell.sheet(...AS_BUILT, [-aside, foot, aside, GLASS.tall + 0.13], 0.03, { face: [WINDOW, 0, 0, KIND.WALL], paint: FRAME }),
+  frame(shell) {
+    const { half, tall } = GLASS, edge = half + 0.13
+    for (const side of [[-edge, 0, -half, tall], [half, 0, edge, tall], [-edge, tall, edge, tall + 0.13]]) shell.slab(...AS_BUILT, side, 0.085, FRAME)
+    shell.slab(...AS_BUILT, [-edge - 0.05, -0.11, edge + 0.05, 0], 0.15, FRAME)
+  },
+  rails(shell) { for (const side of [-1, 1]) for (const [y0, y1] of [[0.02, 0.1], [0.66, 0.74], [1.3, 1.38]]) shell.slab(...AS_BUILT, [side * 0.84 - 0.22, y0, side * 0.84 + 0.22, y1], 0.07, FRAME) },
+}
+class Windows {
+  sets = new Map()
+  add(part, shape, at, right, n, mark, paint) {
+    const key = [part, ...Object.values(shape), floor(at[0] / SQUARE_OF_PANES), floor(at[2] / SQUARE_OF_PANES)].join(' ')
+    if (!this.sets.has(key)) this.sets.set(key, { part, shape, matrix: [], face: [], paint: [], ground: [] })
+    const set = this.sets.get(key)
+    set.matrix.push(...right, 0, 0, 1, 0, 0, ...n, 0, ...at, 1)
+    set.face.push(...part === 'pane' ? [WINDOW, 0, mark, KIND.WALL] : [0, 0, 0, KIND.JOINERY])
+    set.paint.push(...paint)
+    set.ground.push(heightAt(at[0], at[2]))
+  }
+  addTo(land, material, shadow) {
+    for (const { part, shape, matrix, face, paint, ground } of this.sets.values()) {
+      const one = new Shell()
+      PARTS[part](one, shape)
+      const made = one.geometry()
+      for (const [name, values, size] of [['face', face, 4], ['paint', paint, 3], ['ground', ground, 1]]) made.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(values), size))
+      const mesh = Object.assign(new THREE.InstancedMesh(made, material, ground.length), { castShadow: part !== 'pane', receiveShadow: true, customDepthMaterial: shadow })
+      mesh.instanceMatrix.array.set(matrix)
+      mesh.computeBoundingSphere()
+      land.add(mesh)
+    }
+  }
+}
 function opening(shell, at, right, n, { z: mark, paint, shuttered, close, stained = true }) {
-  const aside = shuttered ? 1.1 : GLASS.half + 0.13
-  shell.sheet(at, right, n, [-aside, style(mark) === STYLE.TIMBERED || !stained ? -0.13 : -0.13 - STAIN, aside, GLASS.tall + 0.13], 0.03, { face: [WINDOW, 0, mark, KIND.WALL], paint })
+  shell.windows.add('pane', { aside: shuttered ? 1.1 : GLASS.half + 0.13, foot: style(mark) === STYLE.TIMBERED || !stained ? -0.13 : -0.13 - STAIN }, at, right, n, mark, paint)
   if (!close) return
-  const { half, tall } = GLASS, edge = half + 0.13
-  for (const side of [[-edge, 0, -half, tall], [half, 0, edge, tall], [-edge, tall, edge, tall + 0.13]]) shell.slab(at, right, n, side, 0.085, FRAME)
-  shell.slab(at, right, n, [-edge - 0.05, -0.11, edge + 0.05, 0], 0.15, FRAME)
-  const leaf = leafOf(mark)
-  if (shuttered) for (const side of [-1, 1]) for (const [y0, y1] of [[0.02, 0.1], [0.66, 0.74], [1.3, 1.38]]) shell.slab(at, right, n, [side * 0.84 - 0.22, y0, side * 0.84 + 0.22, y1], 0.07, leaf)
+  shell.windows.add('frame', {}, at, right, n, mark, FRAME)
+  if (shuttered) shell.windows.add('rails', {}, at, right, n, mark, leafOf(mark))
 }
 
 /** metal-framed glass of any size, measured from the middle of its foot */
@@ -219,8 +251,8 @@ function chimney(shell, corners, n, random) {
 }
 
 /** the poet's tower: a round of windows under a slate spire */
-function tower() {
-  const shell = new Shell(), SIDES = 48, turned = k => 2 * PI * k / SIDES, rim = (k, r, y) => [TOWER.x + r * cos(turned(k)), y, TOWER.z + r * sin(turned(k))], slate = { face: [0, 0, 0.3, KIND.TILES], paint: SLATE }
+function tower(windows) {
+  const shell = new Shell(windows), SIDES = 48, turned = k => 2 * PI * k / SIDES, rim = (k, r, y) => [TOWER.x + r * cos(turned(k)), y, TOWER.z + r * sin(turned(k))], slate = { face: [0, 0, 0.3, KIND.TILES], paint: SLATE }
   const round_ = (r0, y0, r1, y1, look) => {
     for (let k = 0; k < SIDES; k++) {
       const first = shell.position.length / 3, tilt = (r0 - r1) / (y1 - y0), long = hypot(1, tilt)
@@ -369,11 +401,11 @@ function spire() {
 
 /** builds them all and tells what each was made of, in the order of the survey */
 export function createHouses(land, material) {
-  const plots = new Map([['the tower', tower()], ['the spire', spire()]]), random = chance(1477), looks = [], shadow = shadowOfFacade()
+  const windows = new Windows(), plots = new Map([['the tower', tower(windows)], ['the spire', spire()]]), random = chance(1477), looks = [], shadow = shadowOfFacade()
   const houses = [...buildings()], goesOn = roofsAbove(houses)
   for (const { foot, clay, faces } of houses) {
     const [x, , z] = faces[0][1][0], key = `${floor(x / PLOT)} ${floor(z / PLOT)}`
-    if (!plots.has(key)) plots.set(key, new Shell())
+    if (!plots.has(key)) plots.set(key, new Shell(windows))
     const shell = plots.get(key), old = oldTown(x, z), holy = within(x, z, CHURCH) || within(x, z, CASTLE), poets = within(x, z, THE_TOWER), one = known(faces), share = keyed(one ? max(one.leaf ?? GREY, 0) : [GREEN, GREEN, GREEN, GREEN, GREEN, BROWN, BROWN, BROWN, GREY, GREY][floor(10 * random())], one ? 0.35 + 0.6 * random() : 0.999 * random())
     const style = one ? one.style : holy ? STYLE.ASHLAR : poets || !old ? STYLE.PLAIN : random() < 0.3 ? STYLE.TIMBERED : STYLE.SHUTTERED
     const paint = one ? one.paint : holy ? SANDSTONE : poets ? YELLOW : PLASTERS[floor(random() * PLASTERS.length)].map(c => c * (0.92 + 0.12 * random()))
@@ -397,5 +429,6 @@ export function createHouses(land, material) {
     }
   }
   for (const shell of plots.values()) land.add(Object.assign(new THREE.Mesh(shell.geometry(), material), { castShadow: true, receiveShadow: true, customDepthMaterial: shadow }))
+  windows.addTo(land, material, shadow)
   return looks
 }

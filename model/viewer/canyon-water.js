@@ -5,6 +5,7 @@ import { LAPS, PIECES, SUNWARD } from './canyon-scale.js'
 import { ACROSS, RIVER_GLSL, CELL as FINE, SPAN, boatWater, createWash } from './canyon-wash.js'
 import { lace } from './sea.js'
 import { createReflection, UNREFLECTED } from './ripples.js'
+import { createField, updateField } from './field.js'
 
 const { clamp, smoothstep } = THREE.MathUtils, G = 9.81, ROWS = 97
 const PATCH = 32, PATCH_CELLS = 256
@@ -12,7 +13,7 @@ const PATCH = 32, PATCH_CELLS = 256
 /** the river's skin, which carries its foam and ripples along with the current */
 export function createWater({ renderer, scene, land }) {
   const wash = createWash(renderer), reflection = createReflection(renderer, scene)
-  const river = new Float32Array(4 * ALONG * ROWS), leans = new Float32Array(4 * ALONG * ROWS), [flows, lean] = [river, leans].map(data => Object.assign(new THREE.DataTexture(data, ALONG, ROWS, THREE.RGBAFormat, THREE.FloatType), { wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }))
+  const river = new Float32Array(4 * ALONG * ROWS), leans = new Float32Array(4 * ALONG * ROWS), [flows, lean] = [river, leans].map(data => Object.assign(createField(data, ALONG, ROWS, THREE.RGBAFormat), { wrapS: THREE.RepeatWrapping }))
   boatWater.uRiver.value = flows
   boatWater.uLean.value = lean
   const geometry = [], uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...NOISE, uTime: { value: 0 }, uSunward: { value: SUNWARD }, ...boatWater, uSim: { value: null }, uLace: lace, uCorner: { value: wash.corner }, uPatch: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen } }
@@ -170,13 +171,15 @@ ${RIVER_GLSL}
       carryFoam(runs.array, columns)
       for (let i = 0; i < columns; i++) for (let j = 0; j < ROWS; j++) {
         const k = p * columns + i, o = i * ROWS + j, t = 4 * (j * ALONG + k)
-        river.set([runs.getX(o), runs.getY(o), position.getY(o) + FALLS * k * CELL / TILE, runs.getW(o)], t)
-        leans.set([-normal.getX(o) / normal.getY(o), -normal.getZ(o) / normal.getY(o), runs.getZ(o), 0], t)
+        const high = position.getY(o) + FALLS * k * CELL / TILE, whole = Math.round(4 * high) / 4
+        river.set([runs.getX(o), runs.getY(o), whole, runs.getW(o)], t)
+        leans.set([-normal.getX(o) / normal.getY(o), -normal.getZ(o) / normal.getY(o), runs.getZ(o), high - whole], t)
       }
       position.needsUpdate = normal.needsUpdate = runs.needsUpdate = true
       g.computeBoundingSphere()
     })
-    flows.needsUpdate = lean.needsUpdate = true
+    updateField(flows)
+    updateField(lean)
   }
   lay()
   const current = new THREE.Vector2(), deck = new THREE.Vector3()

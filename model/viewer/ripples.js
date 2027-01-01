@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { level } from './level.js'
+import { SMOOTHED, createField } from './field.js'
 import { NOISE_GLSL } from './swamp-sky.js'
 
 export const ACROSS = 512
@@ -29,7 +30,7 @@ const TRAIL = /* glsl */`
 /** `cell` is how finely the water is felt; with `wakes`, boats that move under power raise real waves and leave a white trail */
 export function createRipples(renderer, ground, tile, { cell: CELL = FINE, wakes = false } = {}) {
   const SPAN = ACROSS * CELL
-  const target = () => new THREE.WebGLRenderTarget(ACROSS, ACROSS, { type: THREE.FloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false })
+  const target = () => new THREE.WebGLRenderTarget(ACROSS, ACROSS, { type: SMOOTHED, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false })
   let now = target(), next = target(), owed = 0
   const corner = new THREE.Vector2(NaN, NaN), wanted = new THREE.Vector2(), plops = Array.from({ length: 4 }, () => new THREE.Vector4())
   const pass = fullScreen(/* glsl */`
@@ -78,7 +79,7 @@ export function createRipples(renderer, ground, tile, { cell: CELL = FINE, wakes
     corner, span: SPAN, cell: CELL, get map() { return now.texture },
     fit({ stern, length, wide, apart, body }) {
       pass.uniforms.uBody.value?.dispose()
-      pass.uniforms.uBody.value = linear(new THREE.DataTexture(Float32Array.from(body), body.length, 1, THREE.RedFormat, THREE.FloatType))
+      pass.uniforms.uBody.value = createField(Float32Array.from(body), body.length, 1, THREE.RedFormat)
       pass.uniforms.uSpan.value.set(stern, length, wide, apart)
     },
     plop(x, z, strength, wide) { plops[k++ % 4].set(x, z, strength, wide) },
@@ -141,8 +142,7 @@ export function createReflection(renderer, scene) {
   }
 }
 
-const linear = map => Object.assign(map, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true })
 /** how wide the boat is at each place along it and height above its keel, so that no water shows inside */
 export function hullMap({ half, columns, rows }) {
-  return linear(new THREE.DataTexture(Float32Array.from(half), columns, rows, THREE.RedFormat, THREE.FloatType))
+  return createField(Float32Array.from(half), columns, rows, THREE.RedFormat)
 }

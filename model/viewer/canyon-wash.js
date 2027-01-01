@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { FALLS, TILE } from './canyon-land.js'
 import { NOISE, ROCK_GLSL } from './canyon-noise.js'
 import { hullMap } from './ripples.js'
+import { SMOOTHED } from './field.js'
 
 export const ACROSS = 512, CELL = 0.085, SPAN = ACROSS * CELL
 const STEP = 1 / 60, turn = 2 * Math.PI / TILE
@@ -21,7 +22,7 @@ export const RIVER_GLSL = /* glsl */`
   float centre_(float x) { float t = ${turn.toFixed(9)} * x; return 96.0 + 30.0 * sin(t) + 11.0 * sin(2.0 * t + 1.1) + 5.0 * sin(5.0 * t + 0.4); }
   vec2 onRiver_(vec2 land) { return vec2((land.x * 2.0 + 0.5) / 1536.0, ((land.y - centre_(land.x)) * 2.0 + 48.5) / 97.0); }
   /** the current both ways, the height of the surface in the scene, and its depth */
-  vec4 river_(vec2 land) { vec4 r = texture2D(uRiver, onRiver_(land)); r.z += uDrop - ${(FALLS / TILE).toFixed(8)} * land.x; return r; }
+  vec4 river_(vec2 land) { vec2 at = onRiver_(land); vec4 r = texture2D(uRiver, at); r.z += texture2D(uLean, at).w + uDrop - ${(FALLS / TILE).toFixed(8)} * land.x; return r; }
   vec3 aboard_(vec2 land, float y) { return (uToBoat * vec4(land.x - uHere.x, y, land.y - uHere.y, 1.0)).xyz; }
   /** how far outside her planking a place lies, at its own height on her side */
   float offHull_(vec3 b) {
@@ -33,7 +34,7 @@ export const RIVER_GLSL = /* glsl */`
 /** The water the boat herself throws about: its height, how fast it rises, its foam, and the air beaten into it.
     It is kept in a frame that drifts with the current under her, so that waves are not smeared by being carried along. */
 export function createWash(renderer) {
-  const target = () => new THREE.WebGLRenderTarget(ACROSS, ACROSS, { type: THREE.FloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false })
+  const target = () => new THREE.WebGLRenderTarget(ACROSS, ACROSS, { type: SMOOTHED, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false })
   let now = target(), next = target(), owed = 0
   const corner = new THREE.Vector2(NaN, NaN), stored = new THREE.Vector2(NaN, NaN), drift = { x: 0, z: 0 }, was = new THREE.Matrix4(), last = { x: NaN, z: NaN, heading: 0 }
   const uniforms = { ...boatWater, ...NOISE, uWas: { value: null }, uShift: { value: new THREE.Vector2() }, uCorner: { value: corner }, uBulk: { value: new THREE.Vector2() }, uGoes: { value: new THREE.Vector3() }, uToBoatWas: { value: was }, uWash: { value: 0 }, uTime: { value: 0 } }

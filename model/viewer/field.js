@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 
 const SMOOTHS_FLOATS = Boolean(document.createElement('canvas').getContext('webgl2')?.getExtension('OES_texture_float_linear'))
+/** the finest kind of number that this device can blend between texels */
+export const SMOOTHED = SMOOTHS_FLOATS ? THREE.FloatType : THREE.HalfFloatType
 
 export function createField(values, columns, rows, format) {
-  const field = new THREE.DataTexture(SMOOTHS_FLOATS ? values : new Uint16Array(values.length), columns, rows, format, SMOOTHS_FLOATS ? THREE.FloatType : THREE.HalfFloatType)
+  const field = new THREE.DataTexture(SMOOTHS_FLOATS ? values : new Uint16Array(values.length), columns, rows, format, SMOOTHED)
   field.minFilter = field.magFilter = THREE.LinearFilter
   updateField(field, values)
   return field

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { shoulders } from './canyon-wash.js'
 import { TILE, bankAt, bedAt, centre, currentAt, datum, level, surfaceAt } from './canyon-land.js'
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils, flow = new THREE.Vector2(), at = new THREE.Vector3(), goes = new THREE.Vector3()
@@ -11,7 +12,9 @@ export function tumultAt(x, z) {
 
 /** how much harder than usual the whole river is thrown about */
 const fury = () => 1 + 1.1 * Math.max(level.value, 0)
-const TRIES = 2600, REACH = 42
+/** how fast the water is flung up, as a share of its usual speed */
+const leaps = () => 0.55 + 0.95 * Math.max(level.value, 0)
+const TRIES = 1500, REACH = 42
 const shores = new Map()
 /** how far from the middle of the river its bank comes out of the water */
 function shoreAt(x, side) {
@@ -31,10 +34,10 @@ export function createSurges({ spray, drift }) {
       }
       for (let k = surges.length; k--;) {
         const surge = surges[k], { side, wild } = surge
-        for (let owed = 190 * wild * dt; owed > Math.random(); owed--) {
+        for (let owed = 90 * wild * dt; owed > Math.random(); owed--) {
           const x = surge.x + surge.wide * (Math.random() - 0.5), z = centre(x) + side * (shoreAt(x, side) - 0.12), kind = Math.random(), strong = wild * (0.4 + 0.8 * Math.random())
           at.set(x - here.x, surfaceAt(x, z - side) - datum(here.x) + 0.04, z - here.y)
-          goes.set(surge.runs + 0.9 * (Math.random() - 0.5) - drift.x, (0.8 + 2.3 * strong) * fury(), -side * (0.2 + 1.1 * Math.random() * strong) - drift.y)
+          goes.set(surge.runs + 0.9 * (Math.random() - 0.5) - drift.x, (0.6 + 1.9 * strong) * leaps(), -side * (0.2 + 1.1 * Math.random() * strong) - drift.y)
           spray.emit(at, goes, 0.45, kind < 0.68 ? 'drop' : kind < 0.92 ? 'sheet' : 'spatter', kind < 0.68 ? 0.4 + 0.5 * Math.random() : 0.4 + 0.5 * wild * Math.random())
         }
         surge.x += surge.runs * dt
@@ -51,7 +54,7 @@ export function createSplashes({ spray, drift }) {
       for (owed = Math.min(owed + TRIES * fury() ** 1.5 * dt, 260); owed > 1; owed--) {
         const x = here.x + REACH * (2 * Math.random() - 1), z = centre(x) + 30 * (Math.random() - 0.5), wild = tumultAt(x, z)
         if (wild < 0.3 || Math.random() > wild * wild) continue
-        const up = (0.5 + 2.6 * Math.random() ** 2) * wild * fury(), k = Math.random()
+        const up = (0.5 + 2.2 * Math.random() ** 2) * wild * leaps(), k = Math.random()
         at.set(x - here.x, surfaceAt(x, z) - datum(here.x) + 0.05, z - here.y)
         goes.set(0.75 * flow.x + 0.8 * (Math.random() - 0.5) - drift.x, up, 0.75 * flow.y + 0.8 * (Math.random() - 0.5) - drift.y)
         spray.emit(at, goes, 0.5, k < 0.80 ? 'drop' : k < 0.93 ? 'sheet' : 'mist', k < 0.80 ? 0.35 + 0.5 * Math.random() : 0.35 + 0.4 * Math.random())
@@ -63,13 +66,14 @@ export function createSplashes({ spray, drift }) {
 const ALONG_HER = 14, toScene = new THREE.Matrix4(), surface = (x, z, here) => surfaceAt(here.x + x, here.y + z) - datum(here.x)
 /** where her planking meets the water hard, by driving into it or by dropping on it, it is thrown out and up */
 export function createHullSpray({ spray, drift }) {
-  let hull = null, apart = 0, places = []
+  let hull = null, apart = 0, throws = 1, places = []
   const last = { x: NaN, z: NaN }, side = new THREE.Vector3(), came = new THREE.Vector3()
   const halfAt = (share, high) => { const { half, columns, rows } = hull; return half[clamp(Math.round(high * (rows - 1)), 0, rows - 1) * columns + Math.round(share * (columns - 1))] }
   return {
     fit(shaped, shape) {
       hull = shaped
       apart = shape.apart
+      throws = shoulders(hull)
       places = Array.from({ length: 2 * ALONG_HER }, (_, k) => ({ share: (k >> 1) / (ALONG_HER - 1), to: k % 2 ? 1 : -1, was: null, owed: 0 }))
       last.x = NaN
     },
@@ -92,12 +96,12 @@ export function createHullSpray({ spray, drift }) {
         side.set(share > 0.9 ? 0.45 : share < 0.05 ? -0.6 : 0.25 * (share > 0.6), 0, to).transformDirection(toScene)
         currentAt(here.x + x, here.y + z, flow)
         const sweptX = goesX + (x - was.x) / dt - flow.x, sweptZ = goesZ + (z - was.z) / dt - flow.y, drives = Math.max(sweptX * side.x + sweptZ * side.z, 0), drops = clamp((top - place.was.y - (was.top - was.y)) / dt, 0, 4)
-        const hard = Math.max(drives - 1.2, 0) * 0.62 + Math.max(drops - 1.0, 0) * 1.1, carried = 0.55
-        place.owed = Math.min(place.owed + dt * 300 * Math.min(hard, 3.2) ** 1.35 * hull.length / (6 + hull.length * 0.4), 40)
+        const hard = Math.max(drives - 1.2, 0) * 0.62 + Math.max(drops - 1.6, 0) * 0.9, carried = 0.55
+        place.owed = Math.min(place.owed + dt * 170 * throws * Math.min(hard, 3.2) ** 1.35 * hull.length / (6 + hull.length * 0.4), 40)
         for (; place.owed > 1; place.owed--) {
           const k = Math.random(), strong = Math.min(hard, 3) * (0.35 + 0.9 * Math.random() ** 1.6), fan = (Math.random() - 0.5) * 1.6
           at.set(x + side.x * 0.16 - side.z * fan * 0.3, top + 0.04, z + side.z * 0.16 + side.x * fan * 0.3)
-          came.set(lerp(flow.x, goesX, carried) - drift.x + side.x * (0.9 + 1.05 * strong) - side.z * fan * 0.5, 0.6 + 1.05 * strong, lerp(flow.y, goesZ, carried) - drift.y + side.z * (0.9 + 1.05 * strong) + side.x * fan * 0.5)
+          came.set(lerp(flow.x, goesX, carried) - drift.x + side.x * (0.9 + 1.05 * strong) - side.z * fan * 0.5, (0.6 + 1.05 * strong) * lerp(0.5, 0.85, throws), lerp(flow.y, goesZ, carried) - drift.y + side.z * (0.9 + 1.05 * strong) + side.x * fan * 0.5)
           spray.emit(at, came, 0.45, k < 0.62 ? 'drop' : k < 0.84 ? 'sheet' : 'spatter', k < 0.62 ? 0.5 + 0.7 * Math.random() : 0.7 + 0.5 * Math.min(hard, 2) * Math.random())
         }
       }

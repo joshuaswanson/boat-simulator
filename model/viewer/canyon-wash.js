@@ -6,12 +6,15 @@ import { SMOOTHED } from './field.js'
 
 export const ACROSS = 512, CELL = 0.085, SPAN = ACROSS * CELL
 const DECKED = new Set(['kayak'])
+const PLOUGHS = 1.6
+/** the share of a full wave that a hull pushes up: a kayak slips through where a hull as wide as `PLOUGHS` metres shoulders the water aside */
+export const shoulders = ({ half }) => Math.min((2 * half.reduce((a, b) => Math.max(a, b)) / PLOUGHS) ** 2, 1)
 const STEP = 1 / 60, turn = 2 * Math.PI / TILE
 
 /** what the boat and the river are, to whatever draws or moves the water about her */
 export const boatWater = {
   uRiver: { value: null }, uGround: { value: null }, uLean: { value: null }, uHere: { value: new THREE.Vector2() }, uDrop: { value: 0 },
-  uHull: { value: null }, uHullBox: { value: new THREE.Vector3(1, 0, 1) }, uApart: { value: 0 }, uToBoat: { value: new THREE.Matrix4() }, uStands: { value: 1 }, uDecked: { value: 0 }, uSwamped: { value: false },
+  uHull: { value: null }, uHullBox: { value: new THREE.Vector3(1, 0, 1) }, uApart: { value: 0 }, uShoulders: { value: 1 }, uToBoat: { value: new THREE.Matrix4() }, uStands: { value: 1 }, uDecked: { value: 0 }, uSwamped: { value: false },
 }
 export const CENTRE_GLSL = `float centre_(float x) { float t = ${turn.toFixed(9)} * x; return 96.0 + 30.0 * sin(t) + 11.0 * sin(2.0 * t + 1.1) + 5.0 * sin(5.0 * t + 0.4); }`
 /** `land` is a place measured along the river from the start of the tile the boat is in */
@@ -58,7 +61,7 @@ export function createWash(renderer) {
       uniform vec2 uShift, uCorner, uBulk;
       uniform vec3 uGoes;
       uniform mat4 uToBoatWas;
-      uniform float uWash, uTime;
+      uniform float uWash, uTime, uShoulders;
       ${ROCK_GLSL}
       ${RIVER_GLSL}
       vec4 was_(vec2 at) { vec2 p = at + uShift; return p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0 ? vec4(0.0) : texture2D(uWas, p); }
@@ -85,13 +88,13 @@ export function createWash(renderer) {
           out_ /= max(length(out_), 1e-4);
           vec2 past = uGoes.xy + uGoes.z * vec2(off.y, -off.x) - r.xy;
           float meets = dot(past, out_), slides = length(past - meets * out_), ring = smoothstep(-0.22, -0.02, s_) * (1.0 - smoothstep(0.02, 0.42, s_)), plunge = clamp((uToBoatWas * vec4(off.x, r.z + h, off.y, 1.0)).y - b.y, -0.12, 0.12) / -${STEP.toFixed(6)};
-          float pile = clamp(0.085 * meets * abs(meets) + 0.02 * meets, -0.28, 0.55) * (0.75 + 0.5 * n_(vec3(land * 2.2, uTime * 2.0)));
+          float pile = uShoulders * clamp(0.085 * meets * abs(meets) + 0.02 * meets, -0.28, 0.55) * (0.85 + 0.3 * n_(vec3(land * 1.4, uTime * 0.7)));
           h = mix(h, pile, 0.20 * ring);
-          v += ring * clamp(plunge, -3.0, 3.0) * 0.10;
+          v += uShoulders * ring * clamp(plunge, -3.0, 3.0) * 0.10;
           h *= 1.0 - 0.30 * (1.0 - smoothstep(-0.5, -0.2, s_));
           float rubs = smoothstep(0.5, 2.6, abs(meets)) + 0.55 * smoothstep(1.0, 4.0, slides), slams = smoothstep(0.35, 1.8, abs(plunge));
-          churned = ring * (0.10 * rubs + 0.16 * slams) * (0.35 + 1.3 * speck_(floor(land * 11.0) + floor(uTime * 30.0)));
-          beaten = ring * (0.05 * rubs + 0.10 * slams);
+          churned = uShoulders * ring * (0.10 * rubs + 0.16 * slams) * (0.35 + 1.3 * speck_(floor(land * 11.0) + floor(uTime * 30.0)));
+          beaten = uShoulders * ring * (0.05 * rubs + 0.10 * slams);
         }
         float astern = -b.x, jet = uWash * smoothstep(-0.2, 0.4, astern) * (1.0 - smoothstep(1.5, 5.5, astern)) * (1.0 - smoothstep(0.3, 1.0, abs(b.z) / (0.35 + 0.16 * max(astern, 0.0) + uApart)));
         v += jet * 0.55 * (n_(vec3(land * 4.5, uTime * 7.0)) - 0.5);
@@ -119,6 +122,7 @@ export function createWash(renderer) {
       overRail = railOf(hull, shape)
       boatWater.uHullBox.value.set(hull.length, hull.bottom, hull.top)
       boatWater.uApart.value = shape.apart
+      boatWater.uShoulders.value = shoulders(hull)
       boatWater.uDecked.value = DECKED.has(hull.kind) ? 1 : 0
       last.x = NaN
     },

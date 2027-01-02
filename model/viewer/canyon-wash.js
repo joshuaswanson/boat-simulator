@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { FALLS, TILE } from './canyon-land.js'
 import { NOISE, ROCK_GLSL } from './canyon-noise.js'
-import { hullMap } from './ripples.js'
+import { hullMap, railOf } from './ripples.js'
 import { SMOOTHED } from './field.js'
 
 export const ACROSS = 512, CELL = 0.085, SPAN = ACROSS * CELL
@@ -11,7 +11,7 @@ const STEP = 1 / 60, turn = 2 * Math.PI / TILE
 /** what the boat and the river are, to whatever draws or moves the water about her */
 export const boatWater = {
   uRiver: { value: null }, uGround: { value: null }, uLean: { value: null }, uHere: { value: new THREE.Vector2() }, uDrop: { value: 0 },
-  uHull: { value: null }, uHullBox: { value: new THREE.Vector3(1, 0, 1) }, uApart: { value: 0 }, uToBoat: { value: new THREE.Matrix4() }, uStands: { value: 1 }, uDecked: { value: 0 },
+  uHull: { value: null }, uHullBox: { value: new THREE.Vector3(1, 0, 1) }, uApart: { value: 0 }, uToBoat: { value: new THREE.Matrix4() }, uStands: { value: 1 }, uDecked: { value: 0 }, uSwamped: { value: false },
 }
 export const CENTRE_GLSL = `float centre_(float x) { float t = ${turn.toFixed(9)} * x; return 96.0 + 30.0 * sin(t) + 11.0 * sin(2.0 * t + 1.1) + 5.0 * sin(5.0 * t + 0.4); }`
 /** `land` is a place measured along the river from the start of the tile the boat is in */
@@ -19,6 +19,7 @@ export const RIVER_GLSL = /* glsl */`
   uniform sampler2D uRiver, uLean, uHull, uGround;
   uniform vec2 uHere;
   uniform float uDrop, uApart, uStands, uDecked;
+  uniform bool uSwamped;
   uniform vec3 uHullBox;
   uniform mat4 uToBoat;
   ${CENTRE_GLSL}
@@ -47,6 +48,7 @@ export function createWash(renderer) {
   const target = () => new THREE.WebGLRenderTarget(ACROSS, ACROSS, { type: SMOOTHED, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false })
   let now = target(), next = target(), owed = 0
   const corner = new THREE.Vector2(NaN, NaN), stored = new THREE.Vector2(NaN, NaN), drift = { x: 0, z: 0 }, was = new THREE.Matrix4(), last = { x: NaN, z: NaN, heading: 0 }
+  let overRail = () => false
   const uniforms = { ...boatWater, ...NOISE, uWas: { value: null }, uShift: { value: new THREE.Vector2() }, uCorner: { value: corner }, uBulk: { value: new THREE.Vector2() }, uGoes: { value: new THREE.Vector3() }, uToBoatWas: { value: was }, uWash: { value: 0 }, uTime: { value: 0 } }
   const scene = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -114,6 +116,7 @@ export function createWash(renderer) {
     fit(hull, shape) {
       boatWater.uHull.value?.dispose()
       boatWater.uHull.value = hullMap(hull)
+      overRail = railOf(hull, shape)
       boatWater.uHullBox.value.set(hull.length, hull.bottom, hull.top)
       boatWater.uApart.value = shape.apart
       boatWater.uDecked.value = DECKED.has(hull.kind) ? 1 : 0
@@ -121,6 +124,7 @@ export function createWash(renderer) {
     },
     /** `here` is where she is on the land and `current` how the river runs there */
     update(dt, here, lap, boat, toBoat, current) {
+      boatWater.uSwamped.value = overRail(toBoat)
       const { uHere, uToBoat } = boatWater, leapt = !(Math.hypot(here.x - last.x, here.y - last.z) < 3)
       uHere.value.set(here.x - lap * TILE, here.y)
       if (leapt) { Object.assign(last, { x: here.x, z: here.y, heading: boat.heading }); uToBoat.value.copy(toBoat); was.copy(toBoat); stored.set(NaN, NaN) }

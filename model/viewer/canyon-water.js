@@ -97,7 +97,7 @@ ${FROTH_GLSL}
         #ifdef CLOSE
           vec3 hers = (uToBoat * vec4(vAt, 1.0)).xyz;
           float off = offHull_(hers);
-          if (off < -0.012 && hers.y < mix(uHullBox.z + 0.05, sheer_(hers.x), uDecked)) discard;
+          if (!uSwamped && off < -0.012 && hers.y < mix(uHullBox.z + 0.05, sheer_(hers.x), uDecked)) discard;
           touches = exp(-max(off, 0.0) * 3.5);
           hides = exp(-max(off, 0.0) * 9.0);
         #else
@@ -264,7 +264,7 @@ ${FROTH_GLSL}
       uniforms.uPatch.value.set(Math.round(x / step) * step, Math.round(y / step) * step)
       const { uHullBox, uStands, uToBoat } = boatWater
       deck.set(0, surfaceAt(here.x, here.y) + FALLS * lap + drop, 0).applyMatrix4(uToBoat.value)
-      uStands.value = 1 - smoothstep(deck.y - uHullBox.value.z, 0.35, 0.8)
+      uStands.value = boatWater.uSwamped.value ? 0 : 1 - smoothstep(deck.y - uHullBox.value.z, 0.35, 0.8)
     },
     reflect(camera, share) { reflection.draw(camera, 0.7 * share) },
   }

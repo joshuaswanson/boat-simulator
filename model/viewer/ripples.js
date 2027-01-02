@@ -142,6 +142,21 @@ export function createReflection(renderer, scene) {
   }
 }
 
+const LAID_OVER = 0.8, place = new THREE.Vector3(), toScene = new THREE.Matrix4()
+/** tells, for a boat lying over, whether the river at height 0 comes in over her rail and stands in her as high as it does outside */
+export function railOf({ half, sheer, bottom, top, length, columns, rows }, { apart, dives }) {
+  const points = []
+  if (!dives) for (const share of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+    const i = Math.round(share * (columns - 1)), high = sheer?.[Math.floor(share * sheer.length)] ?? top, row = Math.round((high - bottom) / (top - bottom) * (rows - 1)), wide = Math.max(...[0, 1, 2, 3].map(k => half[Math.max(row - k, 0) * columns + i])) + apart
+    for (const side of [-1, 1]) points.push([share * length, high, side * wide])
+  }
+  return toBoat => {
+    if (toBoat.elements[5] > LAID_OVER) return false
+    toScene.copy(toBoat).invert()
+    return points.some(at => place.set(...at).applyMatrix4(toScene).y < -0.02)
+  }
+}
+
 /** how wide the boat is at each place along it and height above its keel, so that no water shows inside, and how high its side stands there */
 export function hullMap({ half, sheer, top, columns, rows }) {
   return createField(Float32Array.from({ length: 2 * columns * rows }, (_, k) => k % 2 ? sheer?.[(k >> 1) % columns] ?? top : half[k >> 1]), columns, rows, THREE.RGFormat)

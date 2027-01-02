@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { DENTS_GLSL, dents } from './dents.js'
 import { level } from './level.js'
 import { MAPPED_NOISE } from './noise.js'
-import { ACROSS, UNREFLECTED, createReflection, createRipples, hullMap } from './ripples.js'
+import { ACROSS, UNREFLECTED, createReflection, createRipples, hullMap, railOf } from './ripples.js'
 import { chance } from './chance.js'
 
 const WAVES = 256
@@ -27,8 +27,9 @@ export function createWater({ renderer, scene, tile: TILE, sunward: SUNWARD, gro
   const ripples = createRipples(renderer, ground, TILE, { cell: 0.16, wakes: true }), reflection = createReflection(renderer, scene)
   const uniforms = {
     uLevel: level, uGround: { value: ground }, uChop: { value: chop() }, uNoise: { value: noise }, uSkyMap: { value: sky }, uBounceMap: { value: bounce }, uSim: { value: null }, uCorner: { value: ripples.corner }, uHere: { value: new THREE.Vector2() }, uMirror: { value: reflection.target.texture }, uSeen: { value: reflection.seen }, uTime: { value: 0 },
-    ...dents, uHull: { value: null }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector3() }, uApart: { value: 0 }, uSunward: { value: SUNWARD },
+    ...dents, uHull: { value: null }, uToBoat: { value: new THREE.Matrix4() }, uHullBox: { value: new THREE.Vector3() }, uApart: { value: 0 }, uSwamped: { value: false }, uSunward: { value: SUNWARD },
   }
+  let overRail = () => false
   const material = new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide })
   material.customProgramCacheKey = () => `town water ${TILE}`
   material.onBeforeCompile = shader => {
@@ -42,6 +43,7 @@ export function createWater({ renderer, scene, tile: TILE, sunward: SUNWARD, gro
         uniform vec2 uCorner, uHere;
         uniform mat4 uSeen, uToBoat;
         ${DENTS_GLSL}
+        uniform bool uSwamped;
         uniform vec3 uHullBox, uSunward;
         ${MAPPED_NOISE}
         float shiny_, frothy_, daylight_, warm_;
@@ -51,7 +53,7 @@ export function createWater({ renderer, scene, tile: TILE, sunward: SUNWARD, gro
         vec3 inBoat = (uToBoat * vec4(vPlace, 1.0)).xyz;
         inBoat.xz = undented_(inBoat.xz);
         vec2 onHull = vec2(inBoat.x / uHullBox.x, (inBoat.y - uHullBox.y) / (uHullBox.z - uHullBox.y));
-        if (onHull.x > 0.0 && onHull.x < 1.0 && onHull.y > -0.2 && onHull.y < 1.0 && abs(abs(inBoat.z) - uApart) < texture2D(uHull, vec2(onHull.x, max(onHull.y, 0.0))).r - 0.012) discard;
+        if (!uSwamped && onHull.x > 0.0 && onHull.x < 1.0 && onHull.y > -0.2 && onHull.y < 1.0 && abs(abs(inBoat.z) - uApart) < texture2D(uHull, vec2(onHull.x, max(onHull.y, 0.0))).r - 0.012) discard;
         vec2 land = vPlace.xz + uHere, spot = land / ${TILE}.0;
         vec4 bed = texture2D(uGround, spot);
         float away = distance(vPlace, cameraPosition), deep = max(uLevel - bed.r, 0.0), broad = smoothstep(4.0, 15.0, bed.b);
@@ -120,6 +122,7 @@ export function createWater({ renderer, scene, tile: TILE, sunward: SUNWARD, gro
     fit(hull, shape) {
       uniforms.uHull.value?.dispose()
       uniforms.uHull.value = hullMap(hull)
+      overRail = railOf(hull, shape)
       uniforms.uHullBox.value.set(hull.length, hull.bottom, hull.top)
       uniforms.uApart.value = shape.apart
       ripples.fit(shape)
@@ -128,6 +131,7 @@ export function createWater({ renderer, scene, tile: TILE, sunward: SUNWARD, gro
       uniforms.uTime.value += dt
       uniforms.uHere.value.set(here.x % (TILE * 64), here.y % (TILE * 64))
       uniforms.uToBoat.value.copy(toBoat)
+      uniforms.uSwamped.value = overRail(toBoat)
       ripples.update(dt, uniforms.uHere.value, boat)
       uniforms.uSim.value = ripples.map
     },

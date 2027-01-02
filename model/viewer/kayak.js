@@ -59,11 +59,11 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
 
   function breakOn(spot, dt) {
     const { x, z, rise, nx, nz, flare, isBow } = spot, c = Math.cos(ship.heading), s = Math.sin(ship.heading), outX = nx * c + nz * s, outZ = nz * c - nx * s
-    const facing = clamp(-(outX * WIND.x + outZ * WIND.y), 0, 1), curling = smoothstep(breaker.height * Math.exp(-((breaker.x - x) ** 2 + (breaker.z - z) ** 2) / 24), 0.7, 3), ploughing = isBow ? smoothstep(ship.speed, 0.9, 2.4) : 0
+    const facing = clamp(-(outX * WIND.x + outZ * WIND.y), 0, 1), curling = smoothstep(breaker.height * Math.exp(-((breaker.x - x) ** 2 + (breaker.z - z) ** 2) / 24), 0.7, 3)
     const rough = smoothstep(weather.force, 2, 6.5), afloat = ship.over ? 0 : 1
     const hit = afloat * Math.min(smoothstep(rise, 0.8, 3.4) * rough * (isBow ? 0.8 : 0.10 + 0.4 * facing) + (isBow ? 0.8 : 0.5) * curling * (0.3 + 0.7 * facing), 1.3)
     spot.burst = Math.max(spot.burst - 3.2 * dt, hit)
-    const strength = Math.max(spot.burst, 0.07 * ploughing * afloat)
+    const strength = spot.burst
     if (strength < 0.05) return 0
     const huge = 1 + 0.45 * smoothstep(weather.force, 8, 12) * Math.min(spot.burst, 1)
     for (let i = 0; i < (isBow ? 60 : 32) * strength * dt + Math.random() - 0.4; i++) {

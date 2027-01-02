@@ -49,7 +49,7 @@ export function createCanyon({ renderer, scene, place }) {
   return {
     sun, land, plants, sight, stone, walls,
     water: river,
-    fit(hull, shape) { river.fit(hull, shape) }, draw(eye) { renderer.render(scene, eye) }, listen() {},
+    fit(hull, shape) { river.fit(hull, shape) }, draw(eye, here, time, picture) { picture() }, listen() {},
     update(dt, here, ahead, boat, toBoat) {
       place.copy(here)
       const lap = Math.floor(here.x / TILE)

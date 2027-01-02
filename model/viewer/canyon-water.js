@@ -157,6 +157,12 @@ ${FROTH_GLSL}
         c = mix(c, mix(vec3(0.13, 0.205, 0.135), vec3(0.47, 0.61, 0.50), air) * light, 0.85 * milk);
         c = mix(c, vec3(0.93, 0.95, 0.93) * light * mix(1.0, 0.74 + 0.46 * bubbles, near), foam * 0.94);
         float covers = 1.0 - clear_ * (1.0 - 0.85 * milk) * (1.0 - foam * 0.94);
+        if (toEye.y < 0.0) {
+          float opens = smoothstep(0.50, 0.82, -toEye.y + 1.6 * dot(n.xz, toEye.xz));
+          vec3 inside_ = vec3(0.060, 0.092, 0.046) * (0.55 + 0.45 * lit) * (0.8 + 0.9 * l.z);
+          c = mix(mix(inside_, vec3(0.62, 0.74, 0.76) * (0.45 + 0.55 * lit), 0.85 * opens), vec3(0.34, 0.42, 0.34) * (0.35 + 0.65 * lit), 0.8 * max(milk * 0.6, foam));
+          covers = mix(1.0, 0.72, opens);
+        }
         gl_FragColor = vec4(c, covers);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

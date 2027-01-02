@@ -137,7 +137,7 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
   throwShadow()
   const around = scene.environment = surroundings(renderer, sky), water = createWater({ renderer, scene, tile: TILE, sunward: SUNWARD, ground, sky: uniforms.uSky.value, bounce: uniforms.uBounce.value, noise: uniforms.uNoise.value })
   for (const own of [material, leafy, water.material]) Object.assign(own, { envMap: around, envMapIntensity: 1.75 })
-  const bed = createBed({ ground, noise: uniforms.uNoise.value }), MURK = [0.088, 0.108, 0.062]
+  const bed = createBed({ ground, noise: uniforms.uNoise.value })
   Object.assign(bed.material, { envMap: around, envMapIntensity: 1.2 })
   const warmth = new THREE.AmbientLight(0xffd2a0, 0)
   scene.add(warmth, sky.dome, land, afloat, water.mesh, bed.group, sun, sun.target, shade.town)
@@ -280,8 +280,7 @@ export async function createVenice({ renderer, scene, fine, spray, drift }) {
       brightness += (0.35 + 0.65 * about.sky + 0.9 * about.bounce - brightness) * (1 - Math.exp(-1.5 * dt)) * (dt ? 1 : 0)
       scene.environmentIntensity = 1.5 * brightness
       warmth.intensity = 0.3 + 5 * about.bounce
-      const lit = Math.exp(0.16 * Math.min(eye.y, 0)) * (0.45 + 0.55 * about.sky)
-      haze.hazeAir.value.set(under ? [...MURK.map(c => c * lit), 4.6] : airy)
+      haze.hazeAir.value.set(airy)
       sky.dome.visible = !under
       bed.update(eye, here, under, about.sky)
       haze.hazeSun.value[2] = under ? 0 : 0.35

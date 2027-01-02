@@ -108,7 +108,7 @@ export function createWater({ renderer, scene, tile: TILE, sunward: SUNWARD, gro
         outgoingLight = lit_ * (1.0 - shiny_) + mirror_ * min(shiny_ * mix(1.0, 0.25, frothy_), 1.0) * vec3(0.94, 0.98, 0.96);
         if (!gl_FrontFacing) {
           float above_ = smoothstep(0.50, 0.80, -toEye.y + 0.9 * dot(slope, toEye.xz));
-          outgoingLight = mix(vec3(0.012, 0.050, 0.034), vec3(0.34, 0.62, 0.50), above_ * daylight_) * (0.75 + 0.6 * smooth_(land * 0.9));
+          outgoingLight = mix(vec3(${body.map(v => (0.8 * v).toFixed(3)).join(', ')}), vec3(0.42, 0.62, 0.54), above_ * daylight_) * (0.75 + 0.6 * smooth_(land * 0.9));
         }
         #include <opaque_fragment>`)
   }

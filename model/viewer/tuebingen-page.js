@@ -81,7 +81,7 @@ const near = lane => {
   return clear ? clear[0] : A_LONG_WAY + places[0][0]
 }
 sail({
-  name: 'tuebingen', smooth: true, roams: true, roundBends: 2.4, exposure: 1.0, sunward: SUNWARD, deepest: 2.4, behind: [-0.93, 0.20, 0.30],
+  name: 'tuebingen', beneath: { takes: [0.40, 0.25, 0.36], body: [0.100, 0.165, 0.082] }, smooth: true, roams: true, roundBends: 2.4, exposure: 1.0, sunward: SUNWARD, deepest: 2.4, behind: [-0.93, 0.20, 0.30],
   stages: [[-0.35, 'Low'], [0.35, 'Normal level'], [0.95, 'High'], [Infinity, 'In flood']],
   land: { tile: TILE, ...grid, bankAt, drawnBankAt: bankAt, room },
   lanesFor: shape => passes(shape) ? lanes.low : lanes.tall.map(lane => [near(lane), lane]).sort(([a], [b]) => a - b)[0][1],
@@ -100,7 +100,7 @@ sail({
     crashes = createCrashes({ sound, ruins: town.ruins, punts: town.punts })
     return Object.assign(town, {
       crashes,
-      draw(eye) { renderer.render(scene, eye) },
+      draw(eye, here, time, picture) { picture() },
       listen(dt, hush, here) { riverside(dt, hush, { near: 1 - smoothstep(Math.hypot(here.x - CHURCH[0], here.y - CHURCH[1]), 60, 500), shade: smoothstep(-fromLand(here.x, here.y) + 16, 0, 12) }) },
     })
   },

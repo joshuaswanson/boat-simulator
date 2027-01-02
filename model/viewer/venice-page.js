@@ -115,7 +115,7 @@ function clearView(camera, here) {
 
 let crashes = null
 sail({
-  name: 'venice', smooth: true, roams: true, roundBends: 1.8, exposure: 1.0, sunward: SUNWARD, deepest: 5.2, behind: [-0.95, 0.19, 0.13],
+  name: 'venice', beneath: { takes: [0.34, 0.19, 0.22], body: [0.070, 0.150, 0.115] }, smooth: true, roams: true, roundBends: 1.8, exposure: 1.0, sunward: SUNWARD, deepest: 5.2, behind: [-0.95, 0.19, 0.13],
   stages: [[-0.35, 'Low tide'], [0.35, 'Normal tide'], [0.95, 'High tide'], [Infinity, 'Acqua alta']],
   land: { tile: TILE, bankAt, drawnBankAt, room: roomFor },
   lanesFor: shape => fitsSmall(shape) ? lanes.small : lanes.large,
@@ -135,9 +135,9 @@ sail({
     crashes = createCrashes({ ruins: venice.ruins, adrift: venice.adrift, sound })
     return Object.assign(venice, {
       crashes, gunnery: createGunnery({ ruins: venice.ruins, adrift: venice.adrift, crush: venice.crush, sound, shaken: crashes.shaken }),
-      draw(eye) {
+      draw(eye, here, time, picture) {
         sight.shown = eye === followed
-        renderer.render(scene, eye)
+        picture()
         sight.shown = false
         glow()
       },

@@ -78,7 +78,7 @@ function obstruct({ here, heading, reach, shape, low, strike }) {
 
 let crashes = null
 sail({
-  name: 'canyon', exposure: 0.95, sunward: SUNWARD, deepest: 3.5, swift: true, smooth: true, roams: true,
+  name: 'canyon', beneath: { takes: [0.33, 0.20, 0.27], body: [0.095, 0.140, 0.075] }, exposure: 0.95, sunward: SUNWARD, deepest: 3.5, swift: true, smooth: true, roams: true,
   stages: [[-0.75, 'Calm'], [-0.25, 'Gentle'], [0.25, 'Lively'], [0.75, 'Wild'], [Infinity, 'Insane']],
   land: { tile: TILE, bankAt, drawnBankAt: (x, z) => groundAt(x, z) - datum(place.x) },
   lanesFor: lineNow, begins: () => ({ x: 20, y: centre(20) }),

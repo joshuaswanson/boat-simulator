@@ -14,6 +14,7 @@ import { builtOf } from './impact.js'
 import { hold, measure } from './sheltered-boats.js'
 import { level } from './level.js'
 import { createMisfit } from './misfit.js'
+import { createUnderwater } from './underwater.js'
 import { createLane } from './lane.js'
 import { findWays } from './ways.js'
 import { UNREFLECTED } from './ripples.js'
@@ -723,6 +724,7 @@ export async function sail(place) {
       if (vessel.wrecked) fate.textContent = howSheWasLost()
     }
 
+    const underwater = place.beneath && createUnderwater(renderer, { ...place.beneath, sunward: place.sunward })
     let drowned = false
     function goUnder(height) {
       if (height < 0 === drowned || Math.abs(height) < 0.03) return
@@ -754,7 +756,8 @@ export async function sail(place) {
       world.update(dt, here, ahead, { heading: ship.heading, pace: way.way.length(), wash: shape.motor ? 1 : 0.3, blown, aboard, spread: 0.45 * lerp(shape.length, 2 * shape.hullWide, Math.abs(Math.cos(Math.atan2(-eye.position.z, eye.position.x) - ship.heading))) }, toBoat, eye)
       world.gunnery?.update(dt, here)
       if (!drowned) world.water.reflect(eye, touchFirst ? 0.4 : 0.6)
-      world.draw(eye, here, t, drowned)
+      const cabin = aboard && { long: hull.length, low: hull.bottom, high: Math.max(hull.top, 3), wide: shape.hullWide }
+      world.draw(eye, here, t, () => underwater.draw(scene, eye, { high: eye.getWorldPosition(speck).y - (river.at ? waterHeight(speck.x, speck.z) : 0), here, time: t, toBoat, cabin }))
       world.listen(paused ? 0 : dt, (shape.fan ? lerp(1, 0.25, smoothstep(blown, 0.03, 0.46)) : shape.motor ? 0.6 : 1) * (aboard ? 1 - 0.75 * (vessel.enclosed ?? 0) : drowned ? 0.2 : 1), here)
       if (!onDrawn) return
       holdPicture()

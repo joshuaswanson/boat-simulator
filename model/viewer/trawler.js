@@ -43,6 +43,7 @@ const LAMPS = [
   ...[-1, 1].map(z => ({ x: -2.0, y: 3.10, z, size: 0.22, colour: COOL })), { x: 2.62, y: 12.73, z: 0, size: 0.24, colour: 0xffffff }, { x: 2.78, y: 11.53, z: 0, size: 0.24, colour: 0xffffff }, { x: 2.78, y: 11.98, z: 0, size: 0.24, colour: 0x18ff60 }, { x: 12.15, y: 7.03, z: 0, size: 0.22, colour: 0xffffff }, { x: -10.65, y: 9.57, z: 0, size: 0.22, colour: 0xffffff },
   { x: 5.05, y: ROOF + 0.18, z: -2.76, size: 0.24, colour: 0xff2a18 }, { x: 5.05, y: ROOF + 0.18, z: 2.76, size: 0.24, colour: 0x18ff60 },
 ]
+const DOWN = new THREE.Vector3(0, -1, 0), LIES_OVER = 0.82, BAG_LONG = 3.3, BAG_THICK = 0.5
 const PIVOTS = { propeller: HUB, rudder: STOCK, scanone: SCANNERS[0], scantwo: SCANNERS[1], helm: HELM.at, bag: BAG }
 const pivotOf = name => Object.keys(PIVOTS).find(key => name.startsWith(key))
 
@@ -163,6 +164,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     if (ship.foundering) return
     for (let i = 0; i < (9 + 60 * worn.uWet.value) * dt + Math.random() - 1; i++) {
       hung.bag.localToWorld(point.set(0.5 * (Math.random() - 0.5), -2.9 - 0.3 * Math.random(), 0.5 * (Math.random() - 0.5)))
+      if (bagLoose && point.y < 0) continue
       velocity.set(ship.speed, -0.3, 0).applyAxisAngle(UP, ship.heading)
       velocity.x -= drift.x
       velocity.z -= drift.y
@@ -200,6 +202,33 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     }
   }
 
+  const bagHangs = new THREE.Vector3(0, -1, 0), bagGoes = new THREE.Vector3(), plumb = new THREE.Vector3(), turned = new THREE.Quaternion()
+  let bagLoose = false
+  /** In her ordinary rolling the net swings beneath its gantry; once she lies over further than that it hangs as gravity has it, or rests on the bed. */
+  function swingBag(dt) {
+    const { bag } = hung, { elements } = boat.matrixWorld
+    boat.getWorldQuaternion(turned)
+    if (elements[5] > LIES_OVER) {
+      bagLoose = false
+      bag.rotation.set(ship.across.value, 0, ship.along.value)
+      return
+    }
+    if (!bagLoose) {
+      bagLoose = true
+      bagHangs.copy(DOWN).applyQuaternion(bag.quaternion).applyQuaternion(turned)
+      bagGoes.set(0, 0, 0)
+    }
+    bag.getWorldPosition(point)
+    const clear = point.y - (ship.bed?.(point.x, point.z) ?? -Infinity) - BAG_THICK, drop = clamp(clear / BAG_LONG, 0, 1), aside = Math.hypot(elements[4], elements[6]) || 1, out = Math.sqrt(1 - drop ** 2)
+    plumb.set(out * elements[4] / aside, -drop, out * elements[6] / aside)
+    for (let left = Math.min(dt, 0.1); left > 0; left -= 1 / 120) {
+      const step = Math.min(left, 1 / 120)
+      bagGoes.addScaledVector(point.subVectors(plumb, bagHangs), 9.81 / 2.35 * step).multiplyScalar(Math.exp(-0.9 * step))
+      bagHangs.addScaledVector(bagGoes, step).normalize()
+    }
+    bag.quaternion.setFromUnitVectors(DOWN, point.copy(bagHangs).applyQuaternion(turned.invert()))
+  }
+
   function work(t, dt) {
     const gloom = Math.max(1 - weather.fair, squall.value), wetting = Math.max(rainfall(), 0.6 * slam), drowned = ship.deep > DECKS_UNDER || ship.over > 7
     worn.uLit.value = damp(worn.uLit.value, drowned ? 0 : lerp(0.08, 1, gloom), drowned ? 4 : 1, dt)
@@ -211,7 +240,7 @@ export function createVessel({ renderer, scene, light, drift, spray, sound }) {
     hung.propeller.rotation.x = -ship.turned % (2 * Math.PI)
     hung.rudder.rotation.y = -HARD_OVER * ship.rudder
     hung.helm.quaternion.setFromAxisAngle(HELM.axis, WHEEL_TURNS * ship.rudder)
-    hung.bag.rotation.set(ship.across.value, 0, ship.along.value)
+    swingBag(dt)
     unswing(hung.bag)
     if (!ship.foundering) {
       hung.scanone.rotation.y -= 2.6 * dt

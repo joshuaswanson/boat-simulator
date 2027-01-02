@@ -138,12 +138,14 @@ export function createVessel({ renderer, light, drift, spray, sound }) {
     return 1
   }
 
+  const DOWN = new THREE.Vector3(0, -1, 0), hangs = new THREE.Vector3(), turned = new THREE.Quaternion(), sways = new THREE.Euler()
   function work(t, dt) {
     const turning = t * 0.05
     platform.cranes.forEach(({ top, line }, i) => {
       top.rotation.y = [Math.PI - 0.5, 0.6][i] + [0.5, 0.35][i] * Math.sin(turning * [1, 0.8][i] + i * 2)
       const swing = 0.03 + 0.10 * smoothstep(weather.force, 4, 12)
-      line.rotation.set(swing * Math.sin(t * 0.62 + i) - ship.roll.value, 0, swing * Math.sin(t * 0.55 + 2 * i) - ship.pitch.value)
+      hangs.copy(DOWN).applyQuaternion(line.parent.getWorldQuaternion(turned).invert())
+      line.quaternion.setFromUnitVectors(DOWN, hangs).multiply(turned.setFromEuler(sways.set(swing * Math.sin(t * 0.62 + i), 0, swing * Math.sin(t * 0.55 + 2 * i))))
     })
     platform.block.position.y = 58 + 10 * Math.sin(t * 0.07)
     const gloom = Math.max(1 - weather.fair, squall.value)

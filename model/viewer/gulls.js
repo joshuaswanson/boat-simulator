@@ -116,7 +116,7 @@ export function createGulls(count, perches, ship, drift) {
         bird.bank = ship.group.rotation.x * 0.3
         bird.tilt = 0.10
         bird.flap = 0
-        if (bird.bored < 0 || weather.force > RESTLESS_FROM + bird.own[2] || Math.abs(ship.roll.value) > 0.45 || ship.foundering) leave(bird)
+        if (bird.bored < 0 || weather.force > RESTLESS_FROM + bird.own[2] || ship.group.matrixWorld.elements[5] < 0.9 || ship.foundering) leave(bird)
       } else {
         fly(bird, t, dt, Math.max(storm, ship.deep > 6 ? 1 : 0))
         if (bird.perch >= 0 && (weather.force > RESTLESS_FROM || ship.foundering)) leave(bird)
